@@ -26,7 +26,7 @@ def login():
     user.logged_at = datetime.utcnow()
     db.session.commit()
 
-    # Get the user’s single role (one-to-one)
+    # Get the user’s role
     role_name = user.role.name
 
     # Generate JWT
@@ -68,7 +68,7 @@ def register():
     if not role:
         return jsonify({"message": "Invalid role"}), 400
 
-    # Create user with single role
+    # create user with single role
     new_user = User(
         name=name,
         email=email,

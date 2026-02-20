@@ -14,9 +14,9 @@ class User(db.Model):
     logged_at = db.Column(db.DateTime)
     is_active = db.Column(db.Boolean, default=True)
 
-    # ONE-TO-ONE role assignment (each user has ONE role)
+    # each user has ONE role
     role_id = db.Column(db.Integer, db.ForeignKey("roles.id"), nullable=False, unique=False)
-    role = db.relationship("Role", backref="users")  # many users can use the same role
+    role = db.relationship("Role", backref="users")  
 
     def has_role(self, role_name):
         return self.role and self.role.name == role_name
