@@ -1,0 +1,10 @@
+from .user import User, Role
+from .attendance import Attendance, AttendanceSession
+from .assignment import Assignment, Question, AnswerOption
+from .experiment import Experiment, ExperimentAttempt, Chemical
+from .fee import Fee
+from .meeting import Meeting
+from .doubt import Doubt
+from .model3d import Model3D 
+from .coaching_class import CoachingClass
+from .task import Task
