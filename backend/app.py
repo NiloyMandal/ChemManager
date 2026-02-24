@@ -15,7 +15,7 @@ def create_app():
     register_namespaces(app)
 
     with app.app_context():
-        db.create_all()  # 🔥 creates tables
+        db.create_all()  
 
     return app
 
