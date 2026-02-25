@@ -1,0 +1,14 @@
+{
+  "node": {
+    "85b9ff3dfa5011cecdea7cfe3ba6b47182986a56": {
+      "workers": {
+        "app/student/page": "(action-browser)/./node_modules/next/dist/build/webpack/loaders/next-flight-action-entry-loader.js?actions=%5B%5B%22%2Fhome%2Fniloy%2FSE-Project-Jan-2026%2Fsrc%2Fapp%2Fstudent%2Factions.ts%22%2C%5B%22handleLogout%22%5D%5D%5D&__client_imported__=true!"
+      },
+      "layer": {
+        "app/student/page": "action-browser"
+      }
+    }
+  },
+  "edge": {},
+  "encryptionKey": "tewiL8ZYDBFzI/ZGV1QLFwEyruz6bQTyJEeh4t0CZUI="
+}
