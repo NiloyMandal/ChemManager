@@ -1,12 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { clsx } from "clsx";
-import { twMerge } from "tailwind-merge";
-
-function cn(...inputs: (string | undefined | null | false)[]) {
-  return twMerge(clsx(inputs));
-}
+import { cn } from "@/lib/ui";
 
 interface ThermometerProps {
   temperature: number;
@@ -28,9 +23,10 @@ export default function Thermometer({
 
   const getColor = (t: number) => {
     if (t < 20) return "bg-blue-500";
-    if (t < 40) return "bg-red-500";
-    if (t < 80) return "bg-red-600";
-    return "bg-red-700";
+    if (t < 40) return "bg-green-500";
+    if (t < 60) return "bg-yellow-500";
+    if (t < 80) return "bg-orange-500";
+    return "bg-red-600";
   };
 
   return (

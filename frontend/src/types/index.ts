@@ -46,19 +46,35 @@ export interface CustomSession {
   expires: string;
 }
 
-// Chemistry Lab types
+// Chemistry Lab types — aligned with @/data/reaction-database.ts
+export type ChemicalType =
+  | "acid"
+  | "base"
+  | "neutral"
+  | "indicator"
+  | "metal"
+  | "salt";
+
 export interface Chemical {
   id: string;
   name: string;
+  type: ChemicalType;
+  color: string;
   hexColor: string;
-  state: "solid" | "liquid" | "gas";
   formula: string;
+  state: "solid" | "liquid";
+  phValue: number;
 }
 
 export interface ReactionResult {
-  productName: string;
-  resultHex: string;
-  temperature: number;
-  phValue: number;
-  dangerLevel: "safe" | "warning" | "dangerous";
+  equation?: string;
+  description: string;
+  resultColor?: string;
+  resultHex?: string;
+  bubbles?: boolean;
+  precipitate?: "white" | "brown" | "blue" | "green" | "yellow";
+  heat?: number;
+  phChange?: number;
+  consumesSolids?: boolean;
+  safetyWarning?: string;
 }

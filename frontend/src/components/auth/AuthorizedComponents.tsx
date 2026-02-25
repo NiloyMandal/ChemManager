@@ -1,7 +1,7 @@
 "use client";
 
 import { useSession } from "next-auth/react";
-import { ReactNode } from "react";
+import { ReactNode, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import type { UserRole } from "@/types";
 
@@ -57,12 +57,17 @@ export function RequireAuth({
   const { data: session, status } = useSession();
   const router = useRouter();
 
+  useEffect(() => {
+    if (status !== "loading" && !session?.user) {
+      router.push(redirectTo);
+    }
+  }, [status, session, router, redirectTo]);
+
   if (status === "loading") {
     return <div className="animate-pulse">Loading...</div>;
   }
 
   if (!session?.user) {
-    router.push(redirectTo);
     return null;
   }
 

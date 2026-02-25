@@ -146,6 +146,13 @@ export default function DoubtForum() {
 
       {/* Feed */}
       <div className="space-y-4">
+        {filteredPosts.length === 0 && (
+          <div className="text-center py-16 text-slate-400">
+            <MessageSquare className="w-12 h-12 mx-auto mb-3 opacity-50" />
+            <p className="font-bold text-lg">No questions yet</p>
+            <p className="text-sm">Be the first to post a doubt!</p>
+          </div>
+        )}
         {filteredPosts.map((post) => (
           <motion.div
             key={post.id}

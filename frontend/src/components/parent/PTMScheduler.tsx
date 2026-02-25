@@ -2,12 +2,7 @@
 
 import { useState } from "react";
 import { Calendar, Clock, CheckCircle2 } from "lucide-react";
-import { clsx } from "clsx";
-import { twMerge } from "tailwind-merge";
-
-function cn(...inputs: (string | undefined | null | false)[]) {
-  return twMerge(clsx(inputs));
-}
+import { cn } from "@/lib/ui";
 
 const SLOTS = [
   "04:00 PM",

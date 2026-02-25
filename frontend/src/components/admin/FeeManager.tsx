@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { AlertCircle, CreditCard, Send, CheckCircle2 } from "lucide-react";
 
 interface Payment {
@@ -15,34 +16,48 @@ const PAYMENTS: Payment[] = [
     id: "1",
     studentName: "Charlie Davis",
     amount: 150,
-    dueDate: "2023-11-01",
+    dueDate: "2026-03-01",
     status: "overdue",
   },
   {
     id: "2",
     studentName: "Dana Scully",
     amount: 150,
-    dueDate: "2023-11-05",
+    dueDate: "2026-03-05",
     status: "overdue",
   },
   {
     id: "3",
     studentName: "Fox Mulder",
     amount: 150,
-    dueDate: "2023-11-15",
+    dueDate: "2026-03-15",
     status: "pending",
   },
   {
     id: "4",
     studentName: "Walter White",
     amount: 500,
-    dueDate: "2023-10-20",
+    dueDate: "2026-02-20",
     status: "paid",
   },
 ];
 
 export default function FeeManager() {
-  const overduePayments = PAYMENTS.filter((p) => p.status === "overdue");
+  const [payments, setPayments] = useState<Payment[]>(PAYMENTS);
+  const overduePayments = payments.filter((p) => p.status === "overdue");
+
+  const handleRemind = (id: string) => {
+    // In production, this would send an email/notification
+    alert(`Reminder sent for payment ${id}`);
+  };
+
+  const handleMarkPaid = (id: string) => {
+    setPayments((prev) =>
+      prev.map((p) =>
+        p.id === id ? { ...p, status: "paid" as const } : p
+      )
+    );
+  };
 
   return (
     <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex flex-col h-full">
@@ -78,10 +93,14 @@ export default function FeeManager() {
                 </div>
 
                 <div className="flex gap-2 w-full sm:w-auto">
-                  <button className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-3 py-2 bg-white border border-red-200 text-red-600 rounded-lg text-sm hover:bg-red-50 transition-colors">
+                  <button
+                    onClick={() => handleRemind(payment.id)}
+                    className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-3 py-2 bg-white border border-red-200 text-red-600 rounded-lg text-sm hover:bg-red-50 transition-colors">
                     <Send className="w-3 h-3" /> Remind
                   </button>
-                  <button className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-3 py-2 bg-green-600 text-white rounded-lg text-sm hover:bg-green-700 shadow-sm transition-colors">
+                  <button
+                    onClick={() => handleMarkPaid(payment.id)}
+                    className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-3 py-2 bg-green-600 text-white rounded-lg text-sm hover:bg-green-700 shadow-sm transition-colors">
                     <CreditCard className="w-3 h-3" /> Mark Paid
                   </button>
                 </div>

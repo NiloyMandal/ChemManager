@@ -23,15 +23,32 @@ import {
 } from "./molecularData";
 
 // --- Reused Geometry & Materials for Performance ---
-// Creating these outside the component prevents re-creation on every render
-const atomGeometry = new THREE.SphereGeometry(1, 32, 32);
-const bondGeometry = new THREE.CylinderGeometry(0.1, 0.1, 1, 8);
-const baseAtomMaterial = new THREE.MeshPhysicalMaterial({
-  roughness: 0.2,
-  metalness: 0.1,
-  clearcoat: 1,
-  clearcoatRoughness: 0.1,
-});
+// Lazy-initialized to avoid SSR crashes when WebGL is unavailable
+let atomGeometry: THREE.SphereGeometry;
+let bondGeometry: THREE.CylinderGeometry;
+let baseAtomMaterial: THREE.MeshPhysicalMaterial;
+
+function getAtomGeometry() {
+  if (!atomGeometry) atomGeometry = new THREE.SphereGeometry(1, 32, 32);
+  return atomGeometry;
+}
+
+function getBondGeometry() {
+  if (!bondGeometry) bondGeometry = new THREE.CylinderGeometry(0.1, 0.1, 1, 8);
+  return bondGeometry;
+}
+
+function getBaseAtomMaterial() {
+  if (!baseAtomMaterial) {
+    baseAtomMaterial = new THREE.MeshPhysicalMaterial({
+      roughness: 0.2,
+      metalness: 0.1,
+      clearcoat: 1,
+      clearcoatRoughness: 0.1,
+    });
+  }
+  return baseAtomMaterial;
+}
 
 function Atom({
   pos,
@@ -66,7 +83,7 @@ function Atom({
 
   // Clone material to allow individual emissive states without affecting others
   const material = useMemo(() => {
-    const mat = baseAtomMaterial.clone();
+    const mat = getBaseAtomMaterial().clone();
     mat.color.set(config.color);
     return mat;
   }, [config.color]);
@@ -85,7 +102,7 @@ function Atom({
         ref={meshRef}
         castShadow
         receiveShadow
-        geometry={atomGeometry}
+        geometry={getAtomGeometry()}
         material={material}
         scale={config.radius}
         onPointerOver={(e) => {
@@ -151,7 +168,7 @@ function Bond({
   });
 
   return (
-    <mesh ref={meshRef} castShadow geometry={bondGeometry}>
+    <mesh ref={meshRef} castShadow geometry={getBondGeometry()}>
       <meshStandardMaterial color="#64748b" roughness={0.4} metalness={0.5} />
     </mesh>
   );

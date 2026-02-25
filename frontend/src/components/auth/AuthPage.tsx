@@ -33,6 +33,10 @@ export default function AuthPage({
     const formData = new FormData();
     formData.append("email", email);
     formData.append("password", password);
+    if (!isLogin) {
+      formData.append("fullName", fullName);
+      formData.append("role", role);
+    }
 
     try {
       if (isLogin) {

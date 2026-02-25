@@ -1,19 +1,38 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useSession } from "next-auth/react";
 import Link from "next/link";
 import { ArrowLeft, User, Mail, Save, X, Camera } from "lucide-react";
 import { motion } from "framer-motion";
 
 export default function ProfilePage() {
-  // Fetch user data from session/database
+  const { data: session } = useSession();
+
+  // Initialize from session data
   const [name, setName] = useState("");
-  const [email] = useState(""); // Email is read-only
+  const [email, setEmail] = useState("");
   const [bio, setBio] = useState("");
+
+  // Populate from session when available
+  useEffect(() => {
+    if (session?.user) {
+      setName(session.user.name || "");
+      setEmail(session.user.email || "");
+    }
+  }, [session]);
 
   const [isEditing, setIsEditing] = useState(false);
   const [tempName, setTempName] = useState(name);
   const [tempBio, setTempBio] = useState(bio);
+
+  // Sync temp fields when entering edit mode
+  useEffect(() => {
+    if (isEditing) {
+      setTempName(name);
+      setTempBio(bio);
+    }
+  }, [isEditing, name, bio]);
 
   const handleSave = () => {
     setName(tempName);

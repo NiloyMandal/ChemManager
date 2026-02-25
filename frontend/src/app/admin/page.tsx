@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, ReactNode, ReactElement } from "react";
+import React, { useState, useCallback, ReactNode, ReactElement } from "react";
+import { signOut } from "next-auth/react";
 import {
   LayoutDashboard,
   Users,
@@ -76,18 +77,33 @@ function Modal({
   title: string;
   children: ReactNode;
 }) {
+  // Close on ESC key
+  React.useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="modal-title">
       <div
         className="absolute inset-0 bg-black/50 backdrop-blur-sm"
         onClick={onClose}
       />
       <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-lg mx-4 max-h-[90vh] overflow-auto">
         <div className="flex items-center justify-between p-6 border-b">
-          <h2 className="text-xl font-bold text-slate-800">{title}</h2>
+          <h2 id="modal-title" className="text-xl font-bold text-slate-800">{title}</h2>
           <button
             onClick={onClose}
+            aria-label="Close dialog"
             className="p-2 hover:bg-slate-100 rounded-lg">
             <X className="w-5 h-5 text-slate-400" />
           </button>
@@ -117,10 +133,18 @@ function Toast({ message, onClose }: { message: string; onClose: () => void }) {
 export default function AdminDashboard() {
   const [activeTab, setActiveTab] = useState("Overview");
   const [students, setStudents] = useState<Student[]>([]);
-  const [schedule, setSchedule] = useState<{ id: number; day: string; classes: ClassItem[] }[]>([]);
+  const [schedule, setSchedule] = useState<{ id: number; day: string; classes: ClassItem[] }[]>([
+    { id: 1, day: "Monday", classes: [] },
+    { id: 2, day: "Tuesday", classes: [] },
+    { id: 3, day: "Wednesday", classes: [] },
+    { id: 4, day: "Thursday", classes: [] },
+    { id: 5, day: "Friday", classes: [] },
+    { id: 6, day: "Saturday", classes: [] },
+  ]);
   const [fees, setFees] = useState<FeeRecord[]>([]);
   const [toast, setToast] = useState("");
 
+  const handleCloseToast = useCallback(() => setToast(""), []);
   const showToast = (msg: string) => setToast(msg);
 
   return (
@@ -158,7 +182,9 @@ export default function AdminDashboard() {
           ))}
         </nav>
         <div className="p-4 border-t border-slate-800">
-          <button className="flex items-center gap-3 px-4 py-2 text-sm text-red-400 hover:text-red-300 w-full">
+          <button
+            onClick={() => signOut({ callbackUrl: "/login" })}
+            className="flex items-center gap-3 px-4 py-2 text-sm text-red-400 hover:text-red-300 w-full">
             <LogOut className="w-4 h-4" /> Sign Out
           </button>
         </div>
@@ -202,7 +228,7 @@ export default function AdminDashboard() {
           {activeTab === "Settings" && <SettingsModule showToast={showToast} />}
         </div>
       </main>
-      {toast && <Toast message={toast} onClose={() => setToast("")} />}
+      {toast && <Toast message={toast} onClose={handleCloseToast} />}
     </div>
   );
 }
@@ -371,11 +397,12 @@ function StudentsModule({
   };
 
   const exportCSV = () => {
+    const escapeCSV = (val: string) => `"${val.replace(/"/g, '""')}"`;
     const csv = [
       "Name,Roll,Batch,Phone,Email,Fee Status,Attendance",
       ...students.map(
         (s) =>
-          `${s.name},${s.roll},${s.batch},${s.phone},${s.email},${s.feeStatus},${s.attendance}`,
+          `${escapeCSV(s.name)},${escapeCSV(s.roll)},${escapeCSV(s.batch)},${escapeCSV(s.phone)},${escapeCSV(s.email)},${escapeCSV(s.feeStatus)},${escapeCSV(s.attendance)}`,
       ),
     ].join("\n");
     const blob = new Blob([csv], { type: "text/csv" });
@@ -441,7 +468,16 @@ function StudentsModule({
             </tr>
           </thead>
           <tbody className="divide-y">
-            {filtered.map((s) => (
+            {filtered.length === 0 ? (
+              <tr>
+                <td colSpan={5} className="px-6 py-12 text-center text-slate-400">
+                  <Users className="w-10 h-10 mx-auto mb-2 opacity-50" />
+                  <p className="font-medium">No students found</p>
+                  <p className="text-sm">Add a student to get started.</p>
+                </td>
+              </tr>
+            ) : (
+            filtered.map((s) => (
               <tr key={s.id} className="hover:bg-slate-50/50">
                 <td className="px-6 py-4">
                   <p className="font-bold text-slate-800">{s.name}</p>
@@ -481,7 +517,8 @@ function StudentsModule({
                   </button>
                 </td>
               </tr>
-            ))}
+            ))
+            )}
           </tbody>
         </table>
       </div>

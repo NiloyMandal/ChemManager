@@ -2,12 +2,7 @@
 
 import { useState } from "react";
 import { QrCode, Check, X, Search, Calendar } from "lucide-react";
-import { clsx } from "clsx";
-import { twMerge } from "tailwind-merge";
-
-function cn(...inputs: (string | undefined | null | false)[]) {
-  return twMerge(clsx(inputs));
-}
+import { cn } from "@/lib/ui";
 
 interface Student {
   id: string;
@@ -20,6 +15,7 @@ interface Student {
 export default function AttendanceTable() {
   const [students, setStudents] = useState<Student[]>([]);
   const [isScanning, setIsScanning] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
 
   const toggleStatus = (id: string, newStatus: "present" | "absent") => {
     setStudents((prev) =>
@@ -85,6 +81,8 @@ export default function AttendanceTable() {
           <input
             type="text"
             placeholder="Search student..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full pl-10 pr-4 py-2 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
           />
         </div>
@@ -101,7 +99,12 @@ export default function AttendanceTable() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {students.map((student) => (
+            {students
+              .filter((s) =>
+                s.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                s.batch.toLowerCase().includes(searchQuery.toLowerCase())
+              )
+              .map((student) => (
               <tr
                 key={student.id}
                 className="hover:bg-slate-50/50 transition-colors">

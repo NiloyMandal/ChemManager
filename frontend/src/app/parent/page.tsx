@@ -1,6 +1,8 @@
 "use client";
 
 import React from "react";
+import { signOut } from "next-auth/react";
+import { LogOut } from "lucide-react";
 import ProgressChart from "@/components/parent/ProgressChart";
 import PTMScheduler from "@/components/parent/PTMScheduler";
 
@@ -26,11 +28,18 @@ export default function ParentDashboard() {
 
   return (
     <div className="min-h-screen bg-slate-50 p-6 font-sans">
-      <header className="mb-8">
-        <h1 className="text-3xl font-bold text-slate-800">Parent Portal</h1>
-        <p className="text-slate-500">
-          Track your child&apos;s progress and stay connected.
-        </p>
+      <header className="mb-8 flex items-center justify-between">
+        <div>
+          <h1 className="text-3xl font-bold text-slate-800">Parent Portal</h1>
+          <p className="text-slate-500">
+            Track your child&apos;s progress and stay connected.
+          </p>
+        </div>
+        <button
+          onClick={() => signOut({ callbackUrl: "/login" })}
+          className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-red-500 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors">
+          <LogOut className="w-4 h-4" /> Sign Out
+        </button>
       </header>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">

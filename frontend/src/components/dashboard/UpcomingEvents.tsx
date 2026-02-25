@@ -9,13 +9,8 @@ import {
   FileText,
 } from "lucide-react";
 import { motion } from "framer-motion";
-import { clsx } from "clsx";
-import { twMerge } from "tailwind-merge";
+import { cn } from "@/lib/ui";
 import { ReactNode } from "react";
-
-function cn(...inputs: (string | undefined | null | false)[]) {
-  return twMerge(clsx(inputs));
-}
 
 interface EventData {
   id: string;
@@ -27,12 +22,27 @@ interface EventData {
   color: string;
 }
 
+const getUpcomingDates = () => {
+  const today = new Date();
+  const dates = [];
+  for (let i = 1; i <= 3; i++) {
+    const d = new Date(today);
+    d.setDate(today.getDate() + i);
+    dates.push(
+      d.toLocaleDateString("en-US", { weekday: "short", day: "numeric", month: "short" })
+    );
+  }
+  return dates;
+};
+
+const upcomingDates = getUpcomingDates();
+
 const EVENTS: EventData[] = [
   {
     id: "1",
     title: "Organic Chem Test",
     type: "Exam",
-    date: "Mon, 12 Feb",
+    date: upcomingDates[0],
     time: "10:00 AM",
     color: "bg-red-100 text-red-700",
     icon: <GraduationCap className="w-4 h-4" />,
@@ -41,7 +51,7 @@ const EVENTS: EventData[] = [
     id: "2",
     title: "Thermodynamics Lecture",
     type: "Class",
-    date: "Tue, 13 Feb",
+    date: upcomingDates[1],
     time: "02:00 PM",
     color: "bg-blue-100 text-blue-700",
     icon: <BookOpen className="w-4 h-4" />,
@@ -50,7 +60,7 @@ const EVENTS: EventData[] = [
     id: "3",
     title: "Lab Report Due",
     type: "Deadline",
-    date: "Wed, 14 Feb",
+    date: upcomingDates[2],
     time: "11:59 PM",
     color: "bg-amber-100 text-amber-700",
     icon: <FileText className="w-4 h-4" />,

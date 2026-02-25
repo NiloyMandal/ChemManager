@@ -3,8 +3,6 @@
 import { useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import { clsx } from "clsx";
-import { twMerge } from "tailwind-merge";
 import {
   X,
   Thermometer,
@@ -21,10 +19,7 @@ import {
   getElectronegativityRange,
   getAtomicRadiusRange,
 } from "@/data/periodic-table-data";
-
-function cn(...inputs: (string | undefined | null | false)[]) {
-  return twMerge(clsx(inputs));
-}
+import { cn } from "@/lib/ui";
 
 type ViewMode = "categories" | "electronegativity" | "atomic-radius" | "state";
 

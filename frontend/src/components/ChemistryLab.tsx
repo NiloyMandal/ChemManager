@@ -59,7 +59,11 @@ export default function ChemistryLab() {
   useEffect(() => {
     if (temperature > 25) {
       const timer = setInterval(() => {
-        setTemperature((prev) => Math.max(prev - 1, 25));
+        setTemperature((prev) => {
+          const next = Math.max(prev - 1, 25);
+          if (next <= 25) clearInterval(timer);
+          return next;
+        });
       }, 2000);
       return () => clearInterval(timer);
     }
@@ -402,8 +406,14 @@ export default function ChemistryLab() {
           {/* The Beaker */}
           <div
             onDrop={(e) => {
-              const chem = JSON.parse(e.dataTransfer.getData("chemical"));
-              handleDrop(e, chem);
+              try {
+                const chem = JSON.parse(e.dataTransfer.getData("chemical"));
+                if (chem && chem.id && chem.name) {
+                  handleDrop(e, chem);
+                }
+              } catch {
+                console.error("Invalid chemical data in drag event");
+              }
             }}
             onDragOver={handleDragOver}
             className="relative w-48 h-72 lg:w-72 lg:h-96 border-4 border-slate-600/50 border-t-0 rounded-b-[2rem] lg:rounded-b-[3rem] bg-slate-800/30 flex items-end justify-center overflow-hidden z-0 backdrop-blur-sm">
