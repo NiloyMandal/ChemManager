@@ -10,10 +10,11 @@ def create_initial_data():
 
         # creating Roles 
         roles_to_create = [
-            ("admin", "Administrator"),
+            ("teacher", "Chemistry tutor / Owner"),
             ("student", "Student user"),
             ("parent", "Parent of student")
         ]
+
 
         for role_name, desc in roles_to_create:
             if not Role.query.filter_by(name=role_name).first():
@@ -22,21 +23,21 @@ def create_initial_data():
         db.session.commit()
 
         # creating Admin user 
-        admin_email = "admin@study.com"
-        admin_user = User.query.filter_by(email=admin_email).first()
+        teacher_email = "teacher@study.com"
+        teacher_user = User.query.filter_by(email=teacher_email).first()
 
-        if not admin_user:
-            admin_user = User(
-                name="admin",
-                email=admin_email,
+        if not teacher_user:
+            teacher_user = User(
+                name="teacher",
+                email=teacher_email,
                 password=generate_password_hash("pass"),
             )
-            db.session.add(admin_user)
+            db.session.add(teacher_user)
             db.session.commit()
 
-            # assigning admin role
-            admin_role = Role.query.filter_by(name="admin").first()
-            db.session.add(UserRoles(user_id=admin_user.id, role_id=admin_role.id))
+            teacher_role = Role.query.filter_by(name="teacher").first()
+            db.session.add(UserRoles(user_id=teacher_user.id, role_id=teacher_role.id))
+
 
         db.session.commit()
 
