@@ -1,0 +1,25 @@
+from backend.extensions import db 
+from datetime import datetime, timezone
+from sqlalchemy import Enum
+
+# -------------------- DOUBT CLEARING --------------------
+
+class Doubt(db.Model):
+    __tablename__ = "doubts"
+
+    id = db.Column(db.Integer, primary_key=True)
+    question_text = db.Column(db.Text, nullable=False)
+    tutor_reply = db.Column(db.Text)
+
+    status = db.Column(
+        Enum("pending", "resolved", name="doubt_status"),
+        default="pending"
+    )
+
+    created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
+
+    student_id = db.Column(db.Integer, db.ForeignKey("users.id"), index=True)
+    tutor_id = db.Column(db.Integer, db.ForeignKey("users.id"))
+
+    student = db.relationship("User", foreign_keys=[student_id])
+    tutor = db.relationship("User", foreign_keys=[tutor_id])
