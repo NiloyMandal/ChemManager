@@ -42,7 +42,9 @@ export function Modal({
       />
       <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-lg mx-4 max-h-[90vh] overflow-auto animate-in zoom-in-95 duration-200">
         <div className="flex items-center justify-between p-6 border-b border-slate-100">
-          <h2 id="modal-title" className="text-xl font-bold text-slate-800">{title}</h2>
+          <h2 id="modal-title" className="text-xl font-bold text-slate-800">
+            {title}
+          </h2>
           <button
             onClick={onClose}
             aria-label="Close dialog"
@@ -136,7 +138,10 @@ export function Toast({
     <div
       className={`fixed bottom-6 right-6 ${colors[type]} text-white px-6 py-3 rounded-xl shadow-lg flex items-center gap-3 animate-in slide-in-from-bottom-5 z-50`}>
       {message}
-      <button onClick={onClose} className="hover:opacity-80">
+      <button
+        onClick={onClose}
+        className="hover:opacity-80"
+        aria-label="Dismiss notification">
         <X className="w-4 h-4" />
       </button>
     </div>

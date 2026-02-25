@@ -8,8 +8,22 @@ import {
   Beaker,
   Droplet,
 } from "lucide-react";
+import { auth } from "@/auth";
 
-export default function Home() {
+export default async function Home() {
+  const session = await auth();
+  const isLoggedIn = !!session?.user;
+  const userRole = session?.user?.role || "STUDENT";
+  const roleRedirects: Record<string, string> = {
+    STUDENT: "/student",
+    ADMIN: "/admin",
+    PARENT: "/parent",
+    TEACHER: "/admin",
+  };
+  const dashboardUrl = isLoggedIn
+    ? roleRedirects[userRole] || "/student"
+    : "/login";
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-cyan-900 via-blue-900 to-teal-900 text-white selection:bg-teal-400 selection:text-indigo-900 relative overflow-hidden">
       {/* Chemistry Background Elements */}
@@ -111,16 +125,26 @@ export default function Home() {
           generation of scientists.
         </p>
         <div className="flex justify-center gap-4">
-          <Link
-            href="/register"
-            className="px-8 py-3 bg-teal-500 text-indigo-900 font-bold rounded-full hover:bg-teal-400 transition-colors shadow-lg hover:shadow-teal-500/30">
-            Get Started
-          </Link>
-          <Link
-            href="/login"
-            className="px-8 py-3 bg-white/10 backdrop-blur-sm border border-white/20 text-white font-bold rounded-full hover:bg-white/20 transition-colors">
-            Login
-          </Link>
+          {!isLoggedIn ? (
+            <>
+              <Link
+                href="/register"
+                className="px-8 py-3 bg-teal-500 text-indigo-900 font-bold rounded-full hover:bg-teal-400 transition-colors shadow-lg hover:shadow-teal-500/30">
+                Get Started
+              </Link>
+              <Link
+                href="/login"
+                className="px-8 py-3 bg-white/10 backdrop-blur-sm border border-white/20 text-white font-bold rounded-full hover:bg-white/20 transition-colors">
+                Login
+              </Link>
+            </>
+          ) : (
+            <Link
+              href={dashboardUrl}
+              className="px-8 py-3 bg-teal-500 text-indigo-900 font-bold rounded-full hover:bg-teal-400 transition-colors shadow-lg hover:shadow-teal-500/30">
+              Enter Dashboard
+            </Link>
+          )}
         </div>
       </header>
 

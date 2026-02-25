@@ -32,7 +32,17 @@ export function RoleGate({
     return (fallback as ReactNode) || null;
   }
 
-  const userRole = (session.user.role || "STUDENT") as UserRole;
+  const userRole = (session.user.role as string | undefined)?.toUpperCase() as
+    | UserRole
+    | undefined;
+
+  // If the role hasn't been hydrated into the client session yet,
+  // treat it as still loading to avoid flashing the wrong fallback.
+  if (!userRole) {
+    return (
+      <div className="flex items-center justify-center p-4">Loading...</div>
+    );
+  }
 
   if (!allowedRoles.includes(userRole)) {
     return (fallback as ReactNode) || null;
@@ -74,27 +84,6 @@ export function RequireAuth({
   return <>{children}</>;
 }
 
-interface AdminOnlyProps {
-  children: ReactNode;
-}
-
-/**
- * Component that only renders for admin users
- */
-export function AdminOnly({ children }: AdminOnlyProps) {
-  return (
-    <RoleGate
-      allowedRoles={["ADMIN"]}
-      fallback={
-        <div className="p-4 bg-red-50 border border-red-200 rounded-lg">
-          <p className="text-sm text-red-800">Admin access only.</p>
-        </div>
-      }>
-      {children}
-    </RoleGate>
-  );
-}
-
 interface TeacherOnlyProps {
   children: ReactNode;
 }
@@ -105,7 +94,7 @@ interface TeacherOnlyProps {
 export function TeacherOnly({ children }: TeacherOnlyProps) {
   return (
     <RoleGate
-      allowedRoles={["TEACHER", "ADMIN"]}
+      allowedRoles={["TEACHER"]}
       fallback={
         <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg">
           <p className="text-sm text-blue-800">Teacher access only.</p>
@@ -130,6 +119,27 @@ export function StudentOnly({ children }: StudentOnlyProps) {
       fallback={
         <div className="p-4 bg-purple-50 border border-purple-200 rounded-lg">
           <p className="text-sm text-purple-800">Student access only.</p>
+        </div>
+      }>
+      {children}
+    </RoleGate>
+  );
+}
+
+interface ParentOnlyProps {
+  children: ReactNode;
+}
+
+/**
+ * Component that only renders for parent users
+ */
+export function ParentOnly({ children }: ParentOnlyProps) {
+  return (
+    <RoleGate
+      allowedRoles={["PARENT"]}
+      fallback={
+        <div className="p-4 bg-orange-50 border border-orange-200 rounded-lg">
+          <p className="text-sm text-orange-800">Parent access only.</p>
         </div>
       }>
       {children}

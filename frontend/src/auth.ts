@@ -7,46 +7,34 @@ export const { auth, signIn, signOut, handlers } = NextAuth({
   providers: [
     Credentials({
       async authorize(credentials) {
-        // Simple mock authentication since there is no backend DB
         const email = credentials?.email as string;
         const password = credentials?.password as string;
 
-        if (password !== "password") return null;
+        try {
+          // Server-side fetch requires absolute URL (Next.js rewrite proxy only handles client requests)
+          const res = await fetch("http://127.0.0.1:5000/api/auth/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email, password }),
+          });
 
-        if (email === "student@test.com") {
-          return {
-            id: "1",
-            email: "student@test.com",
-            name: "Test Student",
-            role: "STUDENT" as const,
-          };
-        }
-        if (email === "admin@test.com") {
-          return {
-            id: "2",
-            email: "admin@test.com",
-            name: "Test Admin",
-            role: "ADMIN" as const,
-          };
-        }
-        if (email === "teacher@test.com") {
-          return {
-            id: "3",
-            email: "teacher@test.com",
-            name: "Test Teacher",
-            role: "TEACHER" as const,
-          };
-        }
-        if (email === "parent@test.com") {
-          return {
-            id: "4",
-            email: "parent@test.com",
-            name: "Test Parent",
-            role: "PARENT" as const,
-          };
-        }
+          if (!res.ok) {
+            return null;
+          }
 
-        return null;
+          const data = await res.json();
+
+          return {
+            id: String(data.id),
+            email: data.email,
+            name: data.name,
+            role: data.role.toUpperCase() as "STUDENT" | "TEACHER" | "PARENT",
+            token: data.token,
+          };
+        } catch (error) {
+          console.error("Auth error:", error);
+          return null;
+        }
       },
     }),
   ],

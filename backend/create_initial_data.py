@@ -1,10 +1,11 @@
-from flask import current_app as app
 from werkzeug.security import generate_password_hash
-from backend.models import db, User, Role, UserRoles
+from app import create_app
+from extensions import db
+from models.user import User, Role
 
 def create_initial_data():
-    with app.app_context():
-
+    app = create_app()
+    with app.test_request_context():
         # Create tables
         db.create_all()
 
@@ -14,7 +15,6 @@ def create_initial_data():
             ("student", "Student user"),
             ("parent", "Parent of student")
         ]
-
 
         for role_name, desc in roles_to_create:
             if not Role.query.filter_by(name=role_name).first():
@@ -27,18 +27,19 @@ def create_initial_data():
         teacher_user = User.query.filter_by(email=teacher_email).first()
 
         if not teacher_user:
+            teacher_role = Role.query.filter_by(name="teacher").first()
             teacher_user = User(
                 name="teacher",
                 email=teacher_email,
-                password=generate_password_hash("pass"),
+                password_hash=generate_password_hash("pass"),
+                role_id=teacher_role.id
             )
             db.session.add(teacher_user)
             db.session.commit()
 
-            teacher_role = Role.query.filter_by(name="teacher").first()
-            db.session.add(UserRoles(user_id=teacher_user.id, role_id=teacher_role.id))
-
-
         db.session.commit()
 
         print("Initial data created successfully!")
+
+if __name__ == "__main__":
+    create_initial_data()

@@ -144,7 +144,8 @@ export default function PeriodicTable() {
         <div className="flex items-center gap-4">
           <button
             onClick={() => router.back()}
-            className="p-2 bg-white border border-slate-200 rounded-xl hover:bg-slate-100 transition-colors">
+            className="p-2 bg-white border border-slate-200 rounded-xl hover:bg-slate-100 transition-colors"
+            aria-label="Go back">
             <ArrowLeft className="w-5 h-5 text-slate-600" />
           </button>
           <div>
@@ -171,7 +172,8 @@ export default function PeriodicTable() {
             {searchQuery && (
               <button
                 onClick={() => setSearchQuery("")}
-                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 hover:bg-slate-100 rounded-full">
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 hover:bg-slate-100 rounded-full"
+                aria-label="Clear search">
                 <X className="w-3 h-3 text-slate-400" />
               </button>
             )}
@@ -349,7 +351,8 @@ export default function PeriodicTable() {
               className="w-full bg-white/95 backdrop-blur-xl rounded-2xl shadow-2xl border border-slate-200 p-6 z-50 overflow-hidden">
               <button
                 onClick={() => setSelected(null)}
-                className="absolute top-4 right-4 p-2 bg-slate-100 rounded-full hover:bg-slate-200 transition-colors">
+                className="absolute top-4 right-4 p-2 bg-slate-100 rounded-full hover:bg-slate-200 transition-colors"
+                aria-label="Close element details">
                 <X className="w-5 h-5" />
               </button>
 

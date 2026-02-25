@@ -22,16 +22,18 @@ export const authConfig = {
     async jwt({ token, user }) {
       if (user && user.role) {
         token.role = user.role;
+        if (user.token) {
+          token.backendToken = user.token;
+        }
       }
       return token;
     },
     async session({ session, token }) {
       if (session.user && token.role) {
-        session.user.role = token.role as
-          | "STUDENT"
-          | "TEACHER"
-          | "ADMIN"
-          | "PARENT";
+        session.user.role = token.role as "STUDENT" | "TEACHER" | "PARENT";
+        if (token.backendToken) {
+          session.user.token = token.backendToken as string;
+        }
       }
       return session;
     },

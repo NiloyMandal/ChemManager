@@ -271,6 +271,7 @@ export default function ChemistryLab() {
                     [item.id]: !prev[item.id as keyof typeof ppe],
                   }))
                 }
+                aria-label={`Toggle ${item.label} ${ppe[item.id as keyof typeof ppe] ? "off" : "on"}`}
                 className={cn(
                   "flex-1 flex flex-col items-center gap-1 p-2 rounded-xl border-2 transition-all duration-200",
                   ppe[item.id as keyof typeof ppe]
@@ -495,7 +496,7 @@ export default function ChemistryLab() {
                 <>
                   {[...Array(15)].map((_, i) => (
                     <motion.div
-                      key={i}
+                      key={`bubble-${i}`}
                       className="absolute bottom-0 w-2 h-2 lg:w-3 lg:h-3 bg-white/60 rounded-full border border-white"
                       initial={{
                         opacity: 0,
