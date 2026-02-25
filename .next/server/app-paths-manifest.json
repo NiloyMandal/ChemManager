@@ -1,6 +1,8 @@
 {
-  "/page": "app/page.js",
-  "/api/auth/[...nextauth]/route": "app/api/auth/[...nextauth]/route.js",
+  "/_not-found/page": "app/_not-found/page.js",
+  "/admin/page": "app/admin/page.js",
+  "/(auth)/register/page": "app/(auth)/register/page.js",
   "/student/page": "app/student/page.js",
+  "/student/profile/page": "app/student/profile/page.js",
   "/student/tools/chemistry-lab/page": "app/student/tools/chemistry-lab/page.js"
 }

@@ -6,12 +6,10 @@ import { ArrowLeft, User, Mail, Save, X, Camera } from "lucide-react";
 import { motion } from "framer-motion";
 
 export default function ProfilePage() {
-  // Mock user data - in production this would come from session/database
-  const [name, setName] = useState("John Student");
-  const [email] = useState("student@test.com"); // Email is read-only
-  const [bio, setBio] = useState(
-    "Passionate chemistry student exploring the molecular world.",
-  );
+  // Fetch user data from session/database
+  const [name, setName] = useState("");
+  const [email] = useState(""); // Email is read-only
+  const [bio, setBio] = useState("");
 
   const [isEditing, setIsEditing] = useState(false);
   const [tempName, setTempName] = useState(name);

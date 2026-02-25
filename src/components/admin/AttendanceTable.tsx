@@ -17,42 +17,8 @@ interface Student {
   lastSeen?: string;
 }
 
-const MOCK_STUDENTS: Student[] = [
-  {
-    id: "1",
-    name: "Alice Freeman",
-    batch: "Batch A - Morning",
-    status: "pending",
-  },
-  {
-    id: "2",
-    name: "Bob Smith",
-    batch: "Batch A - Morning",
-    status: "present",
-    lastSeen: "09:05 AM",
-  },
-  {
-    id: "3",
-    name: "Charlie Davis",
-    batch: "Batch B - Evening",
-    status: "absent",
-  },
-  {
-    id: "4",
-    name: "Diana Prince",
-    batch: "Batch A - Morning",
-    status: "pending",
-  },
-  {
-    id: "5",
-    name: "Ethan Hunt",
-    batch: "Batch B - Evening",
-    status: "pending",
-  },
-];
-
 export default function AttendanceTable() {
-  const [students, setStudents] = useState<Student[]>(MOCK_STUDENTS);
+  const [students, setStudents] = useState<Student[]>([]);
   const [isScanning, setIsScanning] = useState(false);
 
   const toggleStatus = (id: string, newStatus: "present" | "absent") => {

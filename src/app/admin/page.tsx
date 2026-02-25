@@ -62,198 +62,6 @@ type FeeRecord = {
 };
 
 // ============================================
-// INITIAL DATA
-// ============================================
-
-const INITIAL_STUDENTS: Student[] = [
-  {
-    id: 1,
-    name: "Aarav Patel",
-    roll: "22F101",
-    batch: "JEE Advanced",
-    phone: "+91 98765 43210",
-    email: "aarav@email.com",
-    feeStatus: "Paid",
-    attendance: "92%",
-  },
-  {
-    id: 2,
-    name: "Sneha Gupta",
-    roll: "22F102",
-    batch: "NEET",
-    phone: "+91 98765 43211",
-    email: "sneha@email.com",
-    feeStatus: "Paid",
-    attendance: "88%",
-  },
-  {
-    id: 3,
-    name: "Rohan Kumar",
-    roll: "22F103",
-    batch: "JEE Mains",
-    phone: "+91 98765 43212",
-    email: "rohan@email.com",
-    feeStatus: "Pending",
-    attendance: "76%",
-  },
-  {
-    id: 4,
-    name: "Priya Singh",
-    roll: "22F104",
-    batch: "NEET",
-    phone: "+91 98765 43213",
-    email: "priya@email.com",
-    feeStatus: "Overdue",
-    attendance: "94%",
-  },
-  {
-    id: 5,
-    name: "Amit Sharma",
-    roll: "22F105",
-    batch: "JEE Advanced",
-    phone: "+91 98765 43214",
-    email: "amit@email.com",
-    feeStatus: "Paid",
-    attendance: "89%",
-  },
-  {
-    id: 6,
-    name: "Kavya Reddy",
-    roll: "22F106",
-    batch: "Foundation",
-    phone: "+91 98765 43215",
-    email: "kavya@email.com",
-    feeStatus: "Paid",
-    attendance: "95%",
-  },
-];
-
-const INITIAL_SCHEDULE: { id: number; day: string; classes: ClassItem[] }[] = [
-  {
-    id: 1,
-    day: "Monday",
-    classes: [
-      {
-        time: "09:00 - 10:30",
-        subject: "Organic Chemistry",
-        batch: "JEE Advanced",
-        teacher: "Dr. Roy",
-        room: "Room 101",
-      },
-      {
-        time: "11:00 - 12:30",
-        subject: "Physics",
-        batch: "NEET",
-        teacher: "Prof. Das",
-        room: "Room 102",
-      },
-    ],
-  },
-  {
-    id: 2,
-    day: "Tuesday",
-    classes: [
-      {
-        time: "09:00 - 10:30",
-        subject: "Inorganic Chemistry",
-        batch: "NEET",
-        teacher: "Dr. Mehta",
-        room: "Room 101",
-      },
-      {
-        time: "11:00 - 12:30",
-        subject: "Biology",
-        batch: "NEET",
-        teacher: "Dr. Sharma",
-        room: "Lab 1",
-      },
-    ],
-  },
-  {
-    id: 3,
-    day: "Wednesday",
-    classes: [
-      {
-        time: "09:00 - 10:30",
-        subject: "Mathematics",
-        batch: "JEE Advanced",
-        teacher: "Mr. Sen",
-        room: "Room 103",
-      },
-    ],
-  },
-  {
-    id: 4,
-    day: "Thursday",
-    classes: [
-      {
-        time: "09:00 - 10:30",
-        subject: "Organic Chemistry",
-        batch: "NEET",
-        teacher: "Dr. Roy",
-        room: "Room 102",
-      },
-    ],
-  },
-  {
-    id: 5,
-    day: "Friday",
-    classes: [
-      {
-        time: "09:00 - 12:00",
-        subject: "Weekly Test",
-        batch: "All Batches",
-        teacher: "-",
-        room: "Exam Hall",
-      },
-    ],
-  },
-];
-
-const INITIAL_FEES: FeeRecord[] = [
-  {
-    id: 1,
-    name: "Aarav Patel",
-    roll: "22F101",
-    amount: 45000,
-    paid: 45000,
-    due: 0,
-    status: "Paid",
-    lastPayment: "Feb 5, 2026",
-  },
-  {
-    id: 2,
-    name: "Sneha Gupta",
-    roll: "22F102",
-    amount: 45000,
-    paid: 45000,
-    due: 0,
-    status: "Paid",
-    lastPayment: "Feb 3, 2026",
-  },
-  {
-    id: 3,
-    name: "Rohan Kumar",
-    roll: "22F103",
-    amount: 45000,
-    paid: 30000,
-    due: 15000,
-    status: "Pending",
-    lastPayment: "Jan 15, 2026",
-  },
-  {
-    id: 4,
-    name: "Priya Singh",
-    roll: "22F104",
-    amount: 45000,
-    paid: 20000,
-    due: 25000,
-    status: "Overdue",
-    lastPayment: "Dec 20, 2025",
-  },
-];
-
-// ============================================
 // MODAL COMPONENT
 // ============================================
 
@@ -308,9 +116,9 @@ function Toast({ message, onClose }: { message: string; onClose: () => void }) {
 
 export default function AdminDashboard() {
   const [activeTab, setActiveTab] = useState("Overview");
-  const [students, setStudents] = useState(INITIAL_STUDENTS);
-  const [schedule, setSchedule] = useState(INITIAL_SCHEDULE);
-  const [fees, setFees] = useState(INITIAL_FEES);
+  const [students, setStudents] = useState<Student[]>([]);
+  const [schedule, setSchedule] = useState<{ id: number; day: string; classes: ClassItem[] }[]>([]);
+  const [fees, setFees] = useState<FeeRecord[]>([]);
   const [toast, setToast] = useState("");
 
   const showToast = (msg: string) => setToast(msg);
@@ -778,8 +586,8 @@ function ScheduleModule({
   setSchedule,
   showToast,
 }: {
-  schedule: typeof INITIAL_SCHEDULE;
-  setSchedule: React.Dispatch<React.SetStateAction<typeof INITIAL_SCHEDULE>>;
+  schedule: { id: number; day: string; classes: ClassItem[] }[];
+  setSchedule: React.Dispatch<React.SetStateAction<{ id: number; day: string; classes: ClassItem[] }[]>>;
   showToast: (m: string) => void;
 }) {
   const [selectedDay, setSelectedDay] = useState("Monday");

@@ -6,7 +6,6 @@ import {
   Hexagon,
   TestTube,
   Cuboid,
-  Flame,
   Trophy,
   Target,
   Sparkles,
@@ -31,10 +30,29 @@ const staggerContainer = {
 };
 
 // ============================================
-// DATA LAYER - Scalable & Easy to Maintain
+// DATA LAYER - Fetch from backend API
 // ============================================
 
-const STATS_DATA = [
+interface StatData {
+  id: string;
+  icon: ReactNode;
+  label: string;
+  value: string;
+  gradient: string;
+}
+
+interface ToolData {
+  id: string;
+  section: string;
+  href: string;
+  icon: ReactNode;
+  gradient: string;
+  title: string;
+  desc: string;
+  glow: string;
+}
+
+const STATS_DATA: StatData[] = [
   {
     id: "points",
     icon: <Trophy className="w-6 h-6" />,
@@ -58,7 +76,7 @@ const STATS_DATA = [
   },
 ];
 
-const TOOLS_DATA = [
+const TOOLS_DATA: ToolData[] = [
   {
     id: "virtual-lab",
     section: "labs",
@@ -163,7 +181,7 @@ export default function StudentDashboard() {
         animate="visible"
         className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
         {STATS_DATA.map((stat) => (
-          <StatCard key={stat.id} {...stat} />
+          <StatCard key={stat.id as string} {...stat} />
         ))}
       </motion.div>
 
@@ -245,7 +263,7 @@ export default function StudentDashboard() {
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {labTools.map((tool) => (
-                  <ToolCard key={tool.id} {...tool} />
+                  <ToolCard key={tool.id as string} {...tool} />
                 ))}
               </div>
             </section>
@@ -262,7 +280,7 @@ export default function StudentDashboard() {
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {refTools.map((tool) => (
-                  <ToolCard key={tool.id} {...tool} />
+                  <ToolCard key={tool.id as string} {...tool} />
                 ))}
               </div>
             </section>

@@ -1,5 +1,25 @@
 {
   "node": {
+    "0ac95e8847be83ec21b732226783872201a80f5c": {
+      "workers": {
+        "app/(auth)/login/page": "(action-browser)/./node_modules/next/dist/build/webpack/loaders/next-flight-action-entry-loader.js?actions=%5B%5B%22%2Fhome%2Fniloy%2FSE-Project-Jan-2026%2Fsrc%2Factions%2Fauth.ts%22%2C%5B%22register%22%2C%22login%22%5D%5D%5D&__client_imported__=true!",
+        "app/(auth)/register/page": "(action-browser)/./node_modules/next/dist/build/webpack/loaders/next-flight-action-entry-loader.js?actions=%5B%5B%22%2Fhome%2Fniloy%2FSE-Project-Jan-2026%2Fsrc%2Factions%2Fauth.ts%22%2C%5B%22register%22%2C%22login%22%5D%5D%5D&__client_imported__=true!"
+      },
+      "layer": {
+        "app/(auth)/login/page": "action-browser",
+        "app/(auth)/register/page": "action-browser"
+      }
+    },
+    "33e06840db3ad0da04fd2d5f96d53e5f6ba8adaa": {
+      "workers": {
+        "app/(auth)/login/page": "(action-browser)/./node_modules/next/dist/build/webpack/loaders/next-flight-action-entry-loader.js?actions=%5B%5B%22%2Fhome%2Fniloy%2FSE-Project-Jan-2026%2Fsrc%2Factions%2Fauth.ts%22%2C%5B%22register%22%2C%22login%22%5D%5D%5D&__client_imported__=true!",
+        "app/(auth)/register/page": "(action-browser)/./node_modules/next/dist/build/webpack/loaders/next-flight-action-entry-loader.js?actions=%5B%5B%22%2Fhome%2Fniloy%2FSE-Project-Jan-2026%2Fsrc%2Factions%2Fauth.ts%22%2C%5B%22register%22%2C%22login%22%5D%5D%5D&__client_imported__=true!"
+      },
+      "layer": {
+        "app/(auth)/login/page": "action-browser",
+        "app/(auth)/register/page": "action-browser"
+      }
+    },
     "85b9ff3dfa5011cecdea7cfe3ba6b47182986a56": {
       "workers": {
         "app/student/page": "(action-browser)/./node_modules/next/dist/build/webpack/loaders/next-flight-action-entry-loader.js?actions=%5B%5B%22%2Fhome%2Fniloy%2FSE-Project-Jan-2026%2Fsrc%2Fapp%2Fstudent%2Factions.ts%22%2C%5B%22handleLogout%22%5D%5D%5D&__client_imported__=true!"
@@ -10,5 +30,5 @@
     }
   },
   "edge": {},
-  "encryptionKey": "tewiL8ZYDBFzI/ZGV1QLFwEyruz6bQTyJEeh4t0CZUI="
+  "encryptionKey": "qRYkWFHK5aRNjlZr2IDYgDQVH+6GzbAfj3oPFhfm1y8="
 }

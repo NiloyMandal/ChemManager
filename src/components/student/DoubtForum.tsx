@@ -23,46 +23,8 @@ interface Post {
   timestamp: string;
 }
 
-const MOCK_POSTS: Post[] = [
-  {
-    id: "1",
-    title: "Confusion about SN1 vs SN2 mechanisms",
-    author: "Sarah Jenkins",
-    content:
-      "I keep getting confused about when to apply SN1 and when SN2. Is it just about the solvent?",
-    tag: "Organic Chemistry",
-    upvotes: 12,
-    replies: 3,
-    isVerified: true,
-    timestamp: "2 hours ago",
-  },
-  {
-    id: "2",
-    title: "Thermodynamics: Entropy change calculation",
-    author: "Mike Ross",
-    content:
-      "Can someone explain step-by-step how to calculate entropy change for a reversible isothermal process?",
-    tag: "Physical Chemistry",
-    upvotes: 8,
-    replies: 1,
-    isVerified: false,
-    timestamp: "5 hours ago",
-  },
-  {
-    id: "3",
-    title: "Coordination Compounds Nomenclature",
-    author: "Emily Blunt",
-    content: "Whats the rule for naming anionic ligands ending in -ide?",
-    tag: "Inorganic Chemistry",
-    upvotes: 5,
-    replies: 0,
-    isVerified: false,
-    timestamp: "1 day ago",
-  },
-];
-
 export default function DoubtForum() {
-  const [posts, setPosts] = useState<Post[]>(MOCK_POSTS);
+  const [posts, setPosts] = useState<Post[]>([]);
   const [searchTerm, setSearchTerm] = useState("");
   const [isPosting, setIsPosting] = useState(false);
   const [newTitle, setNewTitle] = useState("");
@@ -73,7 +35,7 @@ export default function DoubtForum() {
     const newPost: Post = {
       id: Date.now().toString(),
       title: newTitle,
-      author: "You", // Mock user
+      author: "You", // Get from session in production
       content: newContent,
       tag: "General",
       upvotes: 0,

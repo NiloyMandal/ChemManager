@@ -11,14 +11,25 @@ import {
 import { motion } from "framer-motion";
 import { clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
+import { ReactNode } from "react";
 
 function cn(...inputs: (string | undefined | null | false)[]) {
   return twMerge(clsx(inputs));
 }
 
-const EVENTS = [
+interface EventData {
+  id: string;
+  title: string;
+  type: string;
+  time: string;
+  date: string;
+  icon: ReactNode;
+  color: string;
+}
+
+const EVENTS: EventData[] = [
   {
-    id: 1,
+    id: "1",
     title: "Organic Chem Test",
     type: "Exam",
     date: "Mon, 12 Feb",
@@ -27,7 +38,7 @@ const EVENTS = [
     icon: <GraduationCap className="w-4 h-4" />,
   },
   {
-    id: 2,
+    id: "2",
     title: "Thermodynamics Lecture",
     type: "Class",
     date: "Tue, 13 Feb",
@@ -36,7 +47,7 @@ const EVENTS = [
     icon: <BookOpen className="w-4 h-4" />,
   },
   {
-    id: 3,
+    id: "3",
     title: "Lab Report Due",
     type: "Deadline",
     date: "Wed, 14 Feb",

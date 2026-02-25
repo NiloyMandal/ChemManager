@@ -13,7 +13,6 @@ import {
   Snowflake,
   Search,
   ArrowLeft,
-  Atom,
 } from "lucide-react";
 import {
   ELEMENTS,

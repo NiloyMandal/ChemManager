@@ -13,7 +13,7 @@ import {
 } from "@react-three/drei";
 import { EffectComposer, Bloom } from "@react-three/postprocessing";
 import * as THREE from "three";
-import { RotateCw, Info, Layers, RefreshCcw, Maximize } from "lucide-react";
+import { RotateCw, Info, RefreshCcw, Maximize } from "lucide-react";
 import {
   MOLECULES,
   ELEMENTS,
@@ -237,12 +237,16 @@ export default function MoleculeViewer() {
     useState<keyof typeof MOLECULES>("benzene");
   const [autoRotate, setAutoRotate] = useState(true);
   const [explosion, setExplosion] = useState(1); // 1 = normal, >1 = exploded
-  const controlsRef = useRef<any>(null);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const controlsRef = useRef<any>(null); // Ignore type issue here for OrbitControls from Drei since we don't have its specific type imported
 
   const moleculeData = MOLECULES[activeMolecule];
 
   const handleResetCamera = () => {
-    if (controlsRef.current) {
+    if (
+      controlsRef.current &&
+      typeof controlsRef.current.reset === "function"
+    ) {
       controlsRef.current.reset();
     }
   };

@@ -17,23 +17,54 @@ export default function BatchScheduler() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const fetchSchedule = async () => {
-      try {
-        const response = await fetch("/api/schedule");
-        if (response.ok) {
-          const data = await response.json();
-          setSchedule(data);
-        } else {
-          console.error("Failed to fetch schedule");
-        }
-      } catch (error) {
-        console.error("Error fetching schedule:", error);
-      } finally {
-        setLoading(false);
-      }
-    };
+    // Mock data since API doesn't exist yet
+    const mockSchedule: ScheduleItem[] = [
+      {
+        day: "Monday",
+        slots: [
+          { time: "10:00 AM", batch: "Batch A", subject: "Organic Chemistry" },
+          { time: "02:00 PM", batch: "Batch B", subject: "Physical Chemistry" },
+        ],
+      },
+      {
+        day: "Tuesday",
+        slots: [
+          {
+            time: "11:00 AM",
+            batch: "Batch C",
+            subject: "Inorganic Chemistry",
+          },
+        ],
+      },
+      {
+        day: "Wednesday",
+        slots: [
+          { time: "09:00 AM", batch: "Batch A", subject: "Lab Session" },
+          { time: "03:00 PM", batch: "Batch D", subject: "Mock Test Prep" },
+        ],
+      },
+      {
+        day: "Thursday",
+        slots: [
+          { time: "01:00 PM", batch: "Batch B", subject: "Organic Chemistry" },
+        ],
+      },
+      {
+        day: "Friday",
+        slots: [
+          { time: "10:00 AM", batch: "Batch C", subject: "Lab Session" },
+          { time: "04:00 PM", batch: "Batch D", subject: "Doubt Clearing" },
+        ],
+      },
+    ];
 
-    fetchSchedule();
+    // Simulate network request
+    const timer = setTimeout(() => {
+      setSchedule(mockSchedule);
+      setLoading(false);
+    }, 500);
+
+    return () => clearTimeout(timer);
   }, []);
 
   return (
