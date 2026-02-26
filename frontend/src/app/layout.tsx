@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
 import { SessionProvider } from "@/components/providers/SessionProvider";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 
 const geistSans = localFont({
   src: "./fonts/GeistVF.woff",
@@ -29,7 +30,9 @@ export default function RootLayout({
     <html lang="en">
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased bg-white min-h-screen`}>
-        <SessionProvider>{children}</SessionProvider>
+        <SessionProvider>
+          <ErrorBoundary>{children}</ErrorBoundary>
+        </SessionProvider>
       </body>
     </html>
   );

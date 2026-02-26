@@ -17,20 +17,10 @@ export async function login(
     return parsed.error.issues.map((e) => e.message).join(", ");
   }
 
-  // Determine the dashboard redirect based on email (demo accounts)
-  const email = parsed.data.email;
-  const roleDashboards: Record<string, string> = {
-    "student@test.com": "/student",
-    "admin@test.com": "/admin",
-    "teacher@test.com": "/teacher",
-    "parent@test.com": "/parent",
-  };
-  const redirectTo = roleDashboards[email] || "/student";
-
   try {
     await signIn("credentials", {
       ...Object.fromEntries(formData),
-      redirectTo,
+      redirectTo: "/", // Redirect to root so middleware can catch it and route appropriately
     });
   } catch (error) {
     if (error instanceof AuthError) {
@@ -60,16 +50,33 @@ export async function register(
     return parsed.error.issues.map((e) => e.message).join(", ");
   }
 
-  // For demo purposes, attempt login with provided credentials
   try {
+    // Server action runs server-side — must use absolute URL (proxy only handles client requests)
+    const res = await fetch("http://127.0.0.1:5000/api/auth/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: parsed.data.fullName,
+        email: parsed.data.email,
+        password: parsed.data.password,
+        role: parsed.data.role,
+      }),
+    });
+
+    if (!res.ok) {
+      const errorData = await res.json().catch(() => ({}));
+      return errorData.message || "Registration failed.";
+    }
+
     await signIn("credentials", {
       email: parsed.data.email,
       password: parsed.data.password,
+      redirectTo: "/student", // Middleware will redirect to correct role dashboard
     });
     return "Success";
   } catch (error) {
     if (error instanceof AuthError) {
-      return "Registration is not available in demo mode. Please use an existing test account.";
+      return "Something went wrong during login after registration.";
     }
     throw error;
   }

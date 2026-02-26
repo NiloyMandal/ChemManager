@@ -1,6 +1,13 @@
 "use client";
 
-import { useState, useMemo, useRef, useEffect } from "react";
+import {
+  useState,
+  useMemo,
+  useRef,
+  useEffect,
+  createContext,
+  useContext,
+} from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import {
   OrbitControls,
@@ -22,32 +29,54 @@ import {
   getMoleculeKeys,
 } from "./molecularData";
 
-// --- Reused Geometry & Materials for Performance ---
-// Lazy-initialized to avoid SSR crashes when WebGL is unavailable
-let atomGeometry: THREE.SphereGeometry;
-let bondGeometry: THREE.CylinderGeometry;
-let baseAtomMaterial: THREE.MeshPhysicalMaterial;
+// --- Shared WebGL Resources (managed via React to avoid memory leaks) ---
 
-function getAtomGeometry() {
-  if (!atomGeometry) atomGeometry = new THREE.SphereGeometry(1, 32, 32);
-  return atomGeometry;
+interface SharedResources {
+  atomGeometry: THREE.SphereGeometry;
+  bondGeometry: THREE.CylinderGeometry;
+  baseAtomMaterial: THREE.MeshPhysicalMaterial;
 }
 
-function getBondGeometry() {
-  if (!bondGeometry) bondGeometry = new THREE.CylinderGeometry(0.1, 0.1, 1, 8);
-  return bondGeometry;
+const SharedResourcesContext = createContext<SharedResources | null>(null);
+
+function useSharedResources(): SharedResources {
+  const ctx = useContext(SharedResourcesContext);
+  if (!ctx)
+    throw new Error(
+      "useSharedResources must be used inside SharedResourcesProvider",
+    );
+  return ctx;
 }
 
-function getBaseAtomMaterial() {
-  if (!baseAtomMaterial) {
-    baseAtomMaterial = new THREE.MeshPhysicalMaterial({
-      roughness: 0.2,
-      metalness: 0.1,
-      clearcoat: 1,
-      clearcoatRoughness: 0.1,
-    });
-  }
-  return baseAtomMaterial;
+/** Creates shared Three.js geometry/material instances and disposes them on unmount. */
+function SharedResourcesProvider({ children }: { children: React.ReactNode }) {
+  const resources = useMemo<SharedResources>(
+    () => ({
+      atomGeometry: new THREE.SphereGeometry(1, 32, 32),
+      bondGeometry: new THREE.CylinderGeometry(0.1, 0.1, 1, 8),
+      baseAtomMaterial: new THREE.MeshPhysicalMaterial({
+        roughness: 0.2,
+        metalness: 0.1,
+        clearcoat: 1,
+        clearcoatRoughness: 0.1,
+      }),
+    }),
+    [],
+  );
+
+  useEffect(() => {
+    return () => {
+      resources.atomGeometry.dispose();
+      resources.bondGeometry.dispose();
+      resources.baseAtomMaterial.dispose();
+    };
+  }, [resources]);
+
+  return (
+    <SharedResourcesContext.Provider value={resources}>
+      {children}
+    </SharedResourcesContext.Provider>
+  );
 }
 
 function Atom({
@@ -64,6 +93,7 @@ function Atom({
   onHover: (state: boolean) => void;
 }) {
   const config = ELEMENTS[elem] || ELEMENTS["C"];
+  const { atomGeometry, baseAtomMaterial } = useSharedResources();
   const meshRef = useRef<THREE.Mesh>(null);
 
   // Smoothly animate position based on explosion factor
@@ -83,10 +113,17 @@ function Atom({
 
   // Clone material to allow individual emissive states without affecting others
   const material = useMemo(() => {
-    const mat = getBaseAtomMaterial().clone();
+    const mat = baseAtomMaterial.clone();
     mat.color.set(config.color);
     return mat;
-  }, [config.color]);
+  }, [config.color, baseAtomMaterial]);
+
+  // Dispose cloned material on unmount
+  useEffect(() => {
+    return () => {
+      material.dispose();
+    };
+  }, [material]);
 
   // Update emissive on hover
   useEffect(() => {
@@ -102,7 +139,7 @@ function Atom({
         ref={meshRef}
         castShadow
         receiveShadow
-        geometry={getAtomGeometry()}
+        geometry={atomGeometry}
         material={material}
         scale={config.radius}
         onPointerOver={(e) => {
@@ -139,6 +176,7 @@ function Bond({
   end: [number, number, number];
   explosion: number;
 }) {
+  const { bondGeometry } = useSharedResources();
   const meshRef = useRef<THREE.Mesh>(null);
 
   useFrame((state, delta) => {
@@ -168,7 +206,7 @@ function Bond({
   });
 
   return (
-    <mesh ref={meshRef} castShadow geometry={getBondGeometry()}>
+    <mesh ref={meshRef} castShadow geometry={bondGeometry}>
       <meshStandardMaterial color="#64748b" roughness={0.4} metalness={0.5} />
     </mesh>
   );
@@ -388,37 +426,39 @@ export default function MoleculeViewer() {
           speed={1}
         />
 
-        <Float speed={2} rotationIntensity={0.2} floatIntensity={0.2}>
-          <MoleculeRenderer data={moleculeData} explosion={explosion} />
-        </Float>
+        <SharedResourcesProvider>
+          <Float speed={2} rotationIntensity={0.2} floatIntensity={0.2}>
+            <MoleculeRenderer data={moleculeData} explosion={explosion} />
+          </Float>
 
-        <EffectComposer enableNormalPass={false}>
-          <Bloom
-            luminanceThreshold={0.2}
-            mipmapBlur
-            intensity={0.5}
-            radius={0.5}
+          <EffectComposer enableNormalPass={false}>
+            <Bloom
+              luminanceThreshold={0.2}
+              mipmapBlur
+              intensity={0.5}
+              radius={0.5}
+            />
+          </EffectComposer>
+
+          <ContactShadows
+            position={[0, -5, 0]}
+            opacity={0.5}
+            scale={30}
+            blur={2.5}
+            far={5}
+            color="#000000"
           />
-        </EffectComposer>
+          <Environment preset="city" />
 
-        <ContactShadows
-          position={[0, -5, 0]}
-          opacity={0.5}
-          scale={30}
-          blur={2.5}
-          far={5}
-          color="#000000"
-        />
-        <Environment preset="city" />
-
-        <OrbitControls
-          ref={controlsRef}
-          autoRotate={autoRotate}
-          autoRotateSpeed={0.5}
-          minDistance={5}
-          maxDistance={30}
-          enablePan={false}
-        />
+          <OrbitControls
+            ref={controlsRef}
+            autoRotate={autoRotate}
+            autoRotateSpeed={0.5}
+            minDistance={5}
+            maxDistance={30}
+            enablePan={false}
+          />
+        </SharedResourcesProvider>
       </Canvas>
     </div>
   );

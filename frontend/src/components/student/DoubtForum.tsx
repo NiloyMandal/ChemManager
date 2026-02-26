@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useSession } from "next-auth/react";
 import {
   MessageSquare,
   ThumbsUp,
@@ -20,11 +21,64 @@ interface Post {
   upvotes: number;
   replies: number;
   isVerified: boolean; // Answer verified by teacher
-  timestamp: string;
+  timestamp: Date;
 }
 
+function formatTimestamp(date: Date): string {
+  const now = new Date();
+  const diffMs = now.getTime() - date.getTime();
+  const diffMin = Math.floor(diffMs / 60_000);
+  if (diffMin < 1) return "Just now";
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  const diffDay = Math.floor(diffHr / 24);
+  if (diffDay < 7) return `${diffDay}d ago`;
+  return date.toLocaleDateString();
+}
+
+const SEED_POSTS: Post[] = [
+  {
+    id: "seed-1",
+    title: "Difference between SN1 and SN2 reactions?",
+    author: "Priya S.",
+    content:
+      "I keep mixing up when each mechanism applies. Can someone explain the key factors that determine whether a reaction follows SN1 or SN2?",
+    tag: "Organic Chemistry",
+    upvotes: 12,
+    replies: 3,
+    isVerified: true,
+    timestamp: new Date(Date.now() - 2 * 60 * 60_000), // 2 hours ago
+  },
+  {
+    id: "seed-2",
+    title: "Why does adding salt lower the freezing point of water?",
+    author: "Arjun M.",
+    content:
+      "I understand it has something to do with colligative properties, but I'm not sure how the ions actually disrupt the crystal lattice formation.",
+    tag: "Physical Chemistry",
+    upvotes: 8,
+    replies: 2,
+    isVerified: false,
+    timestamp: new Date(Date.now() - 5 * 60 * 60_000), // 5 hours ago
+  },
+  {
+    id: "seed-3",
+    title: "How to balance redox reactions in acidic vs basic solution?",
+    author: "Neha K.",
+    content:
+      "The half-reaction method confuses me especially when switching between acidic and basic conditions. Any tips?",
+    tag: "Inorganic Chemistry",
+    upvotes: 15,
+    replies: 5,
+    isVerified: true,
+    timestamp: new Date(Date.now() - 24 * 60 * 60_000), // 1 day ago
+  },
+];
+
 export default function DoubtForum() {
-  const [posts, setPosts] = useState<Post[]>([]);
+  const { data: session } = useSession();
+  const [posts, setPosts] = useState<Post[]>(SEED_POSTS);
   const [searchTerm, setSearchTerm] = useState("");
   const [isPosting, setIsPosting] = useState(false);
   const [newTitle, setNewTitle] = useState("");
@@ -35,13 +89,13 @@ export default function DoubtForum() {
     const newPost: Post = {
       id: Date.now().toString(),
       title: newTitle,
-      author: "You", // Get from session in production
+      author: session?.user?.name || "Anonymous", // Use session identity
       content: newContent,
       tag: "General",
       upvotes: 0,
       replies: 0,
       isVerified: false,
-      timestamp: "Just now",
+      timestamp: new Date(),
     };
     setPosts([newPost, ...posts]);
     setIsPosting(false);
@@ -163,7 +217,9 @@ export default function DoubtForum() {
             <div className="flex gap-4">
               {/* Vote Column */}
               <div className="flex flex-col items-center gap-1 text-slate-500">
-                <button className="p-1 hover:bg-slate-100 rounded hover:text-indigo-600 transition-colors">
+                <button
+                  className="p-1 hover:bg-slate-100 rounded hover:text-indigo-600 transition-colors"
+                  aria-label="Upvote">
                   <ThumbsUp className="w-5 h-5" />
                 </button>
                 <span className="font-bold text-sm">{post.upvotes}</span>
@@ -184,7 +240,7 @@ export default function DoubtForum() {
                         </span>
                       </span>
                       <span>•</span>
-                      <span>{post.timestamp}</span>
+                      <span>{formatTimestamp(post.timestamp)}</span>
                     </div>
                   </div>
                   {post.isVerified && (

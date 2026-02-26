@@ -225,14 +225,6 @@ api/
 
 ---
 
-## 📦 **`/supabase`** - Database
-
-| File         | Purpose                                                                     |
-| ------------ | --------------------------------------------------------------------------- |
-| `schema.sql` | Database setup schema for Supabase (users, courses, attendance, fees, etc.) |
-
----
-
 ## 🎨 **Design & Tech Stack**
 
 ### Frontend Stack
@@ -298,7 +290,7 @@ Page Component (app/*)
     ↓
 Server Action (actions/*.ts) OR API Route (api/*)
     ↓
-Database (Supabase) OR Mock Data
+Database (Flask/SQLite Backend)
     ↓
 State Update (Zustand/React State)
     ↓
@@ -342,7 +334,7 @@ Re-render Components (components/*)
 
 ### Database Setup
 
-- `supabase/schema.sql`
+- Backend: `backend/instance/study.db` (SQLite via Flask)
 
 ---
 

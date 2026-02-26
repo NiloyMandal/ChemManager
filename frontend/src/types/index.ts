@@ -2,13 +2,14 @@
  * Centralized type definitions for ChemMastery (Frontend-Only Mock)
  */
 
-export type UserRole = "STUDENT" | "TEACHER" | "ADMIN" | "PARENT";
+export type UserRole = "STUDENT" | "TEACHER" | "PARENT";
 
 export interface User {
   id: string;
   email: string;
   name: string;
   role: UserRole;
+  token?: string;
 }
 
 export interface StudentStats {
@@ -39,6 +40,7 @@ export interface SessionUser {
   name?: string | null;
   image?: string | null;
   role: UserRole;
+  token?: string;
 }
 
 export interface CustomSession {

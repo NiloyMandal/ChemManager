@@ -12,20 +12,78 @@ const PUBLIC_PREFIX_ROUTES = ["/login", "/register"];
 // Protected routes with allowed roles
 const ROLE_ROUTES: Record<string, string[]> = {
   "/student": ["STUDENT"],
-  "/admin": ["ADMIN"],
+  "/admin": ["TEACHER"],
   "/parent": ["PARENT"],
-  "/teacher": ["TEACHER", "ADMIN"],
 };
 
 export default auth((req) => {
   const { pathname } = req.nextUrl;
 
-  // Public routes - allow access (exact match for "/", prefix match for others)
-  if (
-    PUBLIC_EXACT_ROUTES.includes(pathname) ||
-    PUBLIC_PREFIX_ROUTES.some((route) => pathname.startsWith(route))
-  ) {
+  // Public exact routes (e.g. landing page) - redirect logged-in users to their dashboard
+  if (PUBLIC_EXACT_ROUTES.includes(pathname)) {
+    if (req.auth?.user) {
+      const userRole = (
+        (req.auth.user as { role?: string }).role || "STUDENT"
+      ).toUpperCase();
+      const roleRedirects: Record<string, string> = {
+        STUDENT: "/student",
+        PARENT: "/parent",
+        TEACHER: "/admin",
+      };
+      const targetDashboard = roleRedirects[userRole] || "/student";
+      return NextResponse.redirect(
+        new URL(targetDashboard, req.nextUrl.origin),
+      );
+    }
     return NextResponse.next();
+  }
+
+  // Public prefix routes (login, register) - redirect to dashboard if already logged in
+  if (PUBLIC_PREFIX_ROUTES.some((route) => pathname.startsWith(route))) {
+    if (req.auth?.user) {
+      const userRole = (
+        (req.auth.user as { role?: string }).role || "STUDENT"
+      ).toUpperCase();
+      const roleRedirects: Record<string, string> = {
+        STUDENT: "/student",
+        PARENT: "/parent",
+        TEACHER: "/admin",
+      };
+
+      const targetDashboard = roleRedirects[userRole] || "/student";
+      // Prevent infinite redirect if somehow we are already on the target dashboard (even though this block is for login/register)
+      if (pathname !== targetDashboard) {
+        return NextResponse.redirect(
+          new URL(targetDashboard, req.nextUrl.origin),
+        );
+      }
+    }
+    return NextResponse.next();
+  }
+
+  // Handle cross-role dashboard access (e.g., Teacher navigating to /student directly after login)
+  if (req.auth?.user) {
+    const userRole = (
+      (req.auth.user as { role?: string }).role || "STUDENT"
+    ).toUpperCase();
+    const roleRedirects: Record<string, string> = {
+      STUDENT: "/student",
+      ADMIN: "/admin",
+      PARENT: "/parent",
+      TEACHER: "/admin",
+    };
+    const correctDashboard = roleRedirects[userRole] || "/student";
+
+    // If user is trying to access a protected route that does NOT match their role's dashboard
+    if (
+      (pathname.startsWith("/student") && userRole !== "STUDENT") ||
+      (pathname.startsWith("/admin") && !["TEACHER"].includes(userRole)) ||
+      (pathname.startsWith("/parent") && userRole !== "PARENT")
+    ) {
+      return NextResponse.redirect(
+        new URL(correctDashboard, req.nextUrl.origin),
+      );
+    }
   }
 
   // Protected routes - must be authenticated and have correct role
@@ -42,15 +100,16 @@ export default auth((req) => {
     }
 
     // Check role-based access
-    const userRole = (req.auth.user as { role?: string }).role || "STUDENT";
+    const userRole = (
+      (req.auth.user as { role?: string }).role || "STUDENT"
+    ).toUpperCase();
     const allowedRoles = ROLE_ROUTES[matchedRoute];
     if (!allowedRoles.includes(userRole)) {
       // Redirect unauthorized users to their appropriate dashboard
       const roleRedirects: Record<string, string> = {
         STUDENT: "/student",
-        ADMIN: "/admin",
         PARENT: "/parent",
-        TEACHER: "/teacher",
+        TEACHER: "/admin",
       };
       const redirectUrl = new URL(
         roleRedirects[userRole] || "/",

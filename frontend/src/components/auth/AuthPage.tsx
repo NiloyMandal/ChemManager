@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { login, register } from "@/actions/auth";
 import {
   Atom,
@@ -105,12 +106,14 @@ export default function AuthPage({
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6 }}>
-            <div className="flex items-center gap-3 mb-6">
+            <Link
+              href="/"
+              className="flex items-center gap-3 mb-6 hover:opacity-80 transition-opacity">
               <div className="p-3 bg-white/10 backdrop-blur-sm rounded-2xl border border-white/20">
                 <Atom className="w-8 h-8 animate-spin-slow" />
               </div>
               <span className="text-2xl font-bold">ChemMastery</span>
-            </div>
+            </Link>
 
             <h1 className="text-5xl font-extrabold mb-4 leading-tight">
               Master Chemistry
@@ -152,12 +155,14 @@ export default function AuthPage({
           animate={{ opacity: 1, scale: 1 }}
           className="bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden border border-slate-100">
           {/* Mobile Header */}
-          <div className="lg:hidden p-6 bg-gradient-to-br from-indigo-600 to-purple-600 text-center text-white">
+          <Link
+            href="/"
+            className="lg:hidden block p-6 bg-gradient-to-br from-indigo-600 to-purple-600 text-center text-white hover:opacity-90 transition-opacity">
             <div className="mx-auto bg-white/20 w-14 h-14 rounded-2xl flex items-center justify-center mb-3 backdrop-blur-sm">
               <Atom className="w-7 h-7 animate-spin-slow" />
             </div>
             <h2 className="text-2xl font-bold">ChemMastery</h2>
-          </div>
+          </Link>
 
           <div className="p-8">
             <div className="text-center mb-8">

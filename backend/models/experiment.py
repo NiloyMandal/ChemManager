@@ -1,6 +1,6 @@
-from backend.extensions import db 
+from extensions import db 
 from datetime import datetime, timezone 
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import JSON
 
 # -------------------- CHEMICALS --------------------
 
@@ -11,7 +11,7 @@ class Chemical(db.Model):
     name = db.Column(db.String(120))
     formula = db.Column(db.String(50))
     hazard_level = db.Column(db.String(50))
-    properties = db.Column(JSONB)
+    properties = db.Column(JSON)
 
 
 # -------------------- EXPERIMENT --------------------
@@ -23,7 +23,7 @@ class Experiment(db.Model):
     title = db.Column(db.String(120))
     description = db.Column(db.Text)
     difficulty_level = db.Column(db.String(50))
-    simulation_config = db.Column(JSONB)
+    simulation_config = db.Column(JSON)
 
     created_at = db.Column(
         db.DateTime,
@@ -40,7 +40,7 @@ class ExperimentAttempt(db.Model):
     mode = db.Column(db.String(20))  # demo, practice, exam
     is_submitted = db.Column(db.Boolean, default=False)
 
-    actions_log = db.Column(JSONB)
+    actions_log = db.Column(JSON)
     result_summary = db.Column(db.Text)
     score = db.Column(db.Float)
 
