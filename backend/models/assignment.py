@@ -38,6 +38,7 @@ class AnswerOption(db.Model):
     is_correct = db.Column(db.Boolean, default=False)
 
     question_id = db.Column(db.Integer, db.ForeignKey("questions.id"), nullable=False)
+    question = db.relationship("Question", backref="options")
 
 
 # -------------------- PERFORMANCE --------------------

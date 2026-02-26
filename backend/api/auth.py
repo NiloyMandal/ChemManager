@@ -7,9 +7,17 @@ from datetime import datetime, timezone
 
 from extensions import db
 from models import User, Role
-
+from schemas.auth_schema import (
+    LoginSchema,
+    RegisterSchema,
+    AuthResponseSchema
+)
 
 auth_ns = Namespace("auth", description="Authentication APIs")
+
+login_schema = LoginSchema()
+register_schema = RegisterSchema()
+auth_response_schema = AuthResponseSchema()
 
 
 # ---------------- LOGIN ----------------
@@ -18,19 +26,15 @@ auth_ns = Namespace("auth", description="Authentication APIs")
 class LoginAPI(Resource):
 
     def post(self):
-        data = request.get_json()
 
-        email = data.get("email")
-        password = data.get("password")
+        # Validate input
+        data = login_schema.load(request.get_json())
 
-        if not email or not password:
-            return {"message": "Invalid inputs"}, 400
-
-        user = User.query.filter_by(email=email).first()
+        user = User.query.filter_by(email=data["email"]).first()
         if not user:
             return {"message": "User not found"}, 404
 
-        if not check_password_hash(user.password_hash, password):
+        if not check_password_hash(user.password_hash, data["password"]):
             return {"message": "Wrong password"}, 400
 
         user.logged_at = datetime.now(timezone.utc)
@@ -43,13 +47,15 @@ class LoginAPI(Resource):
             additional_claims={"role": role_name}
         )
 
-        return {
+        response_data = {
             "token": token,
             "email": user.email,
             "role": role_name,
             "id": user.id,
             "name": user.name
-        }, 200
+        }
+
+        return auth_response_schema.dump(response_data), 200
 
 
 # ---------------- REGISTER ----------------
@@ -58,30 +64,24 @@ class LoginAPI(Resource):
 class RegisterAPI(Resource):
 
     def post(self):
-        data = request.get_json()
 
-        name = data.get("name")
-        email = data.get("email")
-        password = data.get("password")
-        role_name = data.get("role")
+        # Validate input
+        data = register_schema.load(request.get_json())
 
-        if not name or not email or not password or not role_name:
-            return {"message": "Invalid inputs"}, 400
-
-        if role_name.lower() == "admin":
+        if data["role"].lower() == "admin":
             return {"message": "You cannot register as Admin"}, 403
 
-        if User.query.filter_by(email=email).first():
+        if User.query.filter_by(email=data["email"]).first():
             return {"message": "User already exists"}, 409
 
-        role = Role.query.filter_by(name=role_name.lower()).first()
+        role = Role.query.filter_by(name=data["role"].lower()).first()
         if not role:
             return {"message": "Invalid role"}, 400
 
         new_user = User(
-            name=name,
-            email=email,
-            password_hash=generate_password_hash(password),
+            name=data["name"],
+            email=data["email"],
+            password_hash=generate_password_hash(data["password"]),
             role=role
         )
 
@@ -89,3 +89,4 @@ class RegisterAPI(Resource):
         db.session.commit()
 
         return {"message": "Registered Successfully"}, 201
+
