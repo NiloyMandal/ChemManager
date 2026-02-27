@@ -119,12 +119,12 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 #### Demo Login Credentials
 
 | Role    | Email             | Password |
-| ------- | ----------------  | -------- |
+| ------- | ----------------- | -------- |
 | Student | test@test.com     | pass     |
-| Teacher | teacher@study.com | pass     |
+| Admin   | teacher@study.com | pass     |
 | Parent  | parent@study.com  | pass     |
 
-Each role redirects to its own dashboard (`/student`, `/teacher`, `/parent`).
+Each role redirects to its own dashboard (`/student`, `/admin`, `/parent`).
 
 ---
 
