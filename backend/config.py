@@ -8,7 +8,8 @@ class Config:
     SECRET_KEY = os.getenv("SECRET_KEY", "dev-secret-key")
     JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY", "jwt-dev-secret")
 
-    # ---------------- DATABASE (SQLite) ----------------
+    # ---------------- DATABASE (SQLite default) ----------------
+    # Defaults to SQLite so the app works without PostgreSQL
     SQLALCHEMY_DATABASE_URI = os.getenv(
         "DATABASE_URL",
         f"sqlite:///{os.path.join(BASE_DIR, 'app.db')}"

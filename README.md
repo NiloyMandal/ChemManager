@@ -1,50 +1,181 @@
-# SE Project - Jan 2026
+# ChemMastery
 
-Team Project Repository
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+A full-stack chemistry learning platform built with **Next.js** (frontend) and **Flask** (backend).
+
+---
+
+## Tech Stack
+
+| Layer    | Technology                                     |
+| -------- | ---------------------------------------------- |
+| Frontend | Next.js 14, React 18, TypeScript, Tailwind CSS |
+| Auth     | NextAuth.js v5 (beta)                          |
+| Backend  | Flask, Flask-RESTX, Flask-JWT-Extended         |
+| Database | PostgreSQL (prod) / SQLite (local dev)         |
+| Cache    | Redis                                          |
+| Queue    | Celery + Redis                                 |
+
+---
+
+## Prerequisites
+
+- **Node.js** v18+
+- **Python** 3.10+
+- **PostgreSQL** (production) or **SQLite** (local dev)
+- **Redis** (optional, for caching & Celery)
+
+---
+
+## Project Structure
+
+```
+SE-Project-Jan-2026/
+├── backend/              # Flask REST API
+│   ├── api/              # Route handlers (auth, attendance, fees, etc.)
+│   ├── models/           # SQLAlchemy models
+│   ├── app.py            # App factory
+│   ├── config.py         # Configuration
+│   ├── extensions.py     # Flask extensions (db, jwt)
+│   ├── create_initial_data.py  # DB seed script
+│   └── req.txt           # Python dependencies
+├── frontend/             # Next.js application
+│   ├── src/
+│   │   ├── app/          # App Router pages (student, admin, parent)
+│   │   ├── components/   # Reusable React components
+│   │   ├── lib/          # Utilities, validation, API helpers
+│   │   └── types/        # TypeScript type definitions
+│   ├── package.json
+│   └── .env.sample       # Environment variable template
+└── API_DOCUMENTATION.md
+```
+
+---
 
 ## Getting Started
 
-First, run the development server:
+### 1. Clone the Repository
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+git clone <repository-url>
+cd SE-Project-Jan-2026
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+---
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### 2. Backend Setup
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+# Navigate to the backend directory
+cd backend
 
-## Learn More
+# Create and activate a virtual environment
+python3 -m venv venv
+source venv/bin/activate        # Linux / macOS
+# venv\Scripts\activate          # Windows
 
-To learn more about Next.js, take a look at the following resources:
+# Install dependencies
+pip install -r req.txt
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+# (Optional) Set environment variables — defaults work for local dev
+export DATABASE_URL="sqlite:///app.db"
+export SECRET_KEY="dev-secret-key"
+export JWT_SECRET_KEY="jwt-dev-secret"
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+# Seed the database with initial roles & teacher account
+python create_initial_data.py
 
-## Deploy on Vercel
+# Start the Flask server (runs on http://127.0.0.1:5000)
+flask --app app run --debug
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+> **Note:** The backend auto-creates tables and seeds a default teacher account (`teacher@study.com` / `pass`) on first request if using a fresh database.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+---
 
-# chem-mastery
+### 3. Frontend Setup
 
-## Demo Login Credentials
+```bash
+# Open a new terminal and navigate to the frontend directory
+cd frontend
 
-| Role    | Email            | Password | Dashboard |
-| ------- | ---------------- | -------- | --------- |
-| Student | student@test.com | password | /student  |
-| Admin   | admin@test.com   | password | /admin    |
-| Teacher | teacher@test.com | password | /teacher  |
-| Parent  | parent@test.com  | password | /parent   |
+# Install dependencies
+npm install
+
+# Copy the sample env file and adjust if needed
+cp .env.sample .env.local
+
+# Start the dev server (runs on http://localhost:3000)
+npm run dev
+```
+
+The frontend proxies API requests at `/backend/*` to `http://127.0.0.1:5000` via Next.js rewrites — no CORS configuration needed during development.
+
+---
+
+### 4. Access the Application
+
+Open [http://localhost:3000](http://localhost:3000) in your browser.
+
+#### Demo Login Credentials
+
+| Role    | Email             | Password |
+| ------- | ----------------  | -------- |
+| Student | test@test.com     | pass     |
+| Teacher | teacher@study.com | pass     |
+| Parent  | parent@study.com  | pass     |
+
+Each role redirects to its own dashboard (`/student`, `/teacher`, `/parent`).
+
+---
+
+## Available Scripts
+
+### Frontend
+
+| Command         | Description            |
+| --------------- | ---------------------- |
+| `npm run dev`   | Start dev server       |
+| `npm run build` | Production build       |
+| `npm run start` | Serve production build |
+| `npm run lint`  | Run ESLint             |
+
+### Backend
+
+| Command                         | Description                      |
+| ------------------------------- | -------------------------------- |
+| `flask --app app run --debug`   | Start dev server with hot reload |
+| `python create_initial_data.py` | Seed database with initial data  |
+
+---
+
+## Environment Variables
+
+### Frontend (`frontend/.env.local`)
+
+| Variable          | Description             | Default                   |
+| ----------------- | ----------------------- | ------------------------- |
+| `NEXTAUTH_URL`    | App base URL            | `http://localhost:3000`   |
+| `NEXTAUTH_SECRET` | NextAuth encryption key | _(set any secure string)_ |
+| `NODE_ENV`        | Environment             | `development`             |
+
+### Backend (shell environment or `.env`)
+
+| Variable         | Description      | Default                                                |
+| ---------------- | ---------------- | ------------------------------------------------------ |
+| `DATABASE_URL`   | Database URI     | `postgresql://postgres:password@localhost:5432/app_db` |
+| `SECRET_KEY`     | Flask secret key | `dev-secret-key`                                       |
+| `JWT_SECRET_KEY` | JWT signing key  | `jwt-dev-secret`                                       |
+| `REDIS_HOST`     | Redis host       | `localhost`                                            |
+| `REDIS_PORT`     | Redis port       | `6379`                                                 |
+
+---
+
+## API Documentation
+
+See [API_DOCUMENTATION.md](./API_DOCUMENTATION.md) for the full list of endpoints and role-based access details.
+
+---
+
+## License
+
+This project is for educational purposes as part of a Software Engineering course.
