@@ -17,7 +17,7 @@ response_schema = CoachingClassResponseSchema()
 
 
 # ---------------------------------------------------
-# 1️⃣ Tutor Create Coaching Session
+#   Tutor Create Coaching Session
 # ---------------------------------------------------
 @coaching_ns.route("/")
 class CreateCoachingClassAPI(Resource):
@@ -43,7 +43,7 @@ class CreateCoachingClassAPI(Resource):
 
 
 # ---------------------------------------------------
-# 2️⃣ Student View All Sessions (Live + Recorded)
+#   Student View All Sessions (Live + Recorded)
 # ---------------------------------------------------
 @coaching_ns.route("/all")
 class ListCoachingClassesAPI(Resource):
@@ -64,7 +64,7 @@ class ListCoachingClassesAPI(Resource):
 
 
 # ---------------------------------------------------
-# 3️⃣ Get Single Session
+#   Get Single Session
 # ---------------------------------------------------
 @coaching_ns.route("/<int:session_id>")
 class GetCoachingClassAPI(Resource):
@@ -81,7 +81,7 @@ class GetCoachingClassAPI(Resource):
 
 
 # ---------------------------------------------------
-# 4️⃣ Delete Session (Tutor Only)
+#   Delete Session (Tutor Only)
 # ---------------------------------------------------
 @coaching_ns.route("/<int:session_id>")
 class DeleteCoachingClassAPI(Resource):

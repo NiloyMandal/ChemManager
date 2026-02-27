@@ -155,6 +155,7 @@ class MixChemicalsAPI(Resource):
         }, 200
 
 
+
 # ---------------- SUBMIT EXPERIMENT ----------------
 
 @simulation_ns.route("/attempts/<int:attempt_id>/submit")
@@ -185,15 +186,81 @@ class SubmitExperimentAPI(Resource):
 
         score = max(score, 0)
 
+        # Demo mode should not count
         if attempt.mode == "demo":
             score = None
 
         attempt.score = score
+        attempt.max_score = max_score
         attempt.is_submitted = True
+        attempt.is_graded = True if score is not None else False
         attempt.submitted_at = datetime.now(timezone.utc)
         attempt.result_summary = "Experiment evaluated."
+
+        # -------------------------------
+        # UPDATE PERFORMANCE (LATEST ONLY)
+        # -------------------------------
+
+        if score is not None:
+
+            student_id = attempt.student_id
+
+            from models import Performance
+
+            performance = Performance.query.get(student_id)
+
+            if not performance:
+                performance = Performance(student_id=student_id)
+                db.session.add(performance)
+
+            # Find previous graded attempt of same experiment
+            previous_attempt = (
+                ExperimentAttempt.query.filter(
+                    ExperimentAttempt.student_id == student_id,
+                    ExperimentAttempt.experiment_id == attempt.experiment_id,
+                    ExperimentAttempt.is_graded == True,
+                    ExperimentAttempt.id != attempt.id
+                )
+                .order_by(ExperimentAttempt.submitted_at.desc())
+                .first()
+            )
+
+            # Remove previous contribution
+            if previous_attempt:
+                performance.total_experiment_score -= previous_attempt.score
+                performance.total_experiment_max_score -= previous_attempt.max_score
+
+            # Add new contribution
+            performance.total_experiment_score += score
+            performance.total_experiment_max_score += max_score
+
+            # Recalculate experiment average
+            if performance.total_experiment_max_score > 0:
+                performance.experiment_average = (
+                    performance.total_experiment_score /
+                    performance.total_experiment_max_score
+                ) * 100
+            else:
+                performance.experiment_average = 0
+
+            # Recalculate overall
+            total_score_all = (
+                performance.total_assignment_score +
+                performance.total_experiment_score
+            )
+
+            total_max_all = (
+                performance.total_assignment_max_score +
+                performance.total_experiment_max_score
+            )
+
+            performance.overall_average = (
+                (total_score_all / total_max_all) * 100
+                if total_max_all > 0 else 0
+            )
 
         db.session.commit()
 
         return {"final_score": score}, 200
+
 

@@ -18,7 +18,7 @@ collection_schema = ModelCollectionSchema()
 
 
 # ---------------------------------------------------
-# 1️⃣ Upload 3D Model (Teacher Only)
+#   Upload 3D Model (Teacher Only)
 # ---------------------------------------------------
 
 @model_ns.route("/")
@@ -44,7 +44,7 @@ class UploadModelAPI(Resource):
 
 
 # ---------------------------------------------------
-# 2️⃣ List All Models
+#   List All Models
 # ---------------------------------------------------
 
 @model_ns.route("/all")
@@ -61,7 +61,7 @@ class ListModelsAPI(Resource):
 
 
 # ---------------------------------------------------
-# 3️⃣ Get Single Model
+#   Get Single Model
 # ---------------------------------------------------
 
 @model_ns.route("/<int:model_id>")

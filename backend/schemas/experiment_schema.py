@@ -6,7 +6,12 @@ from marshmallow import Schema, fields, validate
 class CreateExperimentSchema(Schema):
     title = fields.String(required=True)
     description = fields.String(required=True)
-    difficulty_level = fields.Integer(required=True)
+
+    difficulty_level = fields.Integer(
+        required=True,
+        validate=validate.Range(min=1, max=5)
+    )
+
     simulation_config = fields.Dict(required=True)
 
 
@@ -22,10 +27,14 @@ class StartExperimentSchema(Schema):
 # ----------- MIX CHEMICALS -----------
 
 class MixChemicalsSchema(Schema):
-    chemical_ids = fields.List(fields.Integer(), required=True)
+    chemical_ids = fields.List(
+        fields.Integer(),
+        required=True,
+        validate=validate.Length(min=1)
+    )
 
 
-# ----------- RESPONSE SCHEMAS -----------
+# ----------- EXPERIMENT LIST RESPONSE -----------
 
 class ExperimentListSchema(Schema):
     id = fields.Integer()
@@ -36,3 +45,16 @@ class ExperimentListSchema(Schema):
 
 class ExperimentCollectionSchema(Schema):
     experiments = fields.List(fields.Nested(ExperimentListSchema))
+
+
+# ----------- SUBMIT RESPONSE SCHEMA -----------
+
+class ExperimentSubmitResponseSchema(Schema):
+    final_score = fields.Float(allow_none=True)
+
+
+# ----------- ATTEMPT RESPONSE (Optional but Clean) -----------
+
+class ExperimentAttemptResponseSchema(Schema):
+    attempt_id = fields.Integer()
+

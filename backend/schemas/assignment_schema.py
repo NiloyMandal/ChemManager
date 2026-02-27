@@ -7,11 +7,15 @@ from marshmallow import Schema, fields, validate
 
 class AssignmentCreateSchema(Schema):
     title = fields.String(required=True)
+
     level = fields.Integer(
         required=True,
         validate=validate.Range(min=1, max=5)
     )
+
     deadline = fields.DateTime(required=False)
+
+    allow_multiple_attempts = fields.Boolean(required=False)
 
 
 class AssignmentResponseSchema(Schema):
@@ -19,6 +23,7 @@ class AssignmentResponseSchema(Schema):
     title = fields.String()
     level = fields.Integer()
     deadline = fields.DateTime()
+    allow_multiple_attempts = fields.Boolean()
     created_at = fields.DateTime()
 
 
@@ -28,6 +33,16 @@ class AssignmentResponseSchema(Schema):
 
 class QuestionCreateSchema(Schema):
     text = fields.String(required=True)
+
+    marks = fields.Float(
+        required=False,
+        validate=validate.Range(min=0)
+    )
+
+    negative_marks = fields.Float(
+        required=False,
+        validate=validate.Range(min=0)
+    )
 
 
 class OptionCreateSchema(Schema):
@@ -42,3 +57,4 @@ class OptionCreateSchema(Schema):
 class AttemptSchema(Schema):
     question_id = fields.Integer(required=True)
     selected_option_id = fields.Integer(required=True)
+

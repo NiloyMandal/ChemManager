@@ -11,7 +11,7 @@ meeting_ns = Namespace("meetings", description="Meeting Scheduling APIs")
 
 
 # ---------------------------------------------------
-# 1️⃣ Create Tutor Availability Slot (Teacher Only)
+#   Create Tutor Availability Slot (Teacher Only)
 # ---------------------------------------------------
 @meeting_ns.route("/availability")
 class CreateAvailabilityAPI(Resource):
@@ -43,7 +43,7 @@ class CreateAvailabilityAPI(Resource):
 
 
 # ---------------------------------------------------
-# 2️⃣ List Available Slots (Parent / Student)
+#   List Available Slots (Parent / Student)
 # ---------------------------------------------------
 @meeting_ns.route("/availability/list")
 class ListAvailabilityAPI(Resource):
@@ -66,7 +66,7 @@ class ListAvailabilityAPI(Resource):
 
 
 # ---------------------------------------------------
-# 3️⃣ Book Meeting (Parent or Student)
+#   Book Meeting (Parent or Student)
 # ---------------------------------------------------
 @meeting_ns.route("/book")
 class BookMeetingAPI(Resource):
@@ -106,7 +106,7 @@ class BookMeetingAPI(Resource):
 
 
 # ---------------------------------------------------
-# 4️⃣ Tutor Directly Schedule Meeting (Tutor → Parent)
+#   Tutor Directly Schedule Meeting (Tutor → Parent)
 # ---------------------------------------------------
 @meeting_ns.route("/")
 class CreateMeetingAPI(Resource):
@@ -145,7 +145,7 @@ class CreateMeetingAPI(Resource):
 
 
 # ---------------------------------------------------
-# 5️⃣ View My Meetings (All Roles)
+#   View My Meetings (All Roles)
 # ---------------------------------------------------
 @meeting_ns.route("/my")
 class MyMeetingsAPI(Resource):
@@ -177,7 +177,7 @@ class MyMeetingsAPI(Resource):
 
 
 # ---------------------------------------------------
-# 6️⃣ Cancel Meeting (Soft Delete – Everyone Allowed)
+#   Cancel Meeting (Soft Delete – Everyone Allowed)
 # ---------------------------------------------------
 @meeting_ns.route("/<int:meeting_id>/cancel")
 class CancelMeetingAPI(Resource):

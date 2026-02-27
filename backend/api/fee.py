@@ -1,6 +1,7 @@
 from flask import request
 from flask_restx import Namespace, Resource
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
+from sqlalchemy import func
 
 from extensions import db
 from models import Fee, Payment, User
@@ -20,7 +21,7 @@ fee_detail_schema = FeeDetailSchema()
 
 
 # ---------------------------------------------------
-# 1️⃣ CREATE FEE RECORD
+#   CREATE FEE RECORD
 # ---------------------------------------------------
 
 @fees_ns.route("")
@@ -53,7 +54,7 @@ class CreateFeeAPI(Resource):
 
 
 # ---------------------------------------------------
-# 2️⃣ RECORD PAYMENT
+#   RECORD PAYMENT
 # ---------------------------------------------------
 
 @fees_ns.route("/<int:fee_id>/pay")
@@ -70,38 +71,45 @@ class RecordPaymentAPI(Resource):
             return {"message": "Fee not found"}, 404
 
         data = payment_schema.load(request.get_json())
-
         teacher_id = get_jwt_identity()
 
-        payment = Payment(
-            amount=data["amount"],
-            recorded_by=teacher_id,
-            fee_id=fee.id
-        )
+        if fee.paid_amount + data["amount"] > fee.total_amount:
+            return {"message": "Payment exceeds total fee"}, 400
 
-        db.session.add(payment)
+        try:
+            payment = Payment(
+                amount=data["amount"],
+                recorded_by=teacher_id,
+                fee_id=fee.id
+            )
 
-        # Update fee record
-        fee.paid_amount += data["amount"]
+            db.session.add(payment)
 
-        if fee.paid_amount >= fee.total_amount:
-            fee.status = "paid"
-        elif fee.paid_amount > 0:
-            fee.status = "partial"
-        else:
-            fee.status = "unpaid"
+            fee.paid_amount += data["amount"]
 
-        db.session.commit()
+            if fee.paid_amount == fee.total_amount:
+                fee.status = "paid"
+            elif fee.paid_amount > 0:
+                fee.status = "partial"
+            else:
+                fee.status = "unpaid"
+
+            db.session.commit()
+
+        except Exception:
+            db.session.rollback()
+            return {"message": "Payment failed"}, 500
 
         return {
             "message": "Payment recorded",
             "total_paid": fee.paid_amount,
+            "remaining_amount": fee.remaining_amount,
             "status": fee.status
         }, 201
 
 
 # ---------------------------------------------------
-# 3️⃣ GET ALL FEES (Tutor)
+#   GET ALL FEES (Tutor)
 # ---------------------------------------------------
 
 @fees_ns.route("/all")
@@ -125,7 +133,7 @@ class GetAllFeesAPI(Resource):
 
 
 # ---------------------------------------------------
-# 4️⃣ GET SINGLE FEE
+#   GET SINGLE FEE
 # ---------------------------------------------------
 
 @fees_ns.route("/<int:fee_id>")
@@ -159,7 +167,7 @@ class FeeDetailAPI(Resource):
 
 
 # ---------------------------------------------------
-# 5️⃣ STUDENT VIEW OWN FEES
+#   STUDENT VIEW OWN FEES
 # ---------------------------------------------------
 
 @fees_ns.route("/my")
@@ -177,3 +185,35 @@ class MyFeesAPI(Resource):
 
         return fee_summary_schema.dump(fees, many=True), 200
 
+
+# ---------------------------------------------------
+#   Financial Summary
+# ---------------------------------------------------
+
+@fees_ns.route("/summary")
+class FinancialSummaryAPI(Resource):
+
+    @jwt_required()
+    def get(self):
+
+        if get_jwt().get("role") != "teacher":
+            return {"message": "Unauthorized"}, 403
+
+        total_assigned = db.session.query(
+            func.coalesce(func.sum(Fee.total_amount), 0)
+        ).scalar()
+
+        total_collected = db.session.query(
+            func.coalesce(func.sum(Fee.paid_amount), 0)
+        ).scalar()
+
+        total_outstanding = total_assigned - total_collected
+
+        return {
+            "total_assigned": float(total_assigned),
+            "total_collected": float(total_collected),
+            "total_outstanding": float(total_outstanding),
+            "paid_records": Fee.query.filter_by(status="paid").count(),
+            "partial_records": Fee.query.filter_by(status="partial").count(),
+            "unpaid_records": Fee.query.filter_by(status="unpaid").count()
+        }, 200
