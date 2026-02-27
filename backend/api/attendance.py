@@ -6,13 +6,22 @@ from datetime import datetime, timedelta, timezone
 import secrets
 
 from extensions import db
-from models import AttendanceSession, Attendance, User
+from models import AttendanceSession, Attendance
+from schemas.attendance_schema import (
+    CreateSessionSchema,
+    MarkAttendanceSchema,
+    AttendanceListSchema
+)
 
 
 attendance_ns = Namespace("attendance", description="Attendance APIs")
 
+create_session_schema = CreateSessionSchema()
+mark_attendance_schema = MarkAttendanceSchema()
+attendance_list_schema = AttendanceListSchema()
 
-# ---------------- CREATE SESSION (Tutor) ----------------
+
+# ---------------- CREATE SESSION ----------------
 
 @attendance_ns.route("/session")
 class CreateSessionAPI(Resource):
@@ -24,16 +33,13 @@ class CreateSessionAPI(Resource):
         if claims.get("role") != "teacher":
             return {"message": "Unauthorized"}, 403
 
-        data = request.get_json()
-        class_id = data.get("class_id")
-
-        if not class_id:
-            return {"message": "Class ID required"}, 400
+        # Validate input using Marshmallow
+        data = create_session_schema.load(request.get_json())
 
         now = datetime.now(timezone.utc)
 
         session = AttendanceSession(
-            class_id=class_id,
+            class_id=data["class_id"],
             session_date=now.date(),
             start_time=now,
             expiry_time=now + timedelta(minutes=10),
@@ -52,7 +58,7 @@ class CreateSessionAPI(Resource):
         }, 201
 
 
-# ---------------- MARK ATTENDANCE (Student) ----------------
+# ---------------- MARK ATTENDANCE ----------------
 
 @attendance_ns.route("/mark")
 class MarkAttendanceAPI(Resource):
@@ -66,14 +72,11 @@ class MarkAttendanceAPI(Resource):
 
         student_id = get_jwt_identity()
 
-        data = request.get_json()
-        qr_token = data.get("qr_token")
-
-        if not qr_token:
-            return {"message": "QR token required"}, 400
+        # Validate input
+        data = mark_attendance_schema.load(request.get_json())
 
         session = AttendanceSession.query.filter_by(
-            qr_token=qr_token,
+            qr_token=data["qr_token"],
             is_active=True
         ).first()
 
@@ -83,7 +86,7 @@ class MarkAttendanceAPI(Resource):
         if session.expiry_time < datetime.now(timezone.utc):
             return {"message": "Session expired"}, 400
 
-        # Check duplicate
+        # Prevent duplicate attendance
         existing = Attendance.query.filter_by(
             student_id=student_id,
             session_id=session.id
@@ -128,7 +131,7 @@ class CloseSessionAPI(Resource):
         return {"message": "Session closed"}, 200
 
 
-# ---------------- VIEW ATTENDANCE LIST ----------------
+# ---------------- VIEW ATTENDANCE ----------------
 
 @attendance_ns.route("/session/<int:session_id>")
 class ViewAttendanceAPI(Resource):
@@ -147,15 +150,19 @@ class ViewAttendanceAPI(Resource):
 
         records = Attendance.query.filter_by(session_id=session_id).all()
 
-        result = []
-        for record in records:
-            result.append({
+        attendance_data = [
+            {
                 "student_id": record.student_id,
                 "student_name": record.student.name,
                 "status": record.status
-            })
+            }
+            for record in records
+        ]
 
-        return {
+        result = {
             "session_id": session_id,
-            "attendance": result
-        }, 200
+            "attendance": attendance_data
+        }
+
+        return attendance_list_schema.dump(result), 200
+
