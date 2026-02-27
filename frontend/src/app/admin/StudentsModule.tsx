@@ -8,33 +8,48 @@ import {
   Trash2,
   Phone,
   Mail,
+  Eye,
+  X,
+  GraduationCap,
+  CheckCircle2,
+  Clock,
 } from "lucide-react";
 import { Modal } from "@/components/admin/Modals";
-import { Student } from "./types";
+import { Student, FeeRecord } from "./types";
+import { BATCH_OPTIONS } from "./config";
 
 export function StudentsModule({
   students,
   setStudents,
   showToast,
+  fees = [],
 }: {
   students: Student[];
   setStudents: React.Dispatch<React.SetStateAction<Student[]>>;
   showToast: (m: string) => void;
+  fees?: FeeRecord[];
 }) {
   const [search, setSearch] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
+  const [profileStudent, setProfileStudent] = useState<Student | null>(null);
   const [editStudent, setEditStudent] = useState<Student | null>(null);
   const [deleteId, setDeleteId] = useState<number | null>(null);
   const [filterBatch, setFilterBatch] = useState("All");
-  const [form, setForm] = useState({
+  const [form, setForm] = useState<{
+    name: string;
+    roll: string;
+    batch: string;
+    phone: string;
+    email: string;
+  }>({
     name: "",
     roll: "",
-    batch: "JEE Advanced",
+    batch: BATCH_OPTIONS[0] as string,
     phone: "",
     email: "",
   });
 
-  const batches = ["All", ...Array.from(new Set(students.map((s) => s.batch)))];
+  const batches = ["All", ...BATCH_OPTIONS];
   const filtered = students.filter(
     (s) =>
       (filterBatch === "All" || s.batch === filterBatch) &&
@@ -46,7 +61,7 @@ export function StudentsModule({
     setForm({
       name: "",
       roll: "",
-      batch: "JEE Advanced",
+      batch: BATCH_OPTIONS[0] as string,
       phone: "",
       email: "",
     });
@@ -83,7 +98,8 @@ export function StudentsModule({
   };
 
   const handleDelete = () => {
-    if (deleteId) {
+    // Use !== null to correctly handle id === 0
+    if (deleteId !== null) {
       setStudents((prev) => prev.filter((s) => s.id !== deleteId));
       showToast("Student deleted!");
       setDeleteId(null);
@@ -115,7 +131,9 @@ export function StudentsModule({
           <h2 className="text-2xl font-bold text-slate-800">
             Student Directory
           </h2>
-          <p className="text-slate-500 text-sm">{students.length} students</p>
+          <p className="text-slate-500 text-sm">
+            {students.length} students enrolled
+          </p>
         </div>
         <button
           onClick={openAdd}
@@ -129,7 +147,7 @@ export function StudentsModule({
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
           <input
             type="text"
-            placeholder="Search..."
+            placeholder="Search by name or roll..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-full pl-10 pr-4 py-2 bg-slate-50 border rounded-lg text-sm focus:ring-2 focus:ring-indigo-500"
@@ -138,6 +156,7 @@ export function StudentsModule({
         <select
           value={filterBatch}
           onChange={(e) => setFilterBatch(e.target.value)}
+          aria-label="Filter by batch"
           className="px-4 py-2 border rounded-lg text-sm">
           {batches.map((b) => (
             <option key={b}>{b}</option>
@@ -146,7 +165,7 @@ export function StudentsModule({
         <button
           onClick={exportCSV}
           className="flex items-center gap-2 px-4 py-2 border rounded-lg text-sm font-medium hover:bg-slate-50">
-          <Download className="w-4 h-4" /> Export
+          <Download className="w-4 h-4" /> Export CSV
         </button>
       </div>
 
@@ -157,6 +176,7 @@ export function StudentsModule({
               <th className="px-6 py-4">Student</th>
               <th className="px-6 py-4">Contact</th>
               <th className="px-6 py-4">Batch</th>
+              <th className="px-6 py-4">Attendance</th>
               <th className="px-6 py-4">Fee</th>
               <th className="px-6 py-4">Actions</th>
             </tr>
@@ -165,11 +185,15 @@ export function StudentsModule({
             {filtered.length === 0 ? (
               <tr>
                 <td
-                  colSpan={5}
+                  colSpan={6}
                   className="px-6 py-12 text-center text-slate-400">
                   <Users className="w-10 h-10 mx-auto mb-2 opacity-50" />
                   <p className="font-medium">No students found</p>
-                  <p className="text-sm">Add a student to get started.</p>
+                  <p className="text-sm">
+                    {search || filterBatch !== "All"
+                      ? "Try adjusting your filters."
+                      : "Add a student to get started."}
+                  </p>
                 </td>
               </tr>
             ) : (
@@ -182,11 +206,11 @@ export function StudentsModule({
                   <td className="px-6 py-4 text-xs text-slate-600">
                     <div className="flex items-center gap-1">
                       <Phone className="w-3 h-3" />
-                      {s.phone}
+                      {s.phone || "—"}
                     </div>
                     <div className="flex items-center gap-1">
                       <Mail className="w-3 h-3" />
-                      {s.email}
+                      {s.email || "—"}
                     </div>
                   </td>
                   <td className="px-6 py-4">
@@ -196,18 +220,44 @@ export function StudentsModule({
                   </td>
                   <td className="px-6 py-4">
                     <span
-                      className={`px-2 py-1 rounded-full text-xs font-bold ${s.feeStatus === "Paid" ? "bg-green-100 text-green-700" : s.feeStatus === "Pending" ? "bg-amber-100 text-amber-700" : "bg-red-100 text-red-700"}`}>
+                      className={`px-2 py-1 rounded-full text-xs font-bold ${
+                        s.attendance === "N/A" || s.attendance === "0%"
+                          ? "bg-slate-100 text-slate-500"
+                          : parseInt(s.attendance) >= 75
+                            ? "bg-green-100 text-green-700"
+                            : "bg-red-100 text-red-700"
+                      }`}>
+                      {s.attendance}
+                    </span>
+                  </td>
+                  <td className="px-6 py-4">
+                    <span
+                      className={`px-2 py-1 rounded-full text-xs font-bold ${
+                        s.feeStatus === "Paid"
+                          ? "bg-green-100 text-green-700"
+                          : s.feeStatus === "Pending"
+                            ? "bg-amber-100 text-amber-700"
+                            : "bg-red-100 text-red-700"
+                      }`}>
                       {s.feeStatus}
                     </span>
                   </td>
                   <td className="px-6 py-4 flex gap-2">
                     <button
+                      onClick={() => setProfileStudent(s)}
+                      aria-label={`View profile of ${s.name}`}
+                      className="p-2 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-slate-700">
+                      <Eye className="w-4 h-4" />
+                    </button>
+                    <button
                       onClick={() => openEdit(s)}
+                      aria-label={`Edit ${s.name}`}
                       className="p-2 hover:bg-indigo-50 rounded-lg text-slate-400 hover:text-indigo-600">
                       <Edit className="w-4 h-4" />
                     </button>
                     <button
                       onClick={() => setDeleteId(s.id)}
+                      aria-label={`Delete ${s.name}`}
                       className="p-2 hover:bg-red-50 rounded-lg text-slate-400 hover:text-red-600">
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -219,6 +269,7 @@ export function StudentsModule({
         </table>
       </div>
 
+      {/* Add / Edit Modal */}
       <Modal
         isOpen={modalOpen}
         onClose={() => setModalOpen(false)}
@@ -248,10 +299,9 @@ export function StudentsModule({
               value={form.batch}
               onChange={(e) => setForm({ ...form, batch: e.target.value })}
               className="w-full px-4 py-2 border rounded-lg">
-              <option>JEE Advanced</option>
-              <option>JEE Mains</option>
-              <option>NEET</option>
-              <option>Foundation</option>
+              {BATCH_OPTIONS.map((b) => (
+                <option key={b}>{b}</option>
+              ))}
             </select>
           </div>
           <div>
@@ -285,6 +335,7 @@ export function StudentsModule({
         </div>
       </Modal>
 
+      {/* Delete Confirm Modal */}
       <Modal
         isOpen={deleteId !== null}
         onClose={() => setDeleteId(null)}
@@ -306,6 +357,135 @@ export function StudentsModule({
           </button>
         </div>
       </Modal>
+
+      {/* Student Profile Slide-In Panel */}
+      {profileStudent && (
+        <div className="fixed inset-0 z-40 flex justify-end">
+          <div
+            className="absolute inset-0 bg-black/30"
+            onClick={() => setProfileStudent(null)}
+          />
+          <div className="relative z-50 w-full max-w-md bg-white h-full shadow-2xl flex flex-col overflow-y-auto">
+            <div className="flex items-center justify-between p-6 border-b">
+              <h3 className="text-lg font-bold text-slate-800">
+                Student Profile
+              </h3>
+              <button
+                onClick={() => setProfileStudent(null)}
+                className="p-2 hover:bg-slate-100 rounded-lg text-slate-400">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-6">
+              {/* Avatar + Name */}
+              <div className="flex items-center gap-4">
+                <div className="w-14 h-14 rounded-full bg-gradient-to-tr from-indigo-500 to-purple-500 text-white flex items-center justify-center font-bold text-xl">
+                  {profileStudent.name.charAt(0).toUpperCase()}
+                </div>
+                <div>
+                  <p className="text-xl font-bold text-slate-800">
+                    {profileStudent.name}
+                  </p>
+                  <p className="text-sm text-slate-500">
+                    {profileStudent.roll}
+                  </p>
+                </div>
+              </div>
+
+              {/* Details grid */}
+              <div className="grid grid-cols-2 gap-4">
+                <div className="bg-slate-50 rounded-xl p-4">
+                  <p className="text-xs text-slate-400 mb-1 flex items-center gap-1">
+                    <GraduationCap className="w-3 h-3" /> Batch
+                  </p>
+                  <p className="font-bold text-slate-800 text-sm">
+                    {profileStudent.batch}
+                  </p>
+                </div>
+                <div className="bg-slate-50 rounded-xl p-4">
+                  <p className="text-xs text-slate-400 mb-1">Attendance</p>
+                  <p
+                    className={`font-bold text-sm ${
+                      profileStudent.attendance === "N/A" ||
+                      profileStudent.attendance === "0%"
+                        ? "text-slate-400"
+                        : parseInt(profileStudent.attendance) >= 75
+                          ? "text-green-600"
+                          : "text-red-600"
+                    }`}>
+                    {profileStudent.attendance}
+                  </p>
+                </div>
+                <div className="bg-slate-50 rounded-xl p-4">
+                  <p className="text-xs text-slate-400 mb-1 flex items-center gap-1">
+                    <Mail className="w-3 h-3" /> Email
+                  </p>
+                  <p className="font-medium text-slate-700 text-sm break-all">
+                    {profileStudent.email || "—"}
+                  </p>
+                </div>
+                <div className="bg-slate-50 rounded-xl p-4">
+                  <p className="text-xs text-slate-400 mb-1 flex items-center gap-1">
+                    <Phone className="w-3 h-3" /> Phone
+                  </p>
+                  <p className="font-medium text-slate-700 text-sm">
+                    {profileStudent.phone || "—"}
+                  </p>
+                </div>
+              </div>
+
+              {/* Fee history */}
+              <div>
+                <h4 className="font-bold text-slate-700 mb-3">Fee Records</h4>
+                {fees.filter((f) => f.name === profileStudent.name).length ===
+                0 ? (
+                  <p className="text-sm text-slate-400 italic">
+                    No fee records found.
+                  </p>
+                ) : (
+                  <ul className="divide-y border rounded-xl overflow-hidden">
+                    {fees
+                      .filter((f) => f.name === profileStudent.name)
+                      .map((f) => (
+                        <li
+                          key={f.id}
+                          className="px-4 py-3 flex items-center justify-between text-sm">
+                          <div>
+                            <p className="font-medium text-slate-800">
+                              ₹{f.amount.toLocaleString()}
+                            </p>
+                            <p className="text-xs text-slate-400">
+                              Paid: ₹{f.paid.toLocaleString()} · Due: ₹
+                              {f.due.toLocaleString()}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            {f.status === "Paid" ? (
+                              <CheckCircle2 className="w-4 h-4 text-green-500" />
+                            ) : (
+                              <Clock className="w-4 h-4 text-amber-500" />
+                            )}
+                            <span
+                              className={`text-xs px-2 py-0.5 rounded-full font-bold ${
+                                f.status === "Paid"
+                                  ? "bg-green-100 text-green-700"
+                                  : f.status === "Pending"
+                                    ? "bg-amber-100 text-amber-700"
+                                    : "bg-red-100 text-red-700"
+                              }`}>
+                              {f.status}
+                            </span>
+                          </div>
+                        </li>
+                      ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

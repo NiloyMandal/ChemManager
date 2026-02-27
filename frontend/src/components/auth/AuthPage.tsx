@@ -10,6 +10,9 @@ import {
   Grid3X3,
   FlaskConical,
   PenTool,
+  Plus,
+  Minus,
+  Users,
 } from "lucide-react";
 import { motion } from "framer-motion";
 
@@ -23,8 +26,12 @@ export default function AuthPage({
   const [fullName, setFullName] = useState("");
   const [isLogin, setIsLogin] = useState(initialView === "login");
   const [role, setRole] = useState<"STUDENT" | "TEACHER" | "PARENT">("STUDENT");
+  const [studentIds, setStudentIds] = useState<string[]>([""]); // for PARENT role
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const LINKED_STUDENTS_KEY = (email: string) =>
+    `chemmastery_parent_students_${email.toLowerCase()}`;
 
   const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -56,6 +63,16 @@ export default function AuthPage({
       } else {
         const result = await register(undefined, formData);
         if (result === "Success") {
+          // Persist linked student emails for parent role
+          if (role === "PARENT") {
+            const validEmails = studentIds.map((s) => s.trim()).filter(Boolean);
+            if (validEmails.length > 0) {
+              localStorage.setItem(
+                LINKED_STUDENTS_KEY(email),
+                JSON.stringify(validEmails),
+              );
+            }
+          }
           alert("Signup successful! Please log in.");
           setIsLogin(true);
         } else {
@@ -209,8 +226,8 @@ export default function AuthPage({
                     <label className="block text-sm font-semibold text-slate-700 mb-2">
                       I am a...
                     </label>
-                    <div className="grid grid-cols-3 gap-2">
-                      {(["STUDENT", "TEACHER", "PARENT"] as const).map((r) => (
+                    <div className="grid grid-cols-2 gap-2">
+                      {(["STUDENT", "PARENT"] as const).map((r) => (
                         <button
                           key={r}
                           type="button"
@@ -225,6 +242,55 @@ export default function AuthPage({
                       ))}
                     </div>
                   </div>
+
+                  {/* Student IDs — only shown for PARENT role */}
+                  {role === "PARENT" && (
+                    <div>
+                      <label className="flex items-center gap-2 text-sm font-semibold text-slate-700 mb-2">
+                        <Users className="w-4 h-4 text-indigo-500" />
+                        Linked Student Email
+                        <span className="text-xs font-normal text-slate-400">
+                          (optional)
+                        </span>
+                      </label>
+                      <div className="space-y-2">
+                        {studentIds.map((sid, idx) => (
+                          <div key={idx} className="flex gap-2">
+                            <input
+                              type="email"
+                              value={sid}
+                              onChange={(e) => {
+                                const updated = [...studentIds];
+                                updated[idx] = e.target.value;
+                                setStudentIds(updated);
+                              }}
+                              placeholder={`Student email #${idx + 1} (e.g. student@study.com)`}
+                              className="flex-1 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all outline-none"
+                            />
+                            {studentIds.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setStudentIds((prev) =>
+                                    prev.filter((_, i) => i !== idx),
+                                  )
+                                }
+                                className="p-2 text-red-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition"
+                                aria-label="Remove student ID">
+                                <Minus className="w-4 h-4" />
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setStudentIds((prev) => [...prev, ""])}
+                        className="mt-2 flex items-center gap-1.5 text-xs text-indigo-600 hover:underline font-medium">
+                        <Plus className="w-3.5 h-3.5" /> Add another student
+                      </button>
+                    </div>
+                  )}
                 </>
               )}
 
@@ -249,11 +315,17 @@ export default function AuthPage({
                 <input
                   type="password"
                   required
+                  minLength={6}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all outline-none"
                   placeholder="••••••••"
                 />
+                {!isLogin && (
+                  <p className="text-xs text-slate-400 mt-1">
+                    Must be at least 6 characters.
+                  </p>
+                )}
               </div>
 
               <motion.button

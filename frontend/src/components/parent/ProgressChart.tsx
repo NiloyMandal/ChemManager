@@ -12,7 +12,13 @@ import {
 } from "recharts";
 import { TrendingUp } from "lucide-react";
 
-const DATA = [
+export type ScorePoint = {
+  name: string;
+  score: number;
+  avg: number;
+};
+
+const DEFAULT_DATA: ScorePoint[] = [
   { name: "Jan", score: 65, avg: 70 },
   { name: "Feb", score: 72, avg: 72 },
   { name: "Mar", score: 68, avg: 75 },
@@ -21,7 +27,15 @@ const DATA = [
   { name: "Jun", score: 92, avg: 82 },
 ];
 
-export default function ProgressChart() {
+export default function ProgressChart({
+  data = DEFAULT_DATA,
+}: {
+  data?: ScorePoint[];
+}) {
+  const latest = data[data.length - 1];
+  const trend =
+    data.length >= 2 ? latest.score - data[data.length - 2].score : 0;
+
   return (
     <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden h-full flex flex-col">
       <div className="p-6 border-b border-slate-100 flex justify-between items-center">
@@ -34,18 +48,24 @@ export default function ProgressChart() {
             Test scores over the last 6 months
           </p>
         </div>
+        {trend !== 0 && (
+          <span
+            className={`text-sm font-bold px-3 py-1 rounded-full ${
+              trend > 0
+                ? "bg-green-100 text-green-700"
+                : "bg-red-100 text-red-700"
+            }`}>
+            {trend > 0 ? "+" : ""}
+            {trend} pts
+          </span>
+        )}
       </div>
 
       <div className="p-4 flex-1 min-h-[300px]">
         <ResponsiveContainer width="100%" height="100%">
           <LineChart
-            data={DATA}
-            margin={{
-              top: 5,
-              right: 30,
-              left: 20,
-              bottom: 5,
-            }}>
+            data={data}
+            margin={{ top: 5, right: 30, left: 20, bottom: 5 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
             <XAxis
               dataKey="name"
@@ -75,7 +95,7 @@ export default function ProgressChart() {
               type="monotone"
               dataKey="score"
               name="Student Score"
-              stroke="#2563eb"
+              stroke="#6366f1"
               strokeWidth={3}
               activeDot={{ r: 8 }}
             />

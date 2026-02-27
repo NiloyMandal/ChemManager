@@ -1,0 +1,266 @@
+"use client";
+
+import React, { useState, useEffect, useCallback } from "react";
+import { useSession } from "next-auth/react";
+import {
+  Cuboid,
+  Plus,
+  Trash2,
+  Loader2,
+  AlertCircle,
+  ExternalLink,
+} from "lucide-react";
+import { Modal } from "@/components/admin/Modals";
+
+type Model3D = {
+  id: number;
+  name: string;
+  type: string;
+  description: string;
+  file_url: string;
+  uploaded_by: number;
+};
+
+export function ModelsModule({
+  showToast,
+}: {
+  showToast: (m: string) => void;
+}) {
+  const { data: session } = useSession();
+  const token = session?.user?.token;
+
+  const [models, setModels] = useState<Model3D[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState({
+    name: "",
+    type: "molecule",
+    description: "",
+    file_url: "",
+  });
+
+  const headers = { Authorization: `Bearer ${token}` };
+
+  const fetchModels = useCallback(async () => {
+    if (!token) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch("/backend/api/models/all", { headers });
+      if (!res.ok) throw new Error(`Server error ${res.status}`);
+      const data = await res.json();
+      setModels(data.models ?? []);
+    } catch (e) {
+      setError("Failed to load 3D models from server.");
+      console.error(e);
+    } finally {
+      setLoading(false);
+    }
+  }, [token]);
+
+  useEffect(() => {
+    fetchModels();
+  }, [fetchModels]);
+
+  const handleUpload = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const res = await fetch("/backend/api/models/", {
+        method: "POST",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify(form),
+      });
+      if (!res.ok) throw new Error("Upload failed");
+      setModalOpen(false);
+      setForm({ name: "", type: "molecule", description: "", file_url: "" });
+      showToast("✅ 3D model uploaded");
+      fetchModels();
+    } catch {
+      showToast("❌ Failed to upload model");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async (id: number, name: string) => {
+    try {
+      const res = await fetch(`/backend/api/models/${id}`, {
+        method: "DELETE",
+        headers,
+      });
+      if (!res.ok) throw new Error("Delete failed");
+      setModels((prev) => prev.filter((m) => m.id !== id));
+      showToast(`Deleted "${name}"`);
+    } catch {
+      showToast("❌ Failed to delete model");
+    }
+  };
+
+  const MODEL_TYPES = ["molecule", "crystal", "reaction", "orbital", "other"];
+
+  return (
+    <div className="space-y-8 max-w-5xl mx-auto">
+      <div className="flex items-center justify-between gap-4 flex-wrap">
+        <h2 className="text-2xl font-bold text-slate-800">3D Models Library</h2>
+        <button
+          onClick={() => setModalOpen(true)}
+          className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-bold hover:bg-indigo-700 shadow-md">
+          <Plus className="w-4 h-4" /> Upload Model
+        </button>
+      </div>
+
+      {loading ? (
+        <div className="flex items-center justify-center h-48 gap-3 text-slate-400">
+          <Loader2 className="w-6 h-6 animate-spin" />
+          <span className="text-sm">Loading models…</span>
+        </div>
+      ) : error ? (
+        <div className="flex items-center gap-3 p-4 bg-red-50 border border-red-200 rounded-xl text-red-700 text-sm">
+          <AlertCircle className="w-5 h-5 shrink-0" />
+          {error}
+        </div>
+      ) : models.length === 0 ? (
+        <div className="flex flex-col items-center justify-center py-20 text-slate-400 bg-white rounded-2xl border">
+          <Cuboid className="w-12 h-12 mb-3 opacity-40" />
+          <p className="font-medium text-slate-700">No 3D models yet</p>
+          <p className="text-sm mt-1">
+            Upload your first model to get started.
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
+          {models.map((m) => (
+            <div
+              key={m.id}
+              className="bg-white rounded-2xl border shadow-sm p-5 flex flex-col gap-3 hover:shadow-md transition">
+              <div className="flex items-start justify-between gap-3">
+                <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-purple-500 to-violet-600 flex items-center justify-center shrink-0">
+                  <Cuboid className="w-6 h-6 text-white" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="font-bold text-slate-800 truncate">{m.name}</p>
+                  <span className="text-xs bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full font-bold uppercase">
+                    {m.type}
+                  </span>
+                </div>
+                <button
+                  onClick={() => handleDelete(m.id, m.name)}
+                  aria-label={`Delete ${m.name}`}
+                  className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition shrink-0">
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+
+              {m.description && (
+                <p className="text-sm text-slate-500 leading-relaxed line-clamp-2">
+                  {m.description}
+                </p>
+              )}
+
+              {m.file_url && (
+                <a
+                  href={m.file_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-1.5 text-xs text-indigo-600 hover:underline break-all mt-auto">
+                  <ExternalLink className="w-3 h-3 shrink-0" />
+                  {m.file_url.length > 40
+                    ? m.file_url.slice(0, 40) + "…"
+                    : m.file_url}
+                </a>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      <Modal
+        isOpen={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title="Upload 3D Model">
+        <form onSubmit={handleUpload} className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">
+              Model Name <span className="text-red-500">*</span>
+            </label>
+            <input
+              required
+              type="text"
+              value={form.name}
+              onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+              placeholder="e.g. Benzene Ring"
+              className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">
+              Type
+            </label>
+            <select
+              value={form.type}
+              onChange={(e) => setForm((f) => ({ ...f, type: e.target.value }))}
+              className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+              {MODEL_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {t.charAt(0).toUpperCase() + t.slice(1)}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">
+              File URL (.glb / .gltf / .obj){" "}
+              <span className="text-red-500">*</span>
+            </label>
+            <input
+              required
+              type="url"
+              value={form.file_url}
+              onChange={(e) =>
+                setForm((f) => ({ ...f, file_url: e.target.value }))
+              }
+              placeholder="https://..."
+              className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">
+              Description
+            </label>
+            <textarea
+              rows={3}
+              value={form.description}
+              onChange={(e) =>
+                setForm((f) => ({ ...f, description: e.target.value }))
+              }
+              placeholder="Brief description of this 3D model…"
+              className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none resize-none"
+            />
+          </div>
+
+          <div className="flex gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => setModalOpen(false)}
+              className="flex-1 px-4 py-2 border rounded-lg text-sm text-slate-600">
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="flex-1 px-4 py-2 bg-indigo-600 text-white rounded-lg font-bold text-sm hover:bg-indigo-700 disabled:opacity-60 flex items-center justify-center gap-2">
+              {saving && <Loader2 className="w-4 h-4 animate-spin" />}
+              Upload
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}

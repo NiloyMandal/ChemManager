@@ -18,7 +18,7 @@ export default async function Home() {
     STUDENT: "/student",
     ADMIN: "/admin",
     PARENT: "/parent",
-    TEACHER: "/admin",
+    ADMIN: "/admin",
   };
   const dashboardUrl = isLoggedIn
     ? roleRedirects[userRole] || "/student"

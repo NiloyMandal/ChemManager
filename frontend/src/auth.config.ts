@@ -11,7 +11,7 @@ export const authConfig = {
         nextUrl.pathname.startsWith("/student") ||
         nextUrl.pathname.startsWith("/admin") ||
         nextUrl.pathname.startsWith("/parent") ||
-        nextUrl.pathname.startsWith("/teacher");
+        nextUrl.pathname.startsWith("/admin");
 
       if (isOnDashboard) {
         if (isLoggedIn) return true;
@@ -30,7 +30,7 @@ export const authConfig = {
     },
     async session({ session, token }) {
       if (session.user && token.role) {
-        session.user.role = token.role as "STUDENT" | "TEACHER" | "PARENT";
+        session.user.role = token.role as "STUDENT" | "ADMIN" | "PARENT";
         if (token.backendToken) {
           session.user.token = token.backendToken as string;
         }

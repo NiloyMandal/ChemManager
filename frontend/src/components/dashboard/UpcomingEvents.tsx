@@ -29,7 +29,10 @@ const getUpcomingDates = () => {
     const d = new Date(today);
     d.setDate(today.getDate() + i);
     dates.push(
-      d.toLocaleDateString("en-US", { weekday: "short", day: "numeric", month: "short" })
+      d.toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+      }),
     );
   }
   return dates;
@@ -88,19 +91,22 @@ export default function UpcomingEvents() {
             animate={{ opacity: 1, x: 0 }}
             transition={{ delay: index * 0.1 }}
             className="flex items-start gap-4 group cursor-pointer">
-            {/* Date Badge */}
             <div
               className={cn(
-                "flex flex-col items-center justify-center w-12 h-12 rounded-xl shrink-0 font-bold text-xs transition-transform group-hover:scale-110",
+                "flex flex-col items-center justify-center w-12 h-12 rounded-xl shrink-0 font-bold transition-transform group-hover:scale-110",
                 event.color,
               )}>
-              <span>{event.date.split(", ")[1]?.split(" ")[0]}</span>
-              <span className="text-sm">{event.date.split(", ")[0]}</span>
+              <span className="text-[10px] uppercase tracking-wider leading-none mb-0.5">
+                {event.date.split(" ")[0]}
+              </span>
+              <span className="text-lg leading-none">
+                {event.date.split(" ")[1]}
+              </span>
             </div>
 
             {/* Details */}
             <div className="flex-1 min-w-0">
-              <h4 className="font-bold text-slate-800 truncate group-hover:text-indigo-600 transition-colors">
+              <h4 className="font-bold text-slate-900 truncate group-hover:text-indigo-600 transition-colors">
                 {event.title}
               </h4>
               <div className="flex items-center gap-2 text-xs text-slate-500 mt-1">
