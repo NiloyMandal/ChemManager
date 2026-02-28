@@ -1,5 +1,5 @@
 from flask import request
-from flask_restx import Namespace, Resource
+from flask_restx import Namespace, Resource, fields
 from werkzeug.security import generate_password_hash, check_password_hash
 from flask_jwt_extended import create_access_token
 
@@ -15,19 +15,55 @@ from schemas.auth_schema import (
 
 auth_ns = Namespace("auth", description="Authentication APIs")
 
+# =====================================================
+# RESTX MODELS (Documentation Only)
+# =====================================================
+
+login_model = auth_ns.model("LoginRequest", {
+    "email": fields.String(required=True),
+    "password": fields.String(required=True)
+})
+
+register_model = auth_ns.model("RegisterRequest", {
+    "name": fields.String(required=True),
+    "email": fields.String(required=True),
+    "password": fields.String(required=True),
+    "role": fields.String(required=True)
+})
+
+auth_response_model = auth_ns.model("AuthResponse", {
+    "token": fields.String,
+    "email": fields.String,
+    "role": fields.String,
+    "id": fields.Integer,
+    "name": fields.String
+})
+
+message_response_model = auth_ns.model("MessageResponse", {
+    "message": fields.String
+})
+
+# =====================================================
+# Marshmallow Schemas (Validation)
+# =====================================================
+
 login_schema = LoginSchema()
 register_schema = RegisterSchema()
 auth_response_schema = AuthResponseSchema()
 
-
-# ---------------- LOGIN ----------------
+# =====================================================
+# LOGIN
+# =====================================================
 
 @auth_ns.route("/login")
 class LoginAPI(Resource):
 
+    @auth_ns.expect(login_model)
+    @auth_ns.marshal_with(auth_response_model)
+    @auth_ns.response(404, "User not found")
+    @auth_ns.response(400, "Wrong password")
     def post(self):
 
-        # Validate input
         data = login_schema.load(request.get_json())
 
         user = User.query.filter_by(email=data["email"]).first()
@@ -55,17 +91,23 @@ class LoginAPI(Resource):
             "name": user.name
         }
 
-        return auth_response_schema.dump(response_data), 200
+        return response_data, 200
 
 
-# ---------------- REGISTER ----------------
+# =====================================================
+# REGISTER
+# =====================================================
 
 @auth_ns.route("/register")
 class RegisterAPI(Resource):
 
+    @auth_ns.expect(register_model)
+    @auth_ns.marshal_with(message_response_model, code=201)
+    @auth_ns.response(403, "You cannot register as Admin")
+    @auth_ns.response(409, "User already exists")
+    @auth_ns.response(400, "Invalid role")
     def post(self):
 
-        # Validate input
         data = register_schema.load(request.get_json())
 
         if data["role"].lower() == "admin":
@@ -89,4 +131,5 @@ class RegisterAPI(Resource):
         db.session.commit()
 
         return {"message": "Registered Successfully"}, 201
+
 

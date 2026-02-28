@@ -1,4 +1,4 @@
-from flask_restx import Namespace, Resource
+from flask_restx import Namespace, Resource, fields
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 
 from models import Performance
@@ -6,15 +6,46 @@ from schemas.performance_schema import PerformanceResponseSchema
 
 performance_ns = Namespace("performance", description="Performance APIs")
 
+# =====================================================
+# RESTX MODELS (Documentation Only)
+# =====================================================
+
+performance_model = performance_ns.model("PerformanceResponse", {
+
+    "student_id": fields.Integer,
+
+    "total_assignment_score": fields.Float,
+    "total_assignment_max_score": fields.Float,
+    "assignment_average": fields.Float,
+
+    "total_experiment_score": fields.Float,
+    "total_experiment_max_score": fields.Float,
+    "experiment_average": fields.Float,
+
+    "overall_average": fields.Float,
+
+    "last_updated": fields.DateTime
+})
+
+message_response_model = performance_ns.model("MessageResponse", {
+    "message": fields.String
+})
+
+# =====================================================
+# Marshmallow Schema
+# =====================================================
+
 performance_response_schema = PerformanceResponseSchema()
 
+# =====================================================
+# View Student Performance (Aggregate)
+# =====================================================
 
-# ---------------------------------------------------
-#   View Student Performance (Aggregate)
-# ---------------------------------------------------
 @performance_ns.route("/")
 class ViewPerformanceAPI(Resource):
 
+    @performance_ns.marshal_with(performance_model)
+    @performance_ns.response(403, "Only students allowed")
     @jwt_required()
     def get(self):
 

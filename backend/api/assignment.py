@@ -1,7 +1,6 @@
 from flask import request
-from flask_restx import Namespace, Resource
+from flask_restx import Namespace, Resource, fields
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
-from sqlalchemy import and_
 
 from extensions import db
 from models import Assignment, Question, AnswerOption, AssignmentAttempt, Performance
@@ -10,26 +9,72 @@ from schemas.assignment_schema import (
     AssignmentCreateSchema,
     AssignmentResponseSchema,
     QuestionCreateSchema,
-    OptionCreateSchema,
-    AttemptSchema
+    OptionCreateSchema
 )
 
-
 assignment_ns = Namespace("assignments", description="Assignment APIs")
+
+# =====================================================
+# RESTX MODELS (FOR SWAGGER DOCUMENTATION ONLY)
+# =====================================================
+
+assignment_create_model = assignment_ns.model("AssignmentCreate", {
+    "title": fields.String(required=True),
+    "level": fields.Integer(required=True, min=1, max=5),
+    "deadline": fields.DateTime(required=False),
+    "allow_multiple_attempts": fields.Boolean(required=False)
+})
+
+assignment_response_model = assignment_ns.model("AssignmentResponse", {
+    "id": fields.Integer,
+    "title": fields.String,
+    "level": fields.Integer,
+    "deadline": fields.DateTime,
+    "allow_multiple_attempts": fields.Boolean,
+    "created_at": fields.DateTime
+})
+
+question_create_model = assignment_ns.model("QuestionCreate", {
+    "text": fields.String(required=True),
+    "marks": fields.Float(required=False),
+    "negative_marks": fields.Float(required=False)
+})
+
+option_create_model = assignment_ns.model("OptionCreate", {
+    "option_text": fields.String(required=True),
+    "is_correct": fields.Boolean(required=True)
+})
+
+submit_assignment_model = assignment_ns.model("SubmitAssignment", {
+    "assignment_id": fields.Integer(required=True),
+    "answers": fields.List(fields.Raw, required=True)
+})
+
+submit_response_model = assignment_ns.model("SubmitResponse", {
+    "score": fields.Float,
+    "max_score": fields.Float,
+    "percentage": fields.Float
+})
+
+# =====================================================
+# Marshmallow Schemas (Validation)
+# =====================================================
 
 assignment_create_schema = AssignmentCreateSchema()
 assignment_response_schema = AssignmentResponseSchema()
 question_create_schema = QuestionCreateSchema()
 option_create_schema = OptionCreateSchema()
-attempt_schema = AttemptSchema()
 
-
-# ---------------------------------------------------
+# =====================================================
 #  Tutor Create Assignment
-# ---------------------------------------------------
+# =====================================================
+
 @assignment_ns.route("/")
 class CreateAssignmentAPI(Resource):
 
+    @assignment_ns.expect(assignment_create_model)
+    @assignment_ns.marshal_with(assignment_response_model, code=201)
+    @assignment_ns.response(403, "Only tutor allowed")
     @jwt_required()
     def post(self):
 
@@ -49,15 +94,18 @@ class CreateAssignmentAPI(Resource):
         db.session.add(assignment)
         db.session.commit()
 
-        return assignment_response_schema.dump(assignment), 201
+        return assignment, 201
 
 
-# ---------------------------------------------------
-#   Get Assignments By Level (Student)
-# ---------------------------------------------------
+# =====================================================
+#   Get Assignments By Level
+# =====================================================
+
 @assignment_ns.route("/level/<int:level>")
 class AssignmentsByLevelAPI(Resource):
 
+    @assignment_ns.marshal_with(assignment_response_model, as_list=True)
+    @assignment_ns.response(400, "Invalid level")
     @jwt_required()
     def get(self, level):
 
@@ -65,21 +113,17 @@ class AssignmentsByLevelAPI(Resource):
             return {"message": "Invalid level"}, 400
 
         assignments = Assignment.query.filter_by(level=level).all()
-
-        return {
-            "assignments": [
-                assignment_response_schema.dump(a)
-                for a in assignments
-            ]
-        }, 200
+        return assignments, 200
 
 
-# ---------------------------------------------------
+# =====================================================
 #   Get Assignment With Questions
-# ---------------------------------------------------
+# =====================================================
+
 @assignment_ns.route("/<int:assignment_id>")
 class GetAssignmentAPI(Resource):
 
+    @assignment_ns.response(404, "Assignment not found")
     @jwt_required()
     def get(self, assignment_id):
 
@@ -110,12 +154,16 @@ class GetAssignmentAPI(Resource):
         }, 200
 
 
-# ---------------------------------------------------
+# =====================================================
 #   Tutor Add Question
-# ---------------------------------------------------
+# =====================================================
+
 @assignment_ns.route("/<int:assignment_id>/question")
 class AddQuestionAPI(Resource):
 
+    @assignment_ns.expect(question_create_model)
+    @assignment_ns.response(201, "Question added")
+    @assignment_ns.response(404, "Assignment not found")
     @jwt_required()
     def post(self, assignment_id):
 
@@ -141,13 +189,16 @@ class AddQuestionAPI(Resource):
         return {"message": "Question added"}, 201
 
 
-
-# ---------------------------------------------------
+# =====================================================
 #   Tutor Add Option
-# ---------------------------------------------------
+# =====================================================
+
 @assignment_ns.route("/question/<int:question_id>/option")
 class AddOptionAPI(Resource):
 
+    @assignment_ns.expect(option_create_model)
+    @assignment_ns.response(201, "Option added")
+    @assignment_ns.response(404, "Question not found")
     @jwt_required()
     def post(self, question_id):
 
@@ -172,12 +223,17 @@ class AddOptionAPI(Resource):
         return {"message": "Option added"}, 201
 
 
-# ---------------------------------------------------
+# =====================================================
 #   Student Submit Assignment
-# ---------------------------------------------------
+# =====================================================
+
 @assignment_ns.route("/submit")
 class SubmitAssignmentAPI(Resource):
 
+    @assignment_ns.expect(submit_assignment_model)
+    @assignment_ns.marshal_with(submit_response_model)
+    @assignment_ns.response(403, "Only students allowed")
+    @assignment_ns.response(404, "Assignment not found")
     @jwt_required()
     def post(self):
 
@@ -195,7 +251,6 @@ class SubmitAssignmentAPI(Resource):
 
         student_id = get_jwt_identity()
 
-        # Check existing attempts
         previous_attempt = AssignmentAttempt.query.filter_by(
             student_id=student_id,
             assignment_id=assignment_id
@@ -232,13 +287,11 @@ class SubmitAssignmentAPI(Resource):
             if total_max_score > 0 else 0
         )
 
-        # Determine attempt number
         attempt_number = (
             previous_attempt.attempt_number + 1
             if previous_attempt else 1
         )
 
-        # Create new attempt
         new_attempt = AssignmentAttempt(
             student_id=student_id,
             assignment_id=assignment_id,
@@ -250,26 +303,19 @@ class SubmitAssignmentAPI(Resource):
 
         db.session.add(new_attempt)
 
-        # -------------------------------
-        # UPDATE PERFORMANCE (LATEST ONLY)
-        # -------------------------------
-
         performance = Performance.query.get(student_id)
 
         if not performance:
             performance = Performance(student_id=student_id)
             db.session.add(performance)
 
-        # If previous attempt exists → remove its contribution
         if previous_attempt:
             performance.total_assignment_score -= previous_attempt.score
             performance.total_assignment_max_score -= previous_attempt.max_score
 
-        # Add new attempt contribution
         performance.total_assignment_score += total_score
         performance.total_assignment_max_score += total_max_score
 
-        # Recalculate assignment average
         if performance.total_assignment_max_score > 0:
             performance.assignment_average = (
                 performance.total_assignment_score /
@@ -278,7 +324,6 @@ class SubmitAssignmentAPI(Resource):
         else:
             performance.assignment_average = 0
 
-        # Recalculate overall
         total_score_all = (
             performance.total_assignment_score +
             performance.total_experiment_score

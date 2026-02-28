@@ -1,5 +1,5 @@
 from flask import request
-from flask_restx import Namespace, Resource
+from flask_restx import Namespace, Resource, fields
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 from datetime import datetime, timezone
 
@@ -11,20 +11,60 @@ from schemas.doubt_schema import (
     DoubtResponseSchema
 )
 
-
 doubt_ns = Namespace("doubts", description="Digital Doubt Clearing APIs")
+
+# =====================================================
+# RESTX MODELS (Documentation Only)
+# =====================================================
+
+doubt_create_model = doubt_ns.model("DoubtCreate", {
+    "question_text": fields.String(required=True)
+})
+
+doubt_reply_model = doubt_ns.model("DoubtReply", {
+    "tutor_reply": fields.String(required=True)
+})
+
+doubt_response_model = doubt_ns.model("DoubtResponse", {
+    "id": fields.Integer,
+    "question_text": fields.String,
+    "tutor_reply": fields.String,
+    "status": fields.String,
+    "created_at": fields.DateTime,
+    "replied_at": fields.DateTime
+})
+
+doubt_list_pending_model = doubt_ns.model("PendingDoubtListResponse", {
+    "pending_doubts": fields.List(fields.Nested(doubt_response_model))
+})
+
+doubt_list_my_model = doubt_ns.model("MyDoubtListResponse", {
+    "my_doubts": fields.List(fields.Nested(doubt_response_model))
+})
+
+message_response_model = doubt_ns.model("MessageResponse", {
+    "message": fields.String
+})
+
+# =====================================================
+# Marshmallow Schemas
+# =====================================================
 
 create_schema = DoubtCreateSchema()
 reply_schema = DoubtReplySchema()
 response_schema = DoubtResponseSchema()
 
 
-# ---------------------------------------------------
+# =====================================================
 #   Student Creates Doubt
-# ---------------------------------------------------
+# =====================================================
+
 @doubt_ns.route("/")
 class CreateDoubtAPI(Resource):
 
+    @doubt_ns.expect(doubt_create_model)
+    @doubt_ns.marshal_with(doubt_response_model, code=201)
+    @doubt_ns.response(403, "Only students can post doubts")
     @jwt_required()
     def post(self):
 
@@ -45,12 +85,15 @@ class CreateDoubtAPI(Resource):
         return response_schema.dump(doubt), 201
 
 
-# ---------------------------------------------------
+# =====================================================
 #   Tutor Views All Pending Doubts
-# ---------------------------------------------------
+# =====================================================
+
 @doubt_ns.route("/pending")
 class ViewPendingDoubtsAPI(Resource):
 
+    @doubt_ns.marshal_with(doubt_list_pending_model)
+    @doubt_ns.response(403, "Only tutor allowed")
     @jwt_required()
     def get(self):
 
@@ -67,12 +110,17 @@ class ViewPendingDoubtsAPI(Resource):
         }, 200
 
 
-# ---------------------------------------------------
+# =====================================================
 #   Tutor Replies to Doubt
-# ---------------------------------------------------
+# =====================================================
+
 @doubt_ns.route("/<int:doubt_id>/reply")
 class ReplyDoubtAPI(Resource):
 
+    @doubt_ns.expect(doubt_reply_model)
+    @doubt_ns.marshal_with(doubt_response_model)
+    @doubt_ns.response(403, "Only tutor allowed")
+    @doubt_ns.response(404, "Doubt not found")
     @jwt_required()
     def put(self, doubt_id):
 
@@ -96,12 +144,15 @@ class ReplyDoubtAPI(Resource):
         return response_schema.dump(doubt), 200
 
 
-# ---------------------------------------------------
+# =====================================================
 #   Student View Self Doubts
-# ---------------------------------------------------
+# =====================================================
+
 @doubt_ns.route("/my")
 class ViewMyDoubtsAPI(Resource):
 
+    @doubt_ns.marshal_with(doubt_list_my_model)
+    @doubt_ns.response(403, "Only students allowed")
     @jwt_required()
     def get(self):
 
@@ -118,3 +169,4 @@ class ViewMyDoubtsAPI(Resource):
                 for d in doubts
             ]
         }, 200
+

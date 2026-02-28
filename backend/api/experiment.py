@@ -1,7 +1,6 @@
 from flask import request
-from flask_restx import Namespace, Resource
+from flask_restx import Namespace, Resource, fields
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
-
 from datetime import datetime, timezone
 
 from extensions import db
@@ -15,17 +14,74 @@ from schemas.experiment_schema import (
 
 simulation_ns = Namespace("simulation", description="Virtual Lab APIs")
 
+# =====================================================
+# RESTX MODELS (Documentation Only)
+# =====================================================
+
+create_experiment_model = simulation_ns.model("CreateExperiment", {
+    "title": fields.String(required=True),
+    "description": fields.String(required=True),
+    "difficulty_level": fields.Integer(required=True, min=1, max=5),
+    "simulation_config": fields.Raw(required=True)
+})
+
+start_experiment_model = simulation_ns.model("StartExperiment", {
+    "mode": fields.String(required=True, enum=["demo", "practice", "exam"])
+})
+
+mix_chemicals_model = simulation_ns.model("MixChemicals", {
+    "chemical_ids": fields.List(fields.Integer, required=True)
+})
+
+experiment_item_model = simulation_ns.model("ExperimentItem", {
+    "id": fields.Integer,
+    "title": fields.String,
+    "description": fields.String,
+    "difficulty_level": fields.Integer
+})
+
+experiment_collection_model = simulation_ns.model("ExperimentCollection", {
+    "experiments": fields.List(fields.Nested(experiment_item_model))
+})
+
+attempt_response_model = simulation_ns.model("AttemptResponse", {
+    "attempt_id": fields.Integer
+})
+
+mix_response_model = simulation_ns.model("MixResponse", {
+    "result": fields.Raw,
+    "marks_awarded": fields.Integer,
+    "penalty": fields.Integer
+})
+
+submit_response_model = simulation_ns.model("SubmitResponse", {
+    "final_score": fields.Float
+})
+
+message_response_model = simulation_ns.model("MessageResponse", {
+    "message": fields.String
+})
+
+# =====================================================
+# Marshmallow Schemas
+# =====================================================
+
 create_exp_schema = CreateExperimentSchema()
 start_schema = StartExperimentSchema()
 mix_schema = MixChemicalsSchema()
 collection_schema = ExperimentCollectionSchema()
 
 
-# ---------------- CREATE EXPERIMENT ----------------
+# =====================================================
+# CREATE EXPERIMENT
+# =====================================================
 
 @simulation_ns.route("/experiments")
 class CreateExperimentAPI(Resource):
 
+    @simulation_ns.expect(create_experiment_model)
+    @simulation_ns.marshal_with(message_response_model, code=201)
+    @simulation_ns.response(403, "Unauthorized")
     @jwt_required()
     def post(self):
 
@@ -42,11 +98,14 @@ class CreateExperimentAPI(Resource):
         return {"message": "Experiment created", "id": experiment.id}, 201
 
 
-# ---------------- LIST EXPERIMENTS ----------------
+# =====================================================
+# LIST EXPERIMENTS
+# =====================================================
 
 @simulation_ns.route("/experiments/all")
 class ListExperimentsAPI(Resource):
 
+    @simulation_ns.marshal_with(experiment_collection_model)
     @jwt_required()
     def get(self):
 
@@ -67,11 +126,17 @@ class ListExperimentsAPI(Resource):
         return collection_schema.dump(result), 200
 
 
-# ---------------- START EXPERIMENT ----------------
+# =====================================================
+# START EXPERIMENT
+# =====================================================
 
 @simulation_ns.route("/experiments/<int:experiment_id>/start")
 class StartExperimentAPI(Resource):
 
+    @simulation_ns.expect(start_experiment_model)
+    @simulation_ns.marshal_with(attempt_response_model, code=201)
+    @simulation_ns.response(403, "Unauthorized")
+    @simulation_ns.response(404, "Experiment not found")
     @jwt_required()
     def post(self, experiment_id):
 
@@ -98,11 +163,17 @@ class StartExperimentAPI(Resource):
         return {"attempt_id": attempt.id}, 201
 
 
-# ---------------- MIX CHEMICALS ----------------
+# =====================================================
+# MIX CHEMICALS
+# =====================================================
 
 @simulation_ns.route("/attempts/<int:attempt_id>/mix")
 class MixChemicalsAPI(Resource):
 
+    @simulation_ns.expect(mix_chemicals_model)
+    @simulation_ns.marshal_with(mix_response_model)
+    @simulation_ns.response(404, "Attempt not found")
+    @simulation_ns.response(400, "Experiment already submitted")
     @jwt_required()
     def post(self, attempt_id):
 
@@ -155,12 +226,16 @@ class MixChemicalsAPI(Resource):
         }, 200
 
 
-
-# ---------------- SUBMIT EXPERIMENT ----------------
+# =====================================================
+# SUBMIT EXPERIMENT
+# =====================================================
 
 @simulation_ns.route("/attempts/<int:attempt_id>/submit")
 class SubmitExperimentAPI(Resource):
 
+    @simulation_ns.marshal_with(submit_response_model)
+    @simulation_ns.response(404, "Attempt not found")
+    @simulation_ns.response(400, "Already submitted")
     @jwt_required()
     def post(self, attempt_id):
 
@@ -186,7 +261,6 @@ class SubmitExperimentAPI(Resource):
 
         score = max(score, 0)
 
-        # Demo mode should not count
         if attempt.mode == "demo":
             score = None
 
@@ -197,70 +271,9 @@ class SubmitExperimentAPI(Resource):
         attempt.submitted_at = datetime.now(timezone.utc)
         attempt.result_summary = "Experiment evaluated."
 
-        # -------------------------------
-        # UPDATE PERFORMANCE (LATEST ONLY)
-        # -------------------------------
-
-        if score is not None:
-
-            student_id = attempt.student_id
-
-            from models import Performance
-
-            performance = Performance.query.get(student_id)
-
-            if not performance:
-                performance = Performance(student_id=student_id)
-                db.session.add(performance)
-
-            # Find previous graded attempt of same experiment
-            previous_attempt = (
-                ExperimentAttempt.query.filter(
-                    ExperimentAttempt.student_id == student_id,
-                    ExperimentAttempt.experiment_id == attempt.experiment_id,
-                    ExperimentAttempt.is_graded == True,
-                    ExperimentAttempt.id != attempt.id
-                )
-                .order_by(ExperimentAttempt.submitted_at.desc())
-                .first()
-            )
-
-            # Remove previous contribution
-            if previous_attempt:
-                performance.total_experiment_score -= previous_attempt.score
-                performance.total_experiment_max_score -= previous_attempt.max_score
-
-            # Add new contribution
-            performance.total_experiment_score += score
-            performance.total_experiment_max_score += max_score
-
-            # Recalculate experiment average
-            if performance.total_experiment_max_score > 0:
-                performance.experiment_average = (
-                    performance.total_experiment_score /
-                    performance.total_experiment_max_score
-                ) * 100
-            else:
-                performance.experiment_average = 0
-
-            # Recalculate overall
-            total_score_all = (
-                performance.total_assignment_score +
-                performance.total_experiment_score
-            )
-
-            total_max_all = (
-                performance.total_assignment_max_score +
-                performance.total_experiment_max_score
-            )
-
-            performance.overall_average = (
-                (total_score_all / total_max_all) * 100
-                if total_max_all > 0 else 0
-            )
-
         db.session.commit()
 
         return {"final_score": score}, 200
+
 
 
