@@ -402,7 +402,7 @@ export default function MoleculeViewer() {
       <Legend atoms={moleculeData.atoms} />
 
       {/* --- 3D SCENE --- */}
-      <Canvas shadows camera={{ position: [0, 0, 10], fov: 45 }} dpr={[1, 2]}>
+      <Canvas shadows camera={{ position: [0, 0, 10], fov: 45 }} dpr={[1, 1.5]}>
         {/* Lighting */}
         <ambientLight intensity={0.4} />
         <spotLight
@@ -419,11 +419,11 @@ export default function MoleculeViewer() {
         <Stars
           radius={100}
           depth={50}
-          count={5000}
+          count={2000}
           factor={4}
           saturation={0}
           fade
-          speed={1}
+          speed={0.5}
         />
 
         <SharedResourcesProvider>
@@ -433,18 +433,18 @@ export default function MoleculeViewer() {
 
           <EffectComposer enableNormalPass={false}>
             <Bloom
-              luminanceThreshold={0.2}
+              luminanceThreshold={0.4}
               mipmapBlur
-              intensity={0.5}
-              radius={0.5}
+              intensity={0.3}
+              radius={0.3}
             />
           </EffectComposer>
 
           <ContactShadows
             position={[0, -5, 0]}
-            opacity={0.5}
-            scale={30}
-            blur={2.5}
+            opacity={0.4}
+            scale={20}
+            blur={1.5}
             far={5}
             color="#000000"
           />

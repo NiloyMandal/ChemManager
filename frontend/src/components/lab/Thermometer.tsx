@@ -60,7 +60,7 @@ export default function Thermometer({
           )}
           initial={{ height: "25%" }}
           animate={{ height: `${percentage}%` }}
-          transition={{ type: "spring", stiffness: 100, damping: 20 }}
+          transition={{ type: "spring", stiffness: 300, damping: 15 }}
         />
       </div>
 

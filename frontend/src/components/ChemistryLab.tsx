@@ -64,7 +64,7 @@ export default function ChemistryLab() {
           if (next <= 25) clearInterval(timer);
           return next;
         });
-      }, 2000);
+      }, 500);
       return () => clearInterval(timer);
     }
   }, [temperature]);
@@ -253,7 +253,7 @@ export default function ChemistryLab() {
       {/* Sidebar: Chemical Shelf */}
       <div className="lg:w-1/4 flex flex-col gap-4 relative z-10">
         {/* 🛡️ PPE Toolbar */}
-        <div className="bg-white/10 backdrop-blur-md rounded-2xl shadow-sm border border-white/10 p-4">
+        <div className="bg-white/10 backdrop-blur-sm rounded-2xl shadow-sm border border-white/10 p-4">
           <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">
             <span className="text-slate-300">Safety Gear (PPE)</span>
           </h3>
@@ -287,7 +287,7 @@ export default function ChemistryLab() {
           </div>
         </div>
 
-        <div className="bg-white/10 backdrop-blur-md rounded-2xl shadow-xl p-4 lg:p-6 border border-white/10 overflow-y-auto flex-1">
+        <div className="bg-white/10 backdrop-blur-sm rounded-2xl shadow-xl p-4 lg:p-6 border border-white/10 overflow-y-auto flex-1">
           <h2 className="text-lg lg:text-xl font-bold mb-4 flex items-center gap-2 text-slate-800">
             <FlaskConical className="w-5 h-5 lg:w-6 lg:h-6 text-indigo-400" />
             <span className="text-slate-100">Chemical Shelf</span>
@@ -315,17 +315,17 @@ export default function ChemistryLab() {
                 )}>
                 <div
                   className={cn(
-                    "min-w-[2rem] lg:min-w-[2.5rem] w-auto h-8 lg:h-10 rounded-lg shadow-sm flex items-center justify-center px-2 text-[0.6rem] lg:text-xs font-bold text-slate-900/90 shrink-0",
+                    "min-w-[2.5rem] lg:min-w-[3rem] w-auto h-10 lg:h-12 rounded-lg shadow-sm flex items-center justify-center px-2 text-xs lg:text-sm font-bold text-slate-900/90 shrink-0",
                     chem.state === "solid" ? "rounded-sm" : "",
                   )}
                   style={{ backgroundColor: chem.hexColor }}>
                   {chem.formula}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="font-semibold text-xs lg:text-sm text-slate-200 leading-tight">
+                  <p className="font-bold text-sm lg:text-base text-slate-200 leading-tight">
                     {chem.name}
                   </p>
-                  <p className="text-[0.6rem] lg:text-xs text-slate-400 capitalize">
+                  <p className="text-[0.7rem] lg:text-sm text-slate-400 capitalize font-medium">
                     {chem.type}
                   </p>
                 </div>
@@ -336,7 +336,7 @@ export default function ChemistryLab() {
       </div>
 
       {/* Main Lab Area */}
-      <div className="flex-1 bg-slate-900/60 backdrop-blur-xl rounded-2xl shadow-2xl p-4 lg:p-8 border border-white/10 relative overflow-hidden flex flex-col items-center justify-center z-10">
+      <div className="flex-1 bg-slate-900/60 rounded-2xl shadow-2xl p-4 lg:p-8 border border-white/10 relative overflow-hidden flex flex-col items-center justify-center z-10">
         {/* Inner radial glow */}
         <div className="absolute inset-0 pointer-events-none">
           <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[600px] h-[300px] bg-indigo-500/10 rounded-full blur-[100px]" />
@@ -417,7 +417,7 @@ export default function ChemistryLab() {
               }
             }}
             onDragOver={handleDragOver}
-            className="relative w-48 h-72 lg:w-72 lg:h-96 border-4 border-slate-600/50 border-t-0 rounded-b-[2rem] lg:rounded-b-[3rem] bg-slate-800/30 flex items-end justify-center overflow-hidden z-0 backdrop-blur-sm">
+            className="relative w-48 h-72 lg:w-72 lg:h-96 border-4 border-slate-600/50 border-t-0 rounded-b-[2rem] lg:rounded-b-[3rem] bg-slate-800/30 flex items-end justify-center overflow-hidden z-0">
             {/* Glass Reflections */}
             <div className="absolute inset-0 bg-gradient-to-r from-white/40 via-transparent to-black/5 pointer-events-none z-20 rounded-b-[3rem]" />
             <div className="absolute left-3 lg:left-4 top-10 bottom-10 w-1.5 lg:w-2 bg-white/50 blur-sm rounded-full z-20" />
@@ -441,7 +441,7 @@ export default function ChemistryLab() {
               initial={{ height: "0%" }}
               animate={{
                 height: `${(volume / BEAKER_CAPACITY) * 100}%`,
-                transition: { type: "spring", bounce: 0.2, duration: 0.8 }, // Smooth filling
+                transition: { type: "spring", bounce: 0.2, duration: 0.4 },
               }}>
               {/* Ripple Effect Surface */}
               <div
@@ -471,52 +471,63 @@ export default function ChemistryLab() {
 
               {/* Floating Solids */}
               <AnimatePresence>
-                {visibleSolids.map((solid, i) => (
-                  <motion.div
-                    key={`solid-${solid.id}-${i}`}
-                    initial={{ y: -100, opacity: 0, rotate: 0 }}
-                    animate={{
-                      y: 120 + i * 10,
-                      opacity: 1,
-                      rotate: Math.random() * 45 - 22,
-                    }}
-                    exit={{ scale: 0, opacity: 0 }}
-                    transition={{ type: "spring", damping: 15 }}
-                    className="absolute w-4 h-3 lg:w-6 lg:h-4 rounded-sm border border-black/20 shadow-sm z-30"
-                    style={{
-                      left: `${15 + ((i * 20) % 60)}%`,
-                      backgroundColor: solid.hexColor,
-                    }}
-                  />
-                ))}
+                {visibleSolids.map((solid, i) => {
+                  const rotate = ((i * 47) % 45) - 22;
+                  return (
+                    <motion.div
+                      key={`solid-${solid.id}-${i}`}
+                      initial={{ y: -100, opacity: 0, rotate: 0 }}
+                      animate={{
+                        y: 120 + i * 10,
+                        opacity: 1,
+                        rotate: rotate,
+                      }}
+                      exit={{ scale: 0, opacity: 0 }}
+                      transition={{ type: "spring", damping: 15 }}
+                      className="absolute w-4 h-3 lg:w-6 lg:h-4 rounded-sm border border-black/20 shadow-sm z-30"
+                      style={{
+                        left: `${15 + ((i * 20) % 60)}%`,
+                        backgroundColor: solid.hexColor,
+                      }}
+                    />
+                  );
+                })}
               </AnimatePresence>
 
               {/* Bubbles Animation */}
               {(reactionResult?.bubbles || isPouring) && (
                 <>
-                  {[...Array(15)].map((_, i) => (
-                    <motion.div
-                      key={`bubble-${i}`}
-                      className="absolute bottom-0 w-2 h-2 lg:w-3 lg:h-3 bg-white/60 rounded-full border border-white"
-                      initial={{
-                        opacity: 0,
-                        y: 0,
-                        x: Math.random() * 150 - 75,
-                      }}
-                      animate={{
-                        opacity: [0, 1, 0],
-                        y: [-10, -500], // Float up higher
-                        x: Math.random() * 80 - 40,
-                      }}
-                      transition={{
-                        repeat: Infinity,
-                        duration: 1 + Math.random(),
-                        delay: Math.random() * 2,
-                        ease: "linear",
-                      }}
-                      style={{ left: `${Math.random() * 100}%` }}
-                    />
-                  ))}
+                  {[...Array(15)].map((_, i) => {
+                    const randomX1 = ((i * 23) % 150) - 75;
+                    const randomX2 = ((i * 37) % 80) - 40;
+                    const duration = 0.5 + ((i * 11) % 50) / 100;
+                    const delay = ((i * 19) % 80) / 100;
+                    const left = (i * 43) % 100;
+
+                    return (
+                      <motion.div
+                        key={`bubble-${i}`}
+                        className="absolute bottom-0 w-2 h-2 lg:w-3 lg:h-3 bg-white/60 rounded-full border border-white"
+                        initial={{
+                          opacity: 0,
+                          y: 0,
+                          x: randomX1,
+                        }}
+                        animate={{
+                          opacity: [0, 1, 0],
+                          y: [-10, -500], // Float up higher
+                          x: randomX2,
+                        }}
+                        transition={{
+                          repeat: Infinity,
+                          duration: duration,
+                          delay: delay,
+                          ease: "linear",
+                        }}
+                        style={{ left: `${left}%` }}
+                      />
+                    );
+                  })}
                 </>
               )}
             </motion.div>

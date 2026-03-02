@@ -1,51 +1,181 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useSession } from "next-auth/react";
 import Link from "next/link";
-import { ArrowLeft, User, Mail, Save, X, Camera } from "lucide-react";
+import { ArrowLeft, User, Mail, Save, X, Camera, AlertCircle } from "lucide-react";
 import { motion } from "framer-motion";
+import { updateUserProfile, fetchUserProfile, uploadProfilePicture } from "./actions";
 
 export default function ProfilePage() {
-  const { data: session } = useSession();
+  const { data: session, status } = useSession();
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Initialize from session data
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [bio, setBio] = useState("");
+  const [profilePictureUrl, setProfilePictureUrl] = useState<string | null>(null);
 
-  // Populate from session when available
-  useEffect(() => {
-    if (session?.user) {
-      setName(session.user.name || "");
-      setEmail(session.user.email || "");
-    }
-  }, [session]);
-
+  // UI state
   const [isEditing, setIsEditing] = useState(false);
   const [tempName, setTempName] = useState(name);
   const [tempBio, setTempBio] = useState(bio);
+  const [isLoading, setIsLoading] = useState(false);
+  const [uploadingPicture, setUploadingPicture] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState(false);
+
+  // Load profile data on mount or when session changes
+  useEffect(() => {
+    if (status === "authenticated" && session?.user) {
+      setName(session.user.name || "");
+      setEmail(session.user.email || "");
+      
+      // Fetch full profile from backend if available
+      const loadProfile = async () => {
+        try {
+          const profile = await fetchUserProfile();
+          setName(profile.name);
+          setEmail(profile.email);
+          setBio(profile.bio || "");
+          setProfilePictureUrl(profile.profile_picture_url || null);
+        } catch (err) {
+          console.error("Failed to load profile:", err);
+          // Fall back to session data
+          setName(session.user.name || "");
+          setEmail(session.user.email || "");
+        }
+      };
+      
+      loadProfile();
+    }
+  }, [session, status]);
 
   // Sync temp fields when entering edit mode
   useEffect(() => {
     if (isEditing) {
       setTempName(name);
       setTempBio(bio);
+      setError(null);
+      setSuccess(false);
     }
   }, [isEditing, name, bio]);
 
-  const handleSave = () => {
-    setName(tempName);
-    setBio(tempBio);
-    setIsEditing(false);
-    // In production, this would call a server action to update the database
+  const handleSave = async () => {
+    if (!tempName.trim()) {
+      setError("Name cannot be empty");
+      return;
+    }
+
+    setIsLoading(true);
+    setError(null);
+    setSuccess(false);
+
+    try {
+      await updateUserProfile(tempName, tempBio);
+      setName(tempName);
+      setBio(tempBio);
+      setIsEditing(false);
+      setSuccess(true);
+      
+      // Clear success message after 3 seconds
+      setTimeout(() => setSuccess(false), 3000);
+    } catch (err) {
+      const errorMessage = err instanceof Error ? err.message : "Failed to save profile";
+      setError(errorMessage);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const handleCancel = () => {
     setTempName(name);
     setTempBio(bio);
     setIsEditing(false);
+    setError(null);
   };
+
+  const handleCameraClick = () => {
+    fileInputRef.current?.click();
+  };
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    // Validate file is an image
+    if (!file.type.startsWith("image/")) {
+      setError("Please select a valid image file");
+      return;
+    }
+
+    // Validate file size (max 5MB)
+    if (file.size > 5 * 1024 * 1024) {
+      setError("Image size must be less than 5MB");
+      return;
+    }
+
+    setUploadingPicture(true);
+    setError(null);
+
+    try {
+      // Convert file to base64 data URL
+      const reader = new FileReader();
+      reader.onload = async (event) => {
+        const dataUrl = event.target?.result as string;
+        
+        try {
+          await uploadProfilePicture(dataUrl);
+          setProfilePictureUrl(dataUrl);
+          setSuccess(true);
+          setTimeout(() => setSuccess(false), 3000);
+        } catch (err) {
+          const errorMessage = err instanceof Error ? err.message : "Failed to upload picture";
+          setError(errorMessage);
+        } finally {
+          setUploadingPicture(false);
+        }
+      };
+      reader.onerror = () => {
+        setError("Failed to read image file");
+        setUploadingPicture(false);
+      };
+      reader.readAsDataURL(file);
+    } catch (err) {
+      const errorMessage = err instanceof Error ? err.message : "Failed to process image";
+      setError(errorMessage);
+      setUploadingPicture(false);
+    }
+  };
+
+  // Show loading state while session is being loaded
+  if (status === "loading") {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-slate-50 to-blue-50 p-6 font-sans text-slate-900 flex items-center justify-center">
+        <div className="text-center">
+          <div className="w-12 h-12 border-4 border-slate-200 border-t-indigo-500 rounded-full animate-spin mx-auto mb-4" />
+          <p className="text-slate-600">Loading your profile...</p>
+        </div>
+      </div>
+    );
+  }
+
+  // Show error if not authenticated
+  if (status === "unauthenticated") {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-slate-50 to-blue-50 p-6 font-sans text-slate-900 flex items-center justify-center">
+        <div className="text-center">
+          <AlertCircle className="w-16 h-16 text-red-500 mx-auto mb-4" />
+          <h1 className="text-2xl font-bold mb-2">Not Authenticated</h1>
+          <p className="text-slate-600 mb-6">Please log in to view your profile.</p>
+          <Link href="/login" className="px-6 py-2 bg-indigo-500 text-white rounded-lg font-semibold hover:bg-indigo-600">
+            Go to Login
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 to-blue-50 p-6 font-sans text-slate-900">
@@ -66,6 +196,30 @@ export default function ProfilePage() {
           Back to Dashboard
         </Link>
 
+        {/* Error Message */}
+        {error && (
+          <motion.div
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            className="mb-4 p-4 bg-red-50 border border-red-200 rounded-lg flex items-center gap-3">
+            <AlertCircle className="w-5 h-5 text-red-600 flex-shrink-0" />
+            <p className="text-red-700">{error}</p>
+          </motion.div>
+        )}
+
+        {/* Success Message */}
+        {success && (
+          <motion.div
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            className="mb-4 p-4 bg-emerald-50 border border-emerald-200 rounded-lg flex items-center gap-3">
+            <div className="w-5 h-5 bg-emerald-600 rounded-full flex items-center justify-center text-white text-sm">✓</div>
+            <p className="text-emerald-700">Profile updated successfully!</p>
+          </motion.div>
+        )}
+
         {/* Profile Card */}
         <motion.div
           initial={{ opacity: 0, y: 20 }}
@@ -79,13 +233,39 @@ export default function ProfilePage() {
           {/* Profile Picture */}
           <div className="relative px-8 -mt-16 mb-6">
             <div className="relative inline-block">
-              <div className="w-32 h-32 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white text-4xl font-bold shadow-2xl border-4 border-white">
-                {name.charAt(0).toUpperCase()}
-              </div>
-              <button className="absolute bottom-0 right-0 w-10 h-10 bg-white rounded-full shadow-lg border-2 border-slate-100 flex items-center justify-center hover:bg-slate-50 transition-colors group">
-                <Camera className="w-5 h-5 text-slate-600 group-hover:text-indigo-600" />
-              </button>
+              {profilePictureUrl ? (
+                <img
+                  src={profilePictureUrl}
+                  alt={name}
+                  className="w-32 h-32 rounded-full object-cover shadow-2xl border-4 border-white"
+                />
+              ) : (
+                <div className="w-32 h-32 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white text-4xl font-bold shadow-2xl border-4 border-white">
+                  {name.charAt(0).toUpperCase()}
+                </div>
+              )}
+              <motion.button
+                whileHover={{ scale: uploadingPicture ? 1 : 1.1 }}
+                whileTap={{ scale: uploadingPicture ? 1 : 0.95 }}
+                onClick={handleCameraClick}
+                disabled={uploadingPicture}
+                className="absolute bottom-0 right-0 w-10 h-10 bg-white rounded-full shadow-lg border-2 border-slate-100 flex items-center justify-center hover:bg-slate-50 transition-colors group disabled:opacity-75 disabled:cursor-not-allowed">
+                {uploadingPicture ? (
+                  <div className="w-5 h-5 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
+                ) : (
+                  <Camera className="w-5 h-5 text-slate-600 group-hover:text-indigo-600" />
+                )}
+              </motion.button>
             </div>
+            {/* Hidden file input */}
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleFileChange}
+              className="hidden"
+              disabled={uploadingPicture}
+            />
           </div>
 
           {/* Profile Information */}
@@ -124,7 +304,8 @@ export default function ProfilePage() {
                     type="text"
                     value={tempName}
                     onChange={(e) => setTempName(e.target.value)}
-                    className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all"
+                    disabled={isLoading}
+                    className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all disabled:bg-slate-100 disabled:cursor-not-allowed"
                     placeholder="Enter your name"
                   />
                 ) : (
@@ -157,8 +338,9 @@ export default function ProfilePage() {
                   <textarea
                     value={tempBio}
                     onChange={(e) => setTempBio(e.target.value)}
+                    disabled={isLoading}
                     rows={4}
-                    className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all resize-none"
+                    className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all resize-none disabled:bg-slate-100 disabled:cursor-not-allowed"
                     placeholder="Tell us about yourself..."
                   />
                 ) : (
@@ -172,18 +354,20 @@ export default function ProfilePage() {
               {isEditing && (
                 <div className="flex gap-3 pt-4">
                   <motion.button
-                    whileHover={{ scale: 1.05 }}
-                    whileTap={{ scale: 0.95 }}
+                    whileHover={{ scale: isLoading ? 1 : 1.05 }}
+                    whileTap={{ scale: isLoading ? 1 : 0.95 }}
                     onClick={handleSave}
-                    className="flex-1 px-6 py-3 bg-gradient-to-r from-emerald-500 to-teal-500 text-white rounded-xl font-bold shadow-lg shadow-emerald-500/25 hover:from-emerald-600 hover:to-teal-600 transition-all flex items-center justify-center gap-2">
+                    disabled={isLoading}
+                    className="flex-1 px-6 py-3 bg-gradient-to-r from-emerald-500 to-teal-500 text-white rounded-xl font-bold shadow-lg shadow-emerald-500/25 hover:from-emerald-600 hover:to-teal-600 transition-all flex items-center justify-center gap-2 disabled:opacity-75 disabled:cursor-not-allowed">
                     <Save className="w-5 h-5" />
-                    Save Changes
+                    {isLoading ? "Saving..." : "Save Changes"}
                   </motion.button>
                   <motion.button
-                    whileHover={{ scale: 1.05 }}
-                    whileTap={{ scale: 0.95 }}
+                    whileHover={{ scale: isLoading ? 1 : 1.05 }}
+                    whileTap={{ scale: isLoading ? 1 : 0.95 }}
                     onClick={handleCancel}
-                    className="flex-1 px-6 py-3 bg-slate-200 text-slate-700 rounded-xl font-bold hover:bg-slate-300 transition-all flex items-center justify-center gap-2">
+                    disabled={isLoading}
+                    className="flex-1 px-6 py-3 bg-slate-200 text-slate-700 rounded-xl font-bold hover:bg-slate-300 transition-all flex items-center justify-center gap-2 disabled:opacity-75 disabled:cursor-not-allowed">
                     <X className="w-5 h-5" />
                     Cancel
                   </motion.button>

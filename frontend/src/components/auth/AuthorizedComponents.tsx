@@ -84,20 +84,20 @@ export function RequireAuth({
   return <>{children}</>;
 }
 
-interface TeacherOnlyProps {
+interface AdminOnlyProps {
   children: ReactNode;
 }
 
 /**
- * Component that only renders for teacher users
+ * Component that only renders for admin users
  */
-export function TeacherOnly({ children }: TeacherOnlyProps) {
+export function AdminOnly({ children }: AdminOnlyProps) {
   return (
     <RoleGate
-      allowedRoles={["TEACHER"]}
+      allowedRoles={["ADMIN"]}
       fallback={
         <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg">
-          <p className="text-sm text-blue-800">Teacher access only.</p>
+          <p className="text-sm text-blue-800">Admin access only.</p>
         </div>
       }>
       {children}

@@ -63,7 +63,7 @@ export default function PHMeter({ phValue, className }: PHMeterProps) {
               transform: "translateX(-50%)",
             }}
             animate={{ left: `${(phValue / 14) * 100}%` }}
-            transition={{ type: "spring", stiffness: 200, damping: 20 }}
+            transition={{ type: "spring", stiffness: 400, damping: 15 }}
           />
         </div>
         <div className="flex justify-between text-[0.5rem] text-slate-500 mt-1 font-mono">

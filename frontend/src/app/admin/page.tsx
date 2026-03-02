@@ -2,8 +2,7 @@
 
 import React, { useState, useCallback, ReactElement, useEffect } from "react";
 import { signOut, useSession } from "next-auth/react";
-import { AlertCircle, Loader2 } from "lucide-react";
-
+import { AlertCircle, Loader2, Menu, X } from "lucide-react";
 import {
   LayoutDashboard,
   Users,
@@ -12,26 +11,137 @@ import {
   Settings,
   LogOut,
   Bell,
+  ClipboardCheck,
+  Megaphone,
+  MessageCircleQuestion,
+  CalendarClock,
+  Cuboid,
 } from "lucide-react";
 
-// Shared Types
 import { Student, ClassItem, FeeRecord, BackendFee } from "./types";
-
-// Extracted Modules
 import { Toast } from "@/components/admin/Modals";
 import FeeManager from "@/components/admin/FeeManager";
+import GlobalSearch from "@/components/admin/GlobalSearch";
 import { OverviewModule } from "./OverviewModule";
 import { StudentsModule } from "./StudentsModule";
 import { ScheduleModule } from "./ScheduleModule";
 import { SettingsModule } from "./SettingsModule";
+import { AttendanceModule } from "./AttendanceModule";
+import { AnnouncementsModule } from "./AnnouncementsModule";
+import { DoubtsModule } from "./DoubtsModule";
+import { MeetingsModule } from "./MeetingsModule";
+import { ModelsModule } from "./ModelsModule";
+import { useKeyboardShortcuts } from "./useKeyboardShortcuts";
 
-// ============================================
-// MAIN DASHBOARD
-// ============================================
+const NAV_ITEMS = [
+  { icon: <LayoutDashboard />, label: "Overview" },
+  { icon: <Users />, label: "Students" },
+  { icon: <Calendar />, label: "Schedule" },
+  { icon: <ClipboardCheck />, label: "Attendance" },
+  { icon: <CreditCard />, label: "Fee Manager" },
+  { icon: <CalendarClock />, label: "Meetings" },
+  { icon: <Cuboid />, label: "3D Models" },
+  { icon: <Megaphone />, label: "Announcements" },
+  { icon: <MessageCircleQuestion />, label: "Doubts" },
+  { icon: <Settings />, label: "Settings" },
+];
 
+function getInitials(name?: string | null): string {
+  if (!name) return "AD";
+  const parts = name.trim().split(/\s+/);
+  if (parts.length === 1) return parts[0].charAt(0).toUpperCase();
+  return (parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase();
+}
+
+// ─── Sidebar ────────────────────────────────────────────────────────────────
+function Sidebar({
+  activeTab,
+  setActiveTab,
+  overdueCount,
+  pendingDoubts,
+  onClose,
+}: {
+  activeTab: string;
+  setActiveTab: (t: string) => void;
+  overdueCount: number;
+  pendingDoubts: number;
+  onClose?: () => void;
+}) {
+  return (
+    <aside className="w-64 bg-slate-900 text-slate-300 flex flex-col h-full">
+      <div className="p-6 flex items-center justify-between">
+        <div>
+          <h2 className="text-2xl font-bold text-white flex items-center gap-2">
+            <span className="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center">
+              C
+            </span>
+            ChemMastery
+          </h2>
+          <p className="text-xs text-slate-500 uppercase mt-1 pl-10">
+            Admin Console
+          </p>
+        </div>
+        {onClose && (
+          <button
+            onClick={onClose}
+            aria-label="Close menu"
+            className="text-slate-400 hover:text-white md:hidden">
+            <X className="w-5 h-5" />
+          </button>
+        )}
+      </div>
+
+      <nav className="flex-1 px-4 space-y-1 overflow-y-auto">
+        {NAV_ITEMS.map((item) => {
+          const badge =
+            item.label === "Fee Manager"
+              ? overdueCount
+              : item.label === "Doubts"
+                ? pendingDoubts
+                : 0;
+          return (
+            <button
+              key={item.label}
+              onClick={() => {
+                setActiveTab(item.label);
+                onClose?.();
+              }}
+              className={`flex items-center gap-3 px-4 py-3 w-full rounded-xl text-sm font-medium transition-all ${
+                activeTab === item.label
+                  ? "bg-indigo-600 text-white"
+                  : "text-slate-400 hover:bg-slate-800 hover:text-white"
+              }`}>
+              {React.cloneElement(item.icon as ReactElement, {
+                className: "w-5 h-5 shrink-0",
+              })}
+              <span className="truncate">{item.label}</span>
+              {badge > 0 && (
+                <span className="ml-auto bg-red-500 text-white text-xs px-1.5 py-0.5 rounded-full font-bold">
+                  {badge}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </nav>
+
+      <div className="p-4 border-t border-slate-800">
+        <button
+          onClick={() => signOut({ callbackUrl: "/login" })}
+          aria-label="Sign Out"
+          className="flex items-center gap-3 px-4 py-2 text-sm text-red-400 hover:text-red-300 w-full">
+          <LogOut className="w-4 h-4" /> Sign Out
+        </button>
+      </div>
+    </aside>
+  );
+}
+
+// ─── Main Dashboard ──────────────────────────────────────────────────────────
 export default function AdminDashboard() {
   const { data: session, status } = useSession();
   const [activeTab, setActiveTab] = useState("Overview");
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [students, setStudents] = useState<Student[]>([]);
   const [schedule, setSchedule] = useState<
     { id: number; day: string; classes: ClassItem[] }[]
@@ -49,12 +159,25 @@ export default function AdminDashboard() {
   const [fetchError, setFetchError] = useState<string | null>(null);
 
   const handleCloseToast = useCallback(() => setToast(""), []);
-  const showToast = (msg: string) => setToast(msg);
+  const showToast = useCallback((msg: string) => setToast(msg), []);
+
+  const overdueCount = fees.filter((f) => f.status === "Overdue").length;
+  // Seed doubts pending count (would come from backend in production)
+  const pendingDoubts = 2;
+
+  // Keyboard shortcuts (#10)
+  useKeyboardShortcuts({
+    f: () => setActiveTab("Fee Manager"),
+    a: () => setActiveTab("Attendance"),
+    d: () => setActiveTab("Doubts"),
+    s: () => setActiveTab("Students"),
+    o: () => setActiveTab("Overview"),
+  });
 
   useEffect(() => {
     async function loadData() {
       if (status === "loading") return;
-      if (!session?.user?.token) {
+      if (!session?.user?.token || session.user.token === "undefined") {
         setIsLoading(false);
         return;
       }
@@ -63,9 +186,8 @@ export default function AdminDashboard() {
       setFetchError(null);
 
       try {
-        const res = await fetch("/backend/api/fees/all", {
-          headers: { Authorization: `Bearer ${session.user.token}` },
-        });
+        const headers = { Authorization: `Bearer ${session.user.token}` };
+        const res = await fetch("/backend/api/fees/all", { headers });
 
         if (!res.ok) {
           setFetchError(
@@ -77,28 +199,31 @@ export default function AdminDashboard() {
 
         const rawFees: BackendFee[] = await res.json();
 
-        // Map backend fees to frontend shape
         const mappedFees: FeeRecord[] = rawFees.map((f) => ({
           id: f.fee_id,
           name: f.student_name,
-          roll: `STU-00${f.student_id}`, // Mock roll
+          roll: `STU-${String(f.student_id).padStart(4, "0")}`,
           amount: f.total_amount,
           paid: f.paid_amount,
           due: f.total_amount - f.paid_amount,
           status: f.status.charAt(0).toUpperCase() + f.status.slice(1),
-          lastPayment: new Date(f.created_at).toLocaleDateString(),
+          lastPayment: new Date(f.created_at).toLocaleDateString("en-IN", {
+            month: "short",
+            day: "numeric",
+            year: "numeric",
+          }),
         }));
-
         setFees(mappedFees);
 
-        // Derive unique students from fees
+        // TODO: replace with dedicated /api/students/all endpoint to surface
+        // students who have no fee record yet.
         const uniqueStudents = new Map<number, Student>();
         rawFees.forEach((f) => {
           if (!uniqueStudents.has(f.student_id)) {
             uniqueStudents.set(f.student_id, {
               id: f.student_id,
               name: f.student_name,
-              roll: `STU-00${f.student_id}`,
+              roll: `STU-${String(f.student_id).padStart(4, "0")}`,
               batch: "Batch 2026",
               phone: "N/A",
               email: "N/A",
@@ -121,67 +246,91 @@ export default function AdminDashboard() {
     loadData();
   }, [session?.user?.token, status]);
 
+  const initials = getInitials(session?.user?.name);
+  const displayName = session?.user?.name ?? "Admin";
+
   return (
     <>
       <div className="flex h-screen bg-slate-50 font-sans text-slate-900 overflow-hidden">
-        {/* Sidebar */}
-        <aside className="w-64 bg-slate-900 text-slate-300 flex-col hidden md:flex shrink-0">
-          <div className="p-6">
-            <h2 className="text-2xl font-bold text-white flex items-center gap-2">
-              <span className="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center">
-                C
-              </span>
-              ChemMastery
-            </h2>
-            <p className="text-xs text-slate-500 uppercase mt-1 pl-10">
-              Admin Console
-            </p>
+        {/* Desktop Sidebar */}
+        <div className="hidden md:flex shrink-0">
+          <Sidebar
+            activeTab={activeTab}
+            setActiveTab={setActiveTab}
+            overdueCount={overdueCount}
+            pendingDoubts={pendingDoubts}
+          />
+        </div>
+
+        {/* Mobile Drawer */}
+        {mobileMenuOpen && (
+          <div className="fixed inset-0 z-40 md:hidden flex">
+            <div
+              className="fixed inset-0 bg-black/50"
+              onClick={() => setMobileMenuOpen(false)}
+            />
+            <div className="relative z-50 flex">
+              <Sidebar
+                activeTab={activeTab}
+                setActiveTab={setActiveTab}
+                overdueCount={overdueCount}
+                pendingDoubts={pendingDoubts}
+                onClose={() => setMobileMenuOpen(false)}
+              />
+            </div>
           </div>
-          <nav className="flex-1 px-4 space-y-2">
-            {[
-              { icon: <LayoutDashboard />, label: "Overview" },
-              { icon: <Users />, label: "Students" },
-              { icon: <Calendar />, label: "Schedule" },
-              { icon: <CreditCard />, label: "Fee Manager" },
-              { icon: <Settings />, label: "Settings" },
-            ].map((item) => (
-              <button
-                key={item.label}
-                onClick={() => setActiveTab(item.label)}
-                className={`flex items-center gap-3 px-4 py-3 w-full rounded-xl text-sm font-medium transition-all ${activeTab === item.label ? "bg-indigo-600 text-white" : "text-slate-400 hover:bg-slate-800 hover:text-white"}`}>
-                {React.cloneElement(item.icon as ReactElement, {
-                  className: "w-5 h-5",
-                })}{" "}
-                {item.label}
-              </button>
-            ))}
-          </nav>
-          <div className="p-4 border-t border-slate-800">
-            <button
-              onClick={() => signOut({ callbackUrl: "/login" })}
-              aria-label="Sign Out"
-              className="flex items-center gap-3 px-4 py-2 text-sm text-red-400 hover:text-red-300 w-full">
-              <LogOut className="w-4 h-4" /> Sign Out
-            </button>
-          </div>
-        </aside>
+        )}
 
         {/* Main */}
         <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
-          <header className="bg-white border-b h-16 flex items-center justify-between px-8 shrink-0">
-            <h1 className="text-xl font-bold text-slate-800">{activeTab}</h1>
-            <div className="flex items-center gap-4">
+          <header className="bg-white border-b h-16 flex items-center justify-between px-4 md:px-8 shrink-0 gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                onClick={() => setMobileMenuOpen(true)}
+                aria-label="Open menu"
+                className="md:hidden p-2 text-slate-500 hover:bg-slate-100 rounded-lg shrink-0">
+                <Menu className="w-5 h-5" />
+              </button>
+              <h1 className="text-xl font-bold text-slate-800 truncate">
+                {activeTab}
+              </h1>
+            </div>
+
+            <div className="flex items-center gap-3 shrink-0">
+              {/* Global Search (#9) */}
+              <GlobalSearch
+                students={students}
+                fees={fees}
+                setActiveTab={setActiveTab}
+              />
+
+              {/* Notification bell */}
               <button
                 className="p-2 text-slate-500 hover:bg-slate-100 rounded-full relative"
-                aria-label="Notifications">
+                aria-label={
+                  overdueCount > 0
+                    ? `${overdueCount} overdue fees`
+                    : "No new notifications"
+                }
+                onClick={() => setActiveTab("Fee Manager")}>
                 <Bell className="w-5 h-5" />
-                <span className="absolute top-2 right-2 w-2 h-2 bg-red-500 rounded-full border-2 border-white" />
+                {overdueCount > 0 && (
+                  <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full border-2 border-white" />
+                )}
               </button>
-              <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-indigo-600 to-purple-600 text-white flex items-center justify-center font-bold text-sm">
-                AD
+
+              {/* Avatar */}
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-indigo-600 to-purple-600 text-white flex items-center justify-center font-bold text-sm select-none">
+                  {initials}
+                </div>
+                <span className="hidden sm:block text-sm font-medium text-slate-700">
+                  {displayName}
+                </span>
               </div>
             </div>
           </header>
+
           <div className="flex-1 overflow-auto p-4 md:p-8">
             {isLoading ? (
               <div className="flex flex-col items-center justify-center h-64 gap-3 text-slate-400">
@@ -196,13 +345,18 @@ export default function AdminDashboard() {
             ) : (
               <>
                 {activeTab === "Overview" && (
-                  <OverviewModule students={students} fees={fees} />
+                  <OverviewModule
+                    students={students}
+                    fees={fees}
+                    schedule={schedule}
+                  />
                 )}
                 {activeTab === "Students" && (
                   <StudentsModule
                     students={students}
                     setStudents={setStudents}
                     showToast={showToast}
+                    fees={fees}
                   />
                 )}
                 {activeTab === "Schedule" && (
@@ -212,12 +366,27 @@ export default function AdminDashboard() {
                     showToast={showToast}
                   />
                 )}
+                {activeTab === "Attendance" && (
+                  <AttendanceModule showToast={showToast} />
+                )}
                 {activeTab === "Fee Manager" && (
                   <FeeManager
                     fees={fees}
                     setFees={setFees}
                     showToast={showToast}
                   />
+                )}
+                {activeTab === "Meetings" && (
+                  <MeetingsModule showToast={showToast} />
+                )}
+                {activeTab === "3D Models" && (
+                  <ModelsModule showToast={showToast} />
+                )}
+                {activeTab === "Announcements" && (
+                  <AnnouncementsModule showToast={showToast} />
+                )}
+                {activeTab === "Doubts" && (
+                  <DoubtsModule showToast={showToast} />
                 )}
                 {activeTab === "Settings" && (
                   <SettingsModule showToast={showToast} />

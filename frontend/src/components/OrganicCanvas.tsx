@@ -135,7 +135,9 @@ export default function OrganicCanvas() {
   const [mousePos, setMousePos] = useState<Point>({ x: 0, y: 0 });
 
   // Tool state
-  const [tool, setTool] = useState<"bond" | "eraser" | "label">("bond");
+  const [tool, setTool] = useState<"bond" | "eraser" | "label" | "benzene">(
+    "bond",
+  );
   const [bondType, setBondType] = useState<BondKind>("single");
   const [selectedLabel, setSelectedLabel] = useState("C");
 
@@ -188,13 +190,13 @@ export default function OrganicCanvas() {
 
   // ── SVG Coordinate Conversion ───────────────────────────────────────────
 
-  const getSvgCoordinates = useCallback((e: React.MouseEvent | MouseEvent) => {
+  const getSvgCoordinates = useCallback((clientX: number, clientY: number) => {
     if (!svgRef.current) return { x: 0, y: 0 };
     const CTM = svgRef.current.getScreenCTM();
     if (!CTM) return { x: 0, y: 0 };
     return {
-      x: (e.clientX - CTM.e) / CTM.a,
-      y: (e.clientY - CTM.f) / CTM.d,
+      x: (clientX - CTM.e) / CTM.a,
+      y: (clientY - CTM.f) / CTM.d,
     };
   }, []);
 
@@ -202,15 +204,30 @@ export default function OrganicCanvas() {
 
   const getSnapPos = useCallback(
     (mouse: Point, start: Point): Point => {
+      // 1. Prioritize connecting to existing atoms!
+      // If the mouse is near an existing vertex, snap directly to it.
+      const nearestToMouse = findNearestVertex(
+        mouse,
+        state.bonds,
+        SNAP_THRESHOLD,
+      );
+      if (
+        nearestToMouse &&
+        (nearestToMouse.x !== start.x || nearestToMouse.y !== start.y)
+      ) {
+        return nearestToMouse;
+      }
+
+      // 2. Otherwise, fall back to drawing a new fixed-length, 30-degree snapped bond.
       const dx = mouse.x - start.x;
       const dy = mouse.y - start.y;
       const angle = Math.atan2(dy, dx);
       const snapAngle = Math.round(angle / (Math.PI / 6)) * (Math.PI / 6);
-      const raw: Point = {
+
+      return {
         x: start.x + Math.cos(snapAngle) * BOND_LENGTH,
         y: start.y + Math.sin(snapAngle) * BOND_LENGTH,
       };
-      return findNearestVertex(raw, state.bonds, SNAP_THRESHOLD) ?? raw;
     },
     [state.bonds],
   );
@@ -315,7 +332,51 @@ export default function OrganicCanvas() {
 
   // ── Event Handlers ──────────────────────────────────────────────────────
 
-  const handleMouseUp = (e: React.MouseEvent) => {
+  const handlePointerDown = (e: React.PointerEvent) => {
+    // Prevent default touch behaviors (like scrolling) to ensure pointer events work smoothly
+    // but ONLY for touch devices so we don't break expected mouse behavior
+    if (e.pointerType === "touch") {
+      // e.preventDefault() here can break focus, so we rely on touch-action: none in CSS
+    }
+
+    // Middle mouse or Alt+Left for pan
+    if (e.button === 1 || (e.button === 0 && e.altKey)) {
+      e.preventDefault();
+      setIsPanning(true);
+      setPanStart({ x: e.clientX, y: e.clientY, vx: viewBox.x, vy: viewBox.y });
+      return;
+    }
+
+    if (e.button !== 0) return; // Only process left clicks for tools
+
+    // Explicitly grab pointer capture so we keep receiving events even if the pointer leaves the SVG
+    (e.target as Element).setPointerCapture(e.pointerId);
+
+    const coords = getSvgCoordinates(e.clientX, e.clientY);
+
+    if (tool === "eraser") {
+      return; // handle eraser on pointerUp
+    }
+
+    if (tool === "label") {
+      return; // handle label on pointerUp
+    }
+
+    if (tool === "bond") {
+      if (!currentStart) {
+        const vertex = findNearestVertex(coords, state.bonds, SNAP_THRESHOLD);
+        setCurrentStart(vertex ?? coords);
+      }
+    }
+
+    if (tool === "benzene") {
+      return; // handle benzene on pointerUp
+    }
+  };
+
+  const handlePointerUp = (e: React.PointerEvent) => {
+    (e.target as Element).releasePointerCapture(e.pointerId);
+
     // 1. If we were panning, just release the pan — do NOT draw
     if (e.button === 1 || isPanning) {
       setIsPanning(false);
@@ -326,8 +387,8 @@ export default function OrganicCanvas() {
     // 2. Only left-click triggers drawing
     if (e.button !== 0) return;
 
-    // 3. Original drawing logic (previously in handleClick)
-    const coords = getSvgCoordinates(e);
+    // 3. Original drawing logic
+    const coords = getSvgCoordinates(e.clientX, e.clientY);
 
     if (tool === "eraser") {
       // Compute hovered targets inline for frame-perfect accuracy
@@ -385,10 +446,7 @@ export default function OrganicCanvas() {
     }
 
     // Bond tool — compute snap inline for frame-perfect accuracy
-    if (!currentStart) {
-      const vertex = findNearestVertex(coords, state.bonds, SNAP_THRESHOLD);
-      setCurrentStart(vertex ?? coords);
-    } else {
+    if (tool === "bond" && currentStart) {
       const snap = getSnapPos(coords, currentStart);
       pushState({
         ...state,
@@ -397,12 +455,43 @@ export default function OrganicCanvas() {
           { start: currentStart, end: snap, type: bondType },
         ],
       });
-      setCurrentStart(snap);
+      setCurrentStart(null); // Simple drawing: reset start on mouse up
+      return;
+    }
+
+    if (tool === "benzene") {
+      let centerPos = coords;
+      const radius = 50;
+
+      const vertex = findNearestVertex(coords, state.bonds, SNAP_THRESHOLD);
+      if (vertex) {
+        // Assume vertex is the top point of the hexagon (angle = -PI/2)
+        // So centerPos.y = vertex.y + radius
+        centerPos = { x: vertex.x, y: vertex.y + radius };
+      }
+
+      const vertices: Point[] = Array.from({ length: 6 }).map((_, i) => {
+        const angle = (i / 6) * Math.PI * 2 - Math.PI / 2;
+        return {
+          x: centerPos.x + Math.cos(angle) * radius,
+          y: centerPos.y + Math.sin(angle) * radius,
+        };
+      });
+
+      const newBonds: Bond[] = vertices.map((pt, i) => ({
+        start: pt,
+        end: vertices[(i + 1) % 6],
+        type: i % 2 === 0 ? "double" : "single",
+      }));
+
+      pushState({ ...state, bonds: [...state.bonds, ...newBonds] });
+      setTool("bond"); // auto-switch back to bond tool
+      return;
     }
   };
 
-  const handleMouseMove = (e: React.MouseEvent) => {
-    const coords = getSvgCoordinates(e);
+  const handlePointerMove = (e: React.PointerEvent) => {
+    const coords = getSvgCoordinates(e.clientX, e.clientY);
     setMousePos(coords);
 
     // Panning
@@ -421,13 +510,10 @@ export default function OrganicCanvas() {
     }
   };
 
-  const handleMouseDown = (e: React.MouseEvent) => {
-    // Middle mouse or Alt+Left for pan
-    if (e.button === 1 || (e.button === 0 && e.altKey)) {
-      e.preventDefault();
-      setIsPanning(true);
-      setPanStart({ x: e.clientX, y: e.clientY, vx: viewBox.x, vy: viewBox.y });
-    }
+  const handlePointerCancel = () => {
+    setIsPanning(false);
+    setPanStart(null);
+    setCurrentStart(null);
   };
 
   const handleRightClick = (e: React.MouseEvent) => {
@@ -436,6 +522,8 @@ export default function OrganicCanvas() {
   };
 
   const handleWheel = useCallback((e: WheelEvent) => {
+    // Only zoom if ctrlKey or metaKey is pressed to allow page scrolling
+    // if (e.ctrlKey || e.metaKey) {
     e.preventDefault();
     const svg = svgRef.current;
     if (!svg) return;
@@ -462,6 +550,7 @@ export default function OrganicCanvas() {
         height: newH,
       };
     });
+    // }
   }, []);
 
   useEffect(() => {
@@ -472,30 +561,6 @@ export default function OrganicCanvas() {
   }, [handleWheel]);
 
   // ── Actions ─────────────────────────────────────────────────────────────
-
-  const addBenzeneRing = () => {
-    const centerX = viewBox.x + viewBox.width / 2;
-    const centerY = viewBox.y + viewBox.height / 2;
-    const radius = 50;
-    const newBonds: Bond[] = [];
-
-    for (let i = 0; i < 6; i++) {
-      const a1 = (i / 6) * Math.PI * 2 - Math.PI / 2;
-      const a2 = ((i + 1) / 6) * Math.PI * 2 - Math.PI / 2;
-      newBonds.push({
-        start: {
-          x: centerX + Math.cos(a1) * radius,
-          y: centerY + Math.sin(a1) * radius,
-        },
-        end: {
-          x: centerX + Math.cos(a2) * radius,
-          y: centerY + Math.sin(a2) * radius,
-        },
-        type: i % 2 === 0 ? "double" : "single",
-      });
-    }
-    pushState({ ...state, bonds: [...state.bonds, ...newBonds] });
-  };
 
   const resetView = () => setViewBox(DEFAULT_VIEWBOX);
 
@@ -828,9 +893,17 @@ export default function OrganicCanvas() {
         {/* Structure Templates */}
         <div className="flex gap-1 border-r border-slate-200 pr-3">
           <button
-            onClick={addBenzeneRing}
-            className="px-2.5 py-1.5 rounded-lg bg-indigo-50 text-indigo-600 hover:bg-indigo-100 text-xs font-medium flex items-center gap-1 transition-colors"
-            title="Add Benzene Ring">
+            onClick={() => {
+              setTool("benzene");
+              setCurrentStart(null);
+            }}
+            className={cn(
+              "px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1 transition-all duration-150 border-2",
+              tool === "benzene"
+                ? "bg-indigo-50 border-indigo-300 text-indigo-600 shadow-sm"
+                : "bg-transparent border-transparent text-indigo-600 hover:bg-indigo-50",
+            )}
+            title="Benzene Tool">
             <Hexagon className="w-3.5 h-3.5" /> Benzene
           </button>
         </div>
@@ -914,15 +987,15 @@ export default function OrganicCanvas() {
                 ? "cursor-cell"
                 : "cursor-crosshair",
         )}
-        style={{ background: "#f8fafc" }}>
+        style={{ background: "#f8fafc", touchAction: "none" }}>
         <svg
           ref={svgRef}
-          className="w-full h-full"
+          className="w-full h-full block"
           viewBox={`${viewBox.x} ${viewBox.y} ${viewBox.width} ${viewBox.height}`}
-          onMouseMove={handleMouseMove}
-          onMouseDown={handleMouseDown}
-          onMouseUp={handleMouseUp}
-          onMouseLeave={handleMouseUp}
+          onPointerMove={handlePointerMove}
+          onPointerDown={handlePointerDown}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerCancel}
           onContextMenu={handleRightClick}>
           {/* Dot Grid Pattern */}
           <defs>
@@ -945,13 +1018,72 @@ export default function OrganicCanvas() {
           <rect
             x={viewBox.x - 2000}
             y={viewBox.y - 2000}
-            width={viewBox.width + 4000}
-            height={viewBox.height + 4000}
+            width={max(viewBox.width + 4000, 10000)}
+            height={max(viewBox.height + 4000, 10000)}
             fill="url(#dotGrid)"
           />
 
           {/* Bonds */}
           {state.bonds.map((bond, idx) => renderBond(bond, idx))}
+
+          {/* Preview Bond */}
+          {tool === "bond" && currentStart && snappedPos && (
+            <g data-preview>
+              {renderBond(
+                { start: currentStart, end: snappedPos, type: bondType },
+                -1,
+                true,
+              )}
+            </g>
+          )}
+
+          {/* Benzene Preview */}
+          {tool === "benzene" && (
+            <g data-preview>
+              {(() => {
+                let centerPos = mousePos;
+                const radius = 50;
+                if (nearestVertex) {
+                  centerPos = {
+                    x: nearestVertex.x,
+                    y: nearestVertex.y + radius,
+                  };
+                }
+                const vertices = Array.from({ length: 6 }).map((_, i) => {
+                  const angle = (i / 6) * Math.PI * 2 - Math.PI / 2;
+                  return {
+                    x: centerPos.x + Math.cos(angle) * radius,
+                    y: centerPos.y + Math.sin(angle) * radius,
+                  };
+                });
+                return vertices.map((pt, i) =>
+                  renderBond(
+                    {
+                      start: pt,
+                      end: vertices[(i + 1) % 6],
+                      type: i % 2 === 0 ? "double" : "single",
+                    },
+                    -1,
+                    true,
+                  ),
+                );
+              })()}
+            </g>
+          )}
+
+          {/* Nearest Vertex Indicator */}
+          {nearestVertex && !currentStart && tool === "bond" && (
+            <circle
+              data-preview
+              cx={nearestVertex.x}
+              cy={nearestVertex.y}
+              r="6"
+              fill="none"
+              stroke="#3b82f6"
+              strokeWidth="2"
+              className="animate-pulse"
+            />
+          )}
 
           {/* Atom Labels */}
           {state.atomLabels.map((atom, idx) => {
@@ -973,115 +1105,19 @@ export default function OrganicCanvas() {
                   x={atom.position.x}
                   y={atom.position.y + 4.5}
                   textAnchor="middle"
-                  fontSize="12"
-                  fontWeight="700"
-                  fontFamily="ui-monospace, monospace"
-                  fill={isHovered ? "#ef4444" : color}>
+                  fill={color}
+                  className="text-xs font-bold font-sans select-none pointer-events-none">
                   {atom.label}
                 </text>
               </g>
             );
           })}
-
-          {/* Preview Bond */}
-          {currentStart && snappedPos && tool === "bond" && (
-            <g data-preview="true">
-              {renderBond(
-                { start: currentStart, end: snappedPos, type: bondType },
-                -1,
-                true,
-              )}
-              <circle
-                cx={snappedPos.x}
-                cy={snappedPos.y}
-                r="4"
-                fill="#3b82f6"
-                fillOpacity="0.4"
-                stroke="#3b82f6"
-                strokeWidth="1"
-                strokeOpacity="0.6"
-              />
-            </g>
-          )}
-
-          {/* Active start point */}
-          {currentStart && (
-            <g data-preview="true">
-              <circle
-                cx={currentStart.x}
-                cy={currentStart.y}
-                r="5"
-                fill="#3b82f6"
-                fillOpacity="0.3"
-                stroke="#3b82f6"
-                strokeWidth="1.5"
-                strokeOpacity="0.6"
-              />
-            </g>
-          )}
-
-          {/* Snap-to-vertex indicator (when hovering near a vertex, not drawing) */}
-          {nearestVertex && !currentStart && tool === "bond" && (
-            <g data-preview="true">
-              <circle
-                cx={nearestVertex.x}
-                cy={nearestVertex.y}
-                r="7"
-                fill="none"
-                stroke="#3b82f6"
-                strokeWidth="1.5"
-                strokeDasharray="3,2"
-                strokeOpacity="0.6"
-              />
-            </g>
-          )}
         </svg>
-
-        {/* Instructions Overlay */}
-        <div className="absolute bottom-3 left-3 bg-white/80 backdrop-blur-sm border border-slate-200/60 px-3 py-2.5 rounded-xl text-[11px] text-slate-400 shadow-sm pointer-events-none space-y-0.5">
-          <p>
-            <kbd className="px-1 py-0.5 bg-slate-100 rounded text-[10px] font-mono">
-              Click
-            </kbd>{" "}
-            start/extend bond ·{" "}
-            <kbd className="px-1 py-0.5 bg-slate-100 rounded text-[10px] font-mono">
-              Right-click
-            </kbd>{" "}
-            stop chain
-          </p>
-          <p>
-            <kbd className="px-1 py-0.5 bg-slate-100 rounded text-[10px] font-mono">
-              1–5
-            </kbd>{" "}
-            bond types ·{" "}
-            <kbd className="px-1 py-0.5 bg-slate-100 rounded text-[10px] font-mono">
-              Scroll
-            </kbd>{" "}
-            zoom ·{" "}
-            <kbd className="px-1 py-0.5 bg-slate-100 rounded text-[10px] font-mono">
-              Alt+Drag
-            </kbd>{" "}
-            pan
-          </p>
-          <p>
-            <kbd className="px-1 py-0.5 bg-slate-100 rounded text-[10px] font-mono">
-              Ctrl+Z
-            </kbd>{" "}
-            undo ·{" "}
-            <kbd className="px-1 py-0.5 bg-slate-100 rounded text-[10px] font-mono">
-              Ctrl+Shift+Z
-            </kbd>{" "}
-            redo
-          </p>
-        </div>
-
-        {/* Zoom Badge */}
-        {zoomPercent !== 100 && (
-          <div className="absolute top-3 right-3 bg-white/80 backdrop-blur-sm border border-slate-200/60 px-2 py-1 rounded-lg text-[11px] font-mono text-slate-400 shadow-sm pointer-events-none">
-            {zoomPercent}%
-          </div>
-        )}
       </div>
     </div>
   );
+}
+
+function max(a: number, b: number) {
+  return Math.max(a, b);
 }

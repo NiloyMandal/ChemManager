@@ -12,7 +12,7 @@ const PUBLIC_PREFIX_ROUTES = ["/login", "/register"];
 // Protected routes with allowed roles
 const ROLE_ROUTES: Record<string, string[]> = {
   "/student": ["STUDENT"],
-  "/admin": ["TEACHER"],
+  "/admin": ["ADMIN"],
   "/parent": ["PARENT"],
 };
 
@@ -28,7 +28,7 @@ export default auth((req) => {
       const roleRedirects: Record<string, string> = {
         STUDENT: "/student",
         PARENT: "/parent",
-        TEACHER: "/admin",
+        ADMIN: "/admin",
       };
       const targetDashboard = roleRedirects[userRole] || "/student";
       return NextResponse.redirect(
@@ -47,7 +47,7 @@ export default auth((req) => {
       const roleRedirects: Record<string, string> = {
         STUDENT: "/student",
         PARENT: "/parent",
-        TEACHER: "/admin",
+        ADMIN: "/admin",
       };
 
       const targetDashboard = roleRedirects[userRole] || "/student";
@@ -70,14 +70,13 @@ export default auth((req) => {
       STUDENT: "/student",
       ADMIN: "/admin",
       PARENT: "/parent",
-      TEACHER: "/admin",
     };
     const correctDashboard = roleRedirects[userRole] || "/student";
 
     // If user is trying to access a protected route that does NOT match their role's dashboard
     if (
       (pathname.startsWith("/student") && userRole !== "STUDENT") ||
-      (pathname.startsWith("/admin") && !["TEACHER"].includes(userRole)) ||
+      (pathname.startsWith("/admin") && !["ADMIN"].includes(userRole)) ||
       (pathname.startsWith("/parent") && userRole !== "PARENT")
     ) {
       return NextResponse.redirect(
@@ -109,7 +108,7 @@ export default auth((req) => {
       const roleRedirects: Record<string, string> = {
         STUDENT: "/student",
         PARENT: "/parent",
-        TEACHER: "/admin",
+        ADMIN: "/admin",
       };
       const redirectUrl = new URL(
         roleRedirects[userRole] || "/",

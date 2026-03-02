@@ -1,0 +1,445 @@
+"use client";
+
+import React, { useState, useEffect, useCallback } from "react";
+import { useSession } from "next-auth/react";
+import {
+  Calendar,
+  Clock,
+  Plus,
+  XCircle,
+  CheckCircle2,
+  Loader2,
+  AlertCircle,
+  Users,
+  VideoIcon,
+} from "lucide-react";
+import { Modal } from "@/components/admin/Modals";
+
+type Meeting = {
+  id: number;
+  meeting_name: string;
+  scheduled_at: string;
+  duration_minutes: number;
+  status: string;
+  meeting_link: string | null;
+};
+
+type AvailabilitySlot = {
+  id: number;
+  tutor_id: number;
+  available_from: string;
+  available_to: string;
+};
+
+export function MeetingsModule({
+  showToast,
+}: {
+  showToast: (m: string) => void;
+}) {
+  const { data: session } = useSession();
+  const token = session?.user?.token;
+
+  const [meetings, setMeetings] = useState<Meeting[]>([]);
+  const [slots, setSlots] = useState<AvailabilitySlot[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [slotModalOpen, setSlotModalOpen] = useState(false);
+  const [meetingModalOpen, setMeetingModalOpen] = useState(false);
+  const [slotFrom, setSlotFrom] = useState("");
+  const [slotTo, setSlotTo] = useState("");
+  const [meetingName, setMeetingName] = useState("");
+  const [scheduledAt, setScheduledAt] = useState("");
+  const [participantId, setParticipantId] = useState("");
+  const [meetingLink, setMeetingLink] = useState("");
+  const [duration, setDuration] = useState(15);
+  const [saving, setSaving] = useState(false);
+
+  const headers = { Authorization: `Bearer ${token}` };
+
+  const fetchData = useCallback(async () => {
+    if (!token) return;
+    setLoading(true);
+    try {
+      const [meetRes, slotRes] = await Promise.all([
+        fetch("/backend/api/meetings/my", { headers }),
+        fetch("/backend/api/meetings/availability/list", { headers }),
+      ]);
+      const meetData = meetRes.ok ? await meetRes.json() : { meetings: [] };
+      const slotData = slotRes.ok
+        ? await slotRes.json()
+        : { available_slots: [] };
+      setMeetings(meetData.meetings ?? []);
+      setSlots(slotData.available_slots ?? []);
+    } finally {
+      setLoading(false);
+    }
+  }, [token]);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
+
+  const handleAddSlot = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const res = await fetch("/backend/api/meetings/availability", {
+        method: "POST",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          available_from: slotFrom,
+          available_to: slotTo,
+        }),
+      });
+      if (!res.ok) throw new Error("Failed to create slot");
+      setSlotModalOpen(false);
+      setSlotFrom("");
+      setSlotTo("");
+      showToast("✅ Availability slot added");
+      fetchData();
+    } catch {
+      showToast("❌ Failed to add slot");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleCreateMeeting = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const res = await fetch("/backend/api/meetings/", {
+        method: "POST",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          meeting_name: meetingName,
+          scheduled_at: scheduledAt,
+          participant_id: parseInt(participantId),
+          meeting_link: meetingLink || null,
+          duration_minutes: duration,
+        }),
+      });
+      if (!res.ok) throw new Error("Failed to create meeting");
+      setMeetingModalOpen(false);
+      setMeetingName("");
+      setScheduledAt("");
+      setParticipantId("");
+      setMeetingLink("");
+      showToast("✅ Meeting created");
+      fetchData();
+    } catch {
+      showToast("❌ Failed to create meeting");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleCancel = async (id: number) => {
+    try {
+      await fetch(`/backend/api/meetings/${id}/cancel`, {
+        method: "PUT",
+        headers,
+      });
+      setMeetings((prev) =>
+        prev.map((m) => (m.id === id ? { ...m, status: "cancelled" } : m)),
+      );
+      showToast("Meeting cancelled");
+    } catch {
+      showToast("❌ Failed to cancel");
+    }
+  };
+
+  const statusColor: Record<string, string> = {
+    scheduled: "bg-blue-100 text-blue-700",
+    cancelled: "bg-red-100 text-red-600",
+    completed: "bg-green-100 text-green-700",
+  };
+
+  return (
+    <div className="space-y-8 max-w-5xl mx-auto">
+      {/* Header */}
+      <div className="flex items-center justify-between gap-4 flex-wrap">
+        <h2 className="text-2xl font-bold text-slate-800">Meetings</h2>
+        <div className="flex gap-2">
+          <button
+            onClick={() => setSlotModalOpen(true)}
+            className="flex items-center gap-2 px-4 py-2 border border-indigo-300 text-indigo-700 rounded-xl text-sm font-bold hover:bg-indigo-50">
+            <Clock className="w-4 h-4" /> Add Availability
+          </button>
+          <button
+            onClick={() => setMeetingModalOpen(true)}
+            className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-bold hover:bg-indigo-700">
+            <Plus className="w-4 h-4" /> Schedule Meeting
+          </button>
+        </div>
+      </div>
+
+      {loading ? (
+        <div className="flex items-center justify-center h-48 gap-3 text-slate-400">
+          <Loader2 className="w-6 h-6 animate-spin" />
+          <span className="text-sm">Loading meetings…</span>
+        </div>
+      ) : (
+        <>
+          {/* Open Availability Slots */}
+          {slots.length > 0 && (
+            <div className="bg-indigo-50 rounded-2xl border border-indigo-100 p-5">
+              <h3 className="font-bold text-indigo-800 mb-3 flex items-center gap-2">
+                <Calendar className="w-4 h-4" /> Your Open Availability Slots
+              </h3>
+              <div className="grid sm:grid-cols-2 gap-3">
+                {slots.map((s) => {
+                  const from = new Date(s.available_from);
+                  const to = new Date(s.available_to);
+                  return (
+                    <div
+                      key={s.id}
+                      className="bg-white rounded-xl p-3 border border-indigo-200 text-sm flex justify-between items-center">
+                      <div>
+                        <p className="font-bold text-slate-800">
+                          {from.toLocaleDateString("en-IN", {
+                            weekday: "short",
+                            day: "numeric",
+                            month: "short",
+                          })}
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          {from.toLocaleTimeString("en-IN", {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}{" "}
+                          –{" "}
+                          {to.toLocaleTimeString("en-IN", {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </p>
+                      </div>
+                      <span className="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full font-bold">
+                        Open
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Meetings table */}
+          {meetings.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-16 text-slate-400 bg-white rounded-2xl border">
+              <Users className="w-10 h-10 mb-3 opacity-40" />
+              <p className="font-medium text-slate-700">No meetings yet</p>
+              <p className="text-sm mt-1">
+                Create a meeting or a student will book a slot.
+              </p>
+            </div>
+          ) : (
+            <div className="bg-white rounded-2xl border shadow-sm overflow-hidden">
+              <table className="w-full text-sm text-left">
+                <thead className="bg-slate-50 text-slate-500 border-b text-xs uppercase">
+                  <tr>
+                    <th className="px-5 py-3">Meeting</th>
+                    <th className="px-5 py-3">Scheduled</th>
+                    <th className="px-5 py-3">Duration</th>
+                    <th className="px-5 py-3">Status</th>
+                    <th className="px-5 py-3">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {meetings.map((m) => (
+                    <tr key={m.id} className="hover:bg-slate-50/50 transition">
+                      <td className="px-5 py-4">
+                        <p className="font-bold text-slate-800">
+                          {m.meeting_name}
+                        </p>
+                        {m.meeting_link && (
+                          <a
+                            href={m.meeting_link}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-xs text-indigo-600 flex items-center gap-1 hover:underline">
+                            <VideoIcon className="w-3 h-3" /> Join Link
+                          </a>
+                        )}
+                      </td>
+                      <td className="px-5 py-4 text-slate-600">
+                        {new Date(m.scheduled_at).toLocaleDateString("en-IN", {
+                          day: "numeric",
+                          month: "short",
+                          year: "numeric",
+                        })}
+                        <br />
+                        <span className="text-xs text-slate-400">
+                          {new Date(m.scheduled_at).toLocaleTimeString(
+                            "en-IN",
+                            { hour: "2-digit", minute: "2-digit" },
+                          )}
+                        </span>
+                      </td>
+                      <td className="px-5 py-4 text-slate-600">
+                        {m.duration_minutes} min
+                      </td>
+                      <td className="px-5 py-4">
+                        <span
+                          className={`px-2 py-1 rounded-full text-xs font-bold ${statusColor[m.status] ?? "bg-slate-100 text-slate-600"}`}>
+                          {m.status.charAt(0).toUpperCase() + m.status.slice(1)}
+                        </span>
+                      </td>
+                      <td className="px-5 py-4">
+                        {m.status === "scheduled" && (
+                          <button
+                            onClick={() => handleCancel(m.id)}
+                            aria-label="Cancel meeting"
+                            className="p-1.5 text-red-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition">
+                            <XCircle className="w-4 h-4" />
+                          </button>
+                        )}
+                        {m.status === "completed" && (
+                          <CheckCircle2 className="w-4 h-4 text-green-500" />
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* Add Availability Slot Modal */}
+      <Modal
+        isOpen={slotModalOpen}
+        onClose={() => setSlotModalOpen(false)}
+        title="Add Availability Slot">
+        <form onSubmit={handleAddSlot} className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">
+              Available From
+            </label>
+            <input
+              type="datetime-local"
+              required
+              value={slotFrom}
+              onChange={(e) => setSlotFrom(e.target.value)}
+              className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">
+              Available To
+            </label>
+            <input
+              type="datetime-local"
+              required
+              value={slotTo}
+              onChange={(e) => setSlotTo(e.target.value)}
+              className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+            />
+          </div>
+          <div className="flex gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => setSlotModalOpen(false)}
+              className="flex-1 px-4 py-2 border rounded-lg text-sm text-slate-600">
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="flex-1 px-4 py-2 bg-indigo-600 text-white rounded-lg font-bold text-sm hover:bg-indigo-700 disabled:opacity-60 flex items-center justify-center gap-2">
+              {saving && <Loader2 className="w-4 h-4 animate-spin" />}
+              Add Slot
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Schedule Meeting Modal */}
+      <Modal
+        isOpen={meetingModalOpen}
+        onClose={() => setMeetingModalOpen(false)}
+        title="Schedule Meeting">
+        <form onSubmit={handleCreateMeeting} className="space-y-4">
+          {[
+            {
+              label: "Meeting Title",
+              value: meetingName,
+              set: setMeetingName,
+              type: "text",
+              placeholder: "e.g. Q3 Progress Review",
+              required: true,
+            },
+            {
+              label: "Scheduled At",
+              value: scheduledAt,
+              set: setScheduledAt,
+              type: "datetime-local",
+              required: true,
+            },
+            {
+              label: "Participant User ID",
+              value: participantId,
+              set: setParticipantId,
+              type: "number",
+              placeholder: "Student or parent user ID",
+              required: true,
+            },
+            {
+              label: "Meeting Link (optional)",
+              value: meetingLink,
+              set: setMeetingLink,
+              type: "url",
+              placeholder: "https://meet.google.com/...",
+              required: false,
+            },
+          ].map(({ label, value, set, type, placeholder, required }) => (
+            <div key={label}>
+              <label className="block text-sm font-medium text-slate-700 mb-1">
+                {label}
+              </label>
+              <input
+                type={type}
+                required={required}
+                value={value}
+                onChange={(e) => set(e.target.value)}
+                placeholder={placeholder}
+                className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+              />
+            </div>
+          ))}
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">
+              Duration (minutes)
+            </label>
+            <select
+              value={duration}
+              onChange={(e) => setDuration(Number(e.target.value))}
+              className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+              {[15, 30, 45, 60].map((d) => (
+                <option key={d} value={d}>
+                  {d} min
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => setMeetingModalOpen(false)}
+              className="flex-1 px-4 py-2 border rounded-lg text-sm text-slate-600">
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="flex-1 px-4 py-2 bg-indigo-600 text-white rounded-lg font-bold text-sm hover:bg-indigo-700 disabled:opacity-60 flex items-center justify-center gap-2">
+              {saving && <Loader2 className="w-4 h-4 animate-spin" />}
+              Schedule
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}

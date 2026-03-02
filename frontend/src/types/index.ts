@@ -2,7 +2,7 @@
  * Centralized type definitions for ChemMastery (Frontend-Only Mock)
  */
 
-export type UserRole = "STUDENT" | "TEACHER" | "PARENT";
+export type UserRole = "STUDENT" | "ADMIN" | "PARENT";
 
 export interface User {
   id: string;
