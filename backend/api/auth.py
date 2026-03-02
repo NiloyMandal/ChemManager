@@ -79,7 +79,7 @@ class LoginAPI(Resource):
         role_name = user.role.name
 
         token = create_access_token(
-            identity=user.id,
+            identity=str(user.id),
             additional_claims={"role": role_name}
         )
 
@@ -110,8 +110,8 @@ class RegisterAPI(Resource):
 
         data = register_schema.load(request.get_json())
 
-        if data["role"].lower() == "admin":
-            return {"message": "You cannot register as Admin"}, 403
+        if data["role"].lower() == "teacher":
+            return {"message": "You cannot register as Teacher"}, 403
 
         if User.query.filter_by(email=data["email"]).first():
             return {"message": "User already exists"}, 409

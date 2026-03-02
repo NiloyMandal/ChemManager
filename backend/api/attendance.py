@@ -112,7 +112,7 @@ class MarkAttendanceAPI(Resource):
         if claims.get("role") != "student":
             return {"message": "Only students can mark attendance"}, 403
 
-        student_id = get_jwt_identity()
+        student_id = int(get_jwt_identity())
         data = mark_attendance_schema.load(request.get_json())
 
         session = AttendanceSession.query.filter_by(

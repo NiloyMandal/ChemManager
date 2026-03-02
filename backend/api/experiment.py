@@ -151,7 +151,7 @@ class StartExperimentAPI(Resource):
             return {"message": "Experiment not found"}, 404
 
         attempt = ExperimentAttempt(
-            student_id=get_jwt_identity(),
+            student_id=int(get_jwt_identity()),
             experiment_id=experiment_id,
             mode=data["mode"],
             actions_log=[]

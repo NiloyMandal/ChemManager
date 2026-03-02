@@ -74,7 +74,7 @@ class UploadModelAPI(Resource):
 
         model = Model3D(
             **data,
-            uploaded_by=get_jwt_identity()
+            uploaded_by=int(get_jwt_identity())
         )
 
         db.session.add(model)

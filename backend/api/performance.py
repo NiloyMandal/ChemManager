@@ -67,7 +67,7 @@ class ViewPerformanceAPI(Resource):
 
         jwt_data = get_jwt()
         role = jwt_data.get("role")
-        user_id = get_jwt_identity()
+        user_id = int(get_jwt_identity())
 
         # =====================================================================
         # STUDENT → Return Single Performance

@@ -75,7 +75,7 @@ class CreateDoubtAPI(Resource):
 
         doubt = Doubt(
             question_text=data["question_text"],
-            student_id=get_jwt_identity(),
+            student_id=int(get_jwt_identity()),
             status="pending"
         )
 
@@ -137,7 +137,7 @@ class ReplyDoubtAPI(Resource):
         doubt.tutor_reply = data["tutor_reply"]
         doubt.status = "resolved"
         doubt.replied_at = datetime.now(timezone.utc)
-        doubt.tutor_id = get_jwt_identity()
+        doubt.tutor_id = int(get_jwt_identity())
 
         db.session.commit()
 
@@ -160,7 +160,7 @@ class ViewMyDoubtsAPI(Resource):
             return {"message": "Only students allowed"}, 403
 
         doubts = Doubt.query.filter_by(
-            student_id=get_jwt_identity()
+            student_id=int(get_jwt_identity())
         ).all()
 
         return {

@@ -151,7 +151,7 @@ class RecordPaymentAPI(Resource):
             return {"message": "Fee not found"}, 404
 
         data = payment_schema.load(request.get_json())
-        teacher_id = get_jwt_identity()
+        teacher_id = int(get_jwt_identity())
 
         if fee.paid_amount + data["amount"] > fee.total_amount:
             return {"message": "Payment exceeds total fee"}, 400
@@ -228,7 +228,7 @@ class FeeDetailAPI(Resource):
     def get(self, fee_id):
 
         role = get_jwt().get("role")
-        user_id = get_jwt_identity()
+        user_id = int(get_jwt_identity())
 
         fee = Fee.query.get(fee_id)
         if not fee:
@@ -266,7 +266,7 @@ class MyFeesAPI(Resource):
         if get_jwt().get("role") != "student":
             return {"message": "Unauthorized"}, 403
 
-        student_id = get_jwt_identity()
+        student_id = int(get_jwt_identity())
 
         fees = Fee.query.filter_by(student_id=student_id).all()
 

@@ -88,7 +88,7 @@ class CreateAssignmentAPI(Resource):
             level=data["level"],
             deadline=data.get("deadline"),
             allow_multiple_attempts=data.get("allow_multiple_attempts", False),
-            created_by=get_jwt_identity()
+            created_by=int(int(get_jwt_identity()))
         )
 
         db.session.add(assignment)
@@ -249,7 +249,7 @@ class SubmitAssignmentAPI(Resource):
         if not assignment:
             return {"message": "Assignment not found"}, 404
 
-        student_id = get_jwt_identity()
+        student_id = int(int(get_jwt_identity()))
 
         previous_attempt = AssignmentAttempt.query.filter_by(
             student_id=student_id,

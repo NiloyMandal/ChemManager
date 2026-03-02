@@ -13,16 +13,28 @@ from .performance import performance_ns
 
 
 def register_namespaces(app):
+
+    authorizations = {
+        "BearerAuth": {
+            "type": "apiKey",
+            "in": "header",
+            "name": "Authorization",
+            "description": "Enter: Bearer <your JWT token>"
+        }
+    }
+
     api = Api(
-    app,
-    prefix="/api",
-    doc="/api/docs",   # Swagger UI path
-    title="ChemManager API",
-    version="1.0",
-    description="Backend APIs for SE Project"
+        app,
+        prefix="/api",
+        doc="/api/docs",
+        title="ChemManager API",
+        version="1.0",
+        description="Backend APIs for SE Project",
+        authorizations=authorizations,
+        security="BearerAuth",
     )
 
-
+    # Register all namespaces
     api.add_namespace(assignment_ns)
     api.add_namespace(attendance_ns)
     api.add_namespace(auth_ns)
@@ -33,4 +45,3 @@ def register_namespaces(app):
     api.add_namespace(meeting_ns)
     api.add_namespace(model_ns)
     api.add_namespace(performance_ns)
-

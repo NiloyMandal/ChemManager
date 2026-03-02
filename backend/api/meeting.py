@@ -99,7 +99,7 @@ class CreateAvailabilityAPI(Resource):
             return {"message": "available_from and available_to required"}, 400
 
         slot = TutorAvailability(
-            tutor_id=get_jwt_identity(),
+            tutor_id=int(get_jwt_identity()),
             available_from=available_from,
             available_to=available_to
         )
@@ -166,7 +166,7 @@ class BookMeetingAPI(Resource):
             scheduled_at=slot.available_from,
             duration_minutes=15,
             meeting_link=meeting_link,
-            organizer_id=get_jwt_identity(),
+            organizer_id=int(get_jwt_identity()),
             participant_id=slot.tutor_id,
             status="scheduled"
         )
@@ -212,7 +212,7 @@ class CreateMeetingAPI(Resource):
             scheduled_at=scheduled_at,
             duration_minutes=duration,
             meeting_link=meeting_link,
-            organizer_id=get_jwt_identity(),
+            organizer_id=int(get_jwt_identity()),
             participant_id=participant_id,
             status="scheduled"
         )
@@ -234,7 +234,7 @@ class MyMeetingsAPI(Resource):
     @jwt_required()
     def get(self):
 
-        user_id = get_jwt_identity()
+        user_id = int(get_jwt_identity())
 
         meetings = Meeting.query.filter(
             or_(
@@ -275,7 +275,7 @@ class CancelMeetingAPI(Resource):
         if not meeting:
             return {"message": "Meeting not found"}, 404
 
-        user_id = get_jwt_identity()
+        user_id = int(get_jwt_identity())
 
         if user_id not in [meeting.organizer_id, meeting.participant_id]:
             return {"message": "Unauthorized"}, 403
