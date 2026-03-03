@@ -12,6 +12,7 @@ import {
   Sparkles,
   MessageSquare,
   BookOpen,
+  CreditCard,
 } from "lucide-react";
 import { motion } from "framer-motion";
 import { ReactNode, useEffect, useState } from "react";
@@ -93,6 +94,16 @@ const TOOLS_DATA: ToolData[] = [
     glow: "shadow-blue-500/20",
   },
   {
+    id: "scored-experiments",
+    section: "labs",
+    title: "Scored Experiments",
+    desc: "Start and submit graded attempts.",
+    href: "/student/experiments",
+    icon: <FlaskConical className="w-6 h-6 text-white" />,
+    gradient: "from-fuchsia-500 to-purple-600",
+    glow: "shadow-purple-500/20",
+  },
+  {
     id: "organic-canvas",
     section: "labs",
     title: "Organic Canvas",
@@ -103,13 +114,13 @@ const TOOLS_DATA: ToolData[] = [
     glow: "shadow-emerald-500/20",
   },
   {
-    id: "3d-viewer",
+    id: "3d-library",
     section: "reference",
-    title: "3D Molecules",
-    desc: "Visualize molecular geometry.",
-    href: "/student/tools/molecule-viewer",
+    title: "3D Models",
+    desc: "Visualize molecules & browse model library.",
+    href: "/student/models",
     icon: <Cuboid className="w-6 h-6 text-white" />,
-    gradient: "from-purple-500 to-violet-600",
+    gradient: "from-purple-500 to-pink-600",
     glow: "shadow-purple-500/20",
   },
   {
@@ -141,6 +152,46 @@ const TOOLS_DATA: ToolData[] = [
     icon: <BookOpen className="w-6 h-6 text-white" />,
     gradient: "from-amber-500 to-orange-600",
     glow: "shadow-amber-500/20",
+  },
+  {
+    id: "fees",
+    section: "finance",
+    title: "Fee Status",
+    desc: "Check your fee payment records.",
+    href: "/student/fees",
+    icon: <CreditCard className="w-6 h-6 text-white" />,
+    gradient: "from-cyan-500 to-blue-600",
+    glow: "shadow-cyan-500/20",
+  },
+  {
+    id: "attendance",
+    section: "practice",
+    title: "Attendance",
+    desc: "Mark attendance with QR token.",
+    href: "/student/attendance",
+    icon: <Sparkles className="w-6 h-6 text-white" />,
+    gradient: "from-teal-500 to-cyan-600",
+    glow: "shadow-cyan-500/20",
+  },
+  {
+    id: "performance",
+    section: "practice",
+    title: "Performance",
+    desc: "Track assignment and lab performance.",
+    href: "/student/performance",
+    icon: <Trophy className="w-6 h-6 text-white" />,
+    gradient: "from-indigo-500 to-blue-600",
+    glow: "shadow-indigo-500/20",
+  },
+  {
+    id: "meetings",
+    section: "community",
+    title: "My Meetings",
+    desc: "View and manage booked meetings.",
+    href: "/student/meetings",
+    icon: <MessageSquare className="w-6 h-6 text-white" />,
+    gradient: "from-emerald-500 to-green-600",
+    glow: "shadow-emerald-500/20",
   },
 ];
 
@@ -174,7 +225,6 @@ export default function StudentDashboard() {
           setFetchError(`Server returned ${res.status}`);
         }
       } catch (err) {
-        console.error("Failed to load backend experiments", err);
         setFetchError("Could not connect to the server.");
       } finally {
         setIsLoading(false);
@@ -317,6 +367,16 @@ export default function StudentDashboard() {
                   whileTap={{ scale: 0.95 }}
                   className="w-full sm:w-auto px-5 py-2.5 bg-white text-slate-900 rounded-xl text-sm font-bold hover:bg-slate-100 transition-colors shadow-lg shadow-black/20 whitespace-nowrap">
                   Browse →
+                </motion.button>
+              </Link>
+              <Link
+                href="/student/coaching"
+                className="w-full sm:w-auto sm:mt-1">
+                <motion.button
+                  whileHover={{ scale: 1.05 }}
+                  whileTap={{ scale: 0.95 }}
+                  className="w-full sm:w-auto px-5 py-2.5 bg-indigo-500 text-white rounded-xl text-sm font-bold hover:bg-indigo-400 transition-colors shadow-lg shadow-black/20 whitespace-nowrap">
+                  Live Coaching →
                 </motion.button>
               </Link>
             </div>

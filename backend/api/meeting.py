@@ -3,7 +3,7 @@ from flask_restx import Namespace, Resource
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 from sqlalchemy import or_
 
-from extensions import db
+from extensions import db, get_user_id
 from models import Meeting, TutorAvailability
 
 
@@ -31,7 +31,7 @@ class CreateAvailabilityAPI(Resource):
             return {"message": "available_from and available_to required"}, 400
 
         slot = TutorAvailability(
-            tutor_id=get_jwt_identity(),
+            tutor_id=get_user_id(),
             available_from=available_from,
             available_to=available_to
         )
@@ -92,7 +92,7 @@ class BookMeetingAPI(Resource):
             scheduled_at=slot.available_from,
             duration_minutes=15,
             meeting_link=meeting_link,
-            organizer_id=get_jwt_identity(),
+            organizer_id=get_user_id(),
             participant_id=slot.tutor_id,
             status="scheduled"
         )
@@ -133,7 +133,7 @@ class CreateMeetingAPI(Resource):
             scheduled_at=scheduled_at,
             duration_minutes=duration,
             meeting_link=meeting_link,
-            organizer_id=get_jwt_identity(),
+            organizer_id=get_user_id(),
             participant_id=participant_id,
             status="scheduled"
         )
@@ -153,7 +153,7 @@ class MyMeetingsAPI(Resource):
     @jwt_required()
     def get(self):
 
-        user_id = get_jwt_identity()
+        user_id = get_user_id()
 
         meetings = Meeting.query.filter(
             or_(
@@ -190,7 +190,7 @@ class CancelMeetingAPI(Resource):
         if not meeting:
             return {"message": "Meeting not found"}, 404
 
-        user_id = get_jwt_identity()
+        user_id = get_user_id()
 
         if user_id not in [meeting.organizer_id, meeting.participant_id]:
             return {"message": "Unauthorized"}, 403

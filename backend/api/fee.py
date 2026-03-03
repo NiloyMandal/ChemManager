@@ -2,7 +2,7 @@ from flask import request
 from flask_restx import Namespace, Resource
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 
-from extensions import db
+from extensions import db, get_user_id
 from models import Fee, Payment, User
 from schemas.fee_schema import (
     CreateFeeSchema,
@@ -71,7 +71,7 @@ class RecordPaymentAPI(Resource):
 
         data = payment_schema.load(request.get_json())
 
-        teacher_id = get_jwt_identity()
+        teacher_id = get_user_id()
 
         payment = Payment(
             amount=data["amount"],
@@ -135,7 +135,7 @@ class FeeDetailAPI(Resource):
     def get(self, fee_id):
 
         role = get_jwt().get("role")
-        user_id = get_jwt_identity()
+        user_id = get_user_id()
 
         fee = Fee.query.get(fee_id)
         if not fee:
@@ -171,9 +171,40 @@ class MyFeesAPI(Resource):
         if get_jwt().get("role") != "student":
             return {"message": "Unauthorized"}, 403
 
-        student_id = get_jwt_identity()
+        student_id = get_user_id()
 
         fees = Fee.query.filter_by(student_id=student_id).all()
 
         return fee_summary_schema.dump(fees, many=True), 200
 
+
+# ---------------------------------------------------
+# 6️⃣ FEE SUMMARY STATISTICS (Tutor)
+# ---------------------------------------------------
+
+@fees_ns.route("/summary")
+class FeeSummaryStatsAPI(Resource):
+
+    @jwt_required()
+    def get(self):
+
+        if get_jwt().get("role") != "teacher":
+            return {"message": "Unauthorized"}, 403
+
+        fees = Fee.query.all()
+
+        total_assigned = sum(f.total_amount for f in fees)
+        total_collected = sum(f.paid_amount for f in fees)
+        total_outstanding = total_assigned - total_collected
+        paid_count = sum(1 for f in fees if f.status == "paid")
+        partial_count = sum(1 for f in fees if f.status == "partial")
+        unpaid_count = sum(1 for f in fees if f.status == "unpaid")
+
+        return {
+            "total_assigned": total_assigned,
+            "total_collected": total_collected,
+            "total_outstanding": total_outstanding,
+            "paid_count": paid_count,
+            "partial_count": partial_count,
+            "unpaid_count": unpaid_count,
+        }, 200

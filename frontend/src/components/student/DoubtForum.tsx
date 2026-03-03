@@ -1,30 +1,32 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSession } from "next-auth/react";
 import {
   MessageSquare,
-  ThumbsUp,
   Tag,
   Search,
   PlusCircle,
   CheckCircle2,
+  Loader2,
+  AlertCircle,
+  Clock,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
 interface Post {
-  id: string;
+  id: number;
   title: string;
   author: string;
   content: string;
   tag: string;
-  upvotes: number;
-  replies: number;
-  isVerified: boolean; // Answer verified by teacher
-  timestamp: Date;
+  status: "pending" | "resolved";
+  reply?: string;
+  askedAt: string;
 }
 
-function formatTimestamp(date: Date): string {
+function formatTimestamp(dateString: string): string {
+  const date = new Date(dateString);
   const now = new Date();
   const diffMs = now.getTime() - date.getTime();
   const diffMin = Math.floor(diffMs / 60_000);
@@ -37,76 +39,106 @@ function formatTimestamp(date: Date): string {
   return date.toLocaleDateString();
 }
 
-const SEED_POSTS: Post[] = [
-  {
-    id: "seed-1",
-    title: "Difference between SN1 and SN2 reactions?",
-    author: "Priya S.",
-    content:
-      "I keep mixing up when each mechanism applies. Can someone explain the key factors that determine whether a reaction follows SN1 or SN2?",
-    tag: "Organic Chemistry",
-    upvotes: 12,
-    replies: 3,
-    isVerified: true,
-    timestamp: new Date(Date.now() - 2 * 60 * 60_000), // 2 hours ago
-  },
-  {
-    id: "seed-2",
-    title: "Why does adding salt lower the freezing point of water?",
-    author: "Arjun M.",
-    content:
-      "I understand it has something to do with colligative properties, but I'm not sure how the ions actually disrupt the crystal lattice formation.",
-    tag: "Physical Chemistry",
-    upvotes: 8,
-    replies: 2,
-    isVerified: false,
-    timestamp: new Date(Date.now() - 5 * 60 * 60_000), // 5 hours ago
-  },
-  {
-    id: "seed-3",
-    title: "How to balance redox reactions in acidic vs basic solution?",
-    author: "Neha K.",
-    content:
-      "The half-reaction method confuses me especially when switching between acidic and basic conditions. Any tips?",
-    tag: "Inorganic Chemistry",
-    upvotes: 15,
-    replies: 5,
-    isVerified: true,
-    timestamp: new Date(Date.now() - 24 * 60 * 60_000), // 1 day ago
-  },
-];
-
 export default function DoubtForum() {
   const { data: session } = useSession();
-  const [posts, setPosts] = useState<Post[]>(SEED_POSTS);
+  const token = session?.user?.token;
+
+  const [posts, setPosts] = useState<Post[]>([]);
   const [searchTerm, setSearchTerm] = useState("");
   const [isPosting, setIsPosting] = useState(false);
   const [newTitle, setNewTitle] = useState("");
   const [newContent, setNewContent] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadMyDoubts = useCallback(async () => {
+    if (!token) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch("/backend/api/doubts/my", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message ?? `Failed with ${res.status}`);
+      }
+
+      const data = await res.json();
+      const doubts = Array.isArray(data?.doubts) ? data.doubts : [];
+
+      const mapped: Post[] = doubts.map((d: Record<string, unknown>) => ({
+        id: Number(d.id),
+        title: String(d.question_text ?? "Untitled doubt"),
+        author: String(d.student_name ?? session?.user?.name ?? "Me"),
+        content: String(d.question_text ?? ""),
+        tag: String(d.tag ?? "General"),
+        status:
+          String(d.status ?? "pending") === "resolved" ? "resolved" : "pending",
+        reply: d.tutor_reply ? String(d.tutor_reply) : undefined,
+        askedAt: String(d.created_at ?? new Date().toISOString()),
+      }));
+
+      setPosts(mapped);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load doubts");
+      setPosts([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [token, session?.user?.name]);
+
+  useEffect(() => {
+    loadMyDoubts();
+  }, [loadMyDoubts]);
 
   const handlePost = (e: React.FormEvent) => {
     e.preventDefault();
-    const newPost: Post = {
-      id: Date.now().toString(),
-      title: newTitle,
-      author: session?.user?.name || "Anonymous", // Use session identity
-      content: newContent,
-      tag: "General",
-      upvotes: 0,
-      replies: 0,
-      isVerified: false,
-      timestamp: new Date(),
-    };
-    setPosts([newPost, ...posts]);
-    setIsPosting(false);
-    setNewTitle("");
-    setNewContent("");
+    if (!token) return;
+    setSubmitting(true);
+    setError(null);
+
+    fetch("/backend/api/doubts/", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        question_text: newTitle && newContent ? `${newTitle}\n\n${newContent}` : newContent || newTitle,
+      }),
+    })
+      .then(async (res) => {
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.message ?? "Failed to post doubt");
+        }
+        return res.json().catch(() => ({}));
+      })
+      .then(async () => {
+        setIsPosting(false);
+        setNewTitle("");
+        setNewContent("");
+        await loadMyDoubts();
+      })
+      .catch((err) => {
+        setError(err instanceof Error ? err.message : "Failed to post doubt");
+      })
+      .finally(() => {
+        setSubmitting(false);
+      });
   };
 
-  const filteredPosts = posts.filter(
-    (post) =>
-      post.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      post.tag.toLowerCase().includes(searchTerm.toLowerCase()),
+  const filteredPosts = useMemo(
+    () =>
+      posts.filter(
+        (post) =>
+          post.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
+          post.tag.toLowerCase().includes(searchTerm.toLowerCase()),
+      ),
+    [posts, searchTerm],
   );
 
   return (
@@ -125,6 +157,13 @@ export default function DoubtForum() {
           <PlusCircle className="w-5 h-5" /> Post a Doubt
         </button>
       </div>
+
+      {error && (
+        <div className="mb-6 flex items-center gap-2 p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          {error}
+        </div>
+      )}
 
       {/* Search */}
       <div className="relative mb-8">
@@ -188,8 +227,9 @@ export default function DoubtForum() {
                   </button>
                   <button
                     type="submit"
+                    disabled={submitting}
                     className="px-6 py-2 bg-indigo-600 text-white rounded-lg font-bold hover:bg-indigo-700">
-                    Post Question
+                    {submitting ? "Posting..." : "Post Question"}
                   </button>
                 </div>
               </div>
@@ -200,72 +240,81 @@ export default function DoubtForum() {
 
       {/* Feed */}
       <div className="space-y-4">
-        {filteredPosts.length === 0 && (
+        {loading && (
+          <div className="text-center py-12 text-slate-400">
+            <Loader2 className="w-8 h-8 mx-auto mb-3 animate-spin" />
+            <p className="text-sm">Loading doubts...</p>
+          </div>
+        )}
+        {!loading && filteredPosts.length === 0 && (
           <div className="text-center py-16 text-slate-400">
             <MessageSquare className="w-12 h-12 mx-auto mb-3 opacity-50" />
             <p className="font-bold text-lg">No questions yet</p>
             <p className="text-sm">Be the first to post a doubt!</p>
           </div>
         )}
-        {filteredPosts.map((post) => (
-          <motion.div
-            key={post.id}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            whileHover={{ y: -2 }}
-            className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 hover:shadow-md transition-all cursor-pointer group">
-            <div className="flex gap-4">
-              {/* Vote Column */}
-              <div className="flex flex-col items-center gap-1 text-slate-500">
-                <button
-                  className="p-1 hover:bg-slate-100 rounded hover:text-indigo-600 transition-colors"
-                  aria-label="Upvote">
-                  <ThumbsUp className="w-5 h-5" />
-                </button>
-                <span className="font-bold text-sm">{post.upvotes}</span>
-              </div>
-
-              {/* Content Column */}
-              <div className="flex-1">
-                <div className="flex items-start justify-between mb-2">
-                  <div>
-                    <h3 className="text-xl font-bold text-slate-800 group-hover:text-indigo-600 transition-colors">
-                      {post.title}
-                    </h3>
-                    <div className="flex items-center gap-2 text-xs text-slate-500 mt-1">
-                      <span>
-                        Posted by{" "}
-                        <span className="font-medium text-slate-700">
-                          {post.author}
-                        </span>
-                      </span>
-                      <span>•</span>
-                      <span>{formatTimestamp(post.timestamp)}</span>
-                    </div>
-                  </div>
-                  {post.isVerified && (
-                    <div className="flex items-center gap-1 text-green-600 bg-green-50 px-2 py-1 rounded-full text-xs font-bold border border-green-100">
-                      <CheckCircle2 className="w-3 h-3" /> Teacher Verified
-                    </div>
+        {!loading &&
+          filteredPosts.map((post) => (
+            <motion.div
+              key={post.id}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              whileHover={{ y: -2 }}
+              className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 hover:shadow-md transition-all cursor-pointer group">
+              <div className="flex gap-4">
+                <div className="flex flex-col items-center gap-1 text-slate-500">
+                  {post.status === "resolved" ? (
+                    <CheckCircle2 className="w-5 h-5 text-green-600" />
+                  ) : (
+                    <Clock className="w-5 h-5 text-amber-600" />
                   )}
                 </div>
 
-                <p className="text-slate-600 mb-4 line-clamp-2">
-                  {post.content}
-                </p>
+                {/* Content Column */}
+                <div className="flex-1">
+                  <div className="flex items-start justify-between mb-2">
+                    <div>
+                      <h3 className="text-xl font-bold text-slate-800 group-hover:text-indigo-600 transition-colors">
+                        {post.title}
+                      </h3>
+                      <div className="flex items-center gap-2 text-xs text-slate-500 mt-1">
+                        <span>
+                          Posted by{" "}
+                          <span className="font-medium text-slate-700">
+                            {post.author}
+                          </span>
+                        </span>
+                        <span>•</span>
+                        <span>{formatTimestamp(post.askedAt)}</span>
+                      </div>
+                    </div>
+                    {post.status === "resolved" && (
+                      <div className="flex items-center gap-1 text-green-600 bg-green-50 px-2 py-1 rounded-full text-xs font-bold border border-green-100">
+                        <CheckCircle2 className="w-3 h-3" /> Resolved
+                      </div>
+                    )}
+                  </div>
 
-                <div className="flex items-center gap-4">
-                  <span className="inline-flex items-center gap-1 px-2 py-1 bg-slate-100 rounded text-xs text-slate-600 font-medium">
-                    <Tag className="w-3 h-3" /> {post.tag}
-                  </span>
-                  <div className="flex items-center gap-1 text-slate-500 text-xs font-medium">
-                    <MessageSquare className="w-4 h-4" /> {post.replies} Replies
+                  <p className="text-slate-600 mb-4 line-clamp-2">
+                    {post.content}
+                  </p>
+
+                  {post.reply && (
+                    <div className="mb-4 text-sm bg-emerald-50 border border-emerald-200 rounded-lg p-3 text-emerald-800">
+                      <span className="font-semibold">Tutor reply:</span>{" "}
+                      {post.reply}
+                    </div>
+                  )}
+
+                  <div className="flex items-center gap-4">
+                    <span className="inline-flex items-center gap-1 px-2 py-1 bg-slate-100 rounded text-xs text-slate-600 font-medium">
+                      <Tag className="w-3 h-3" /> {post.tag}
+                    </span>
                   </div>
                 </div>
               </div>
-            </div>
-          </motion.div>
-        ))}
+            </motion.div>
+          ))}
       </div>
     </div>
   );

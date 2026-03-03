@@ -11,7 +11,6 @@ import {
   LogOut,
   Menu,
   X,
-  CheckCircle2,
   Clock,
   AlertCircle,
   Loader2,
@@ -21,6 +20,7 @@ import {
 import { ParentOnly } from "@/components/auth/AuthorizedComponents";
 import ProgressChart from "@/components/parent/ProgressChart";
 import PTMScheduler from "@/components/parent/PTMScheduler";
+import MyMeetings from "@/components/parent/MyMeetings";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 type FeeRecord = {
@@ -159,9 +159,15 @@ function Sidebar({
 function OverviewTab({
   studentName,
   fees,
+  performanceData,
 }: {
   studentName: string;
   fees: FeeRecord[];
+  performanceData: {
+    assignment_average?: number;
+    experiment_average?: number;
+    overall_average?: number;
+  } | null;
 }) {
   const totalDue = fees.reduce(
     (a, f) => a + (f.total_amount - f.paid_amount),
@@ -172,6 +178,24 @@ function OverviewTab({
   const presentCount = ATTENDANCE_WEEKS.flat().filter(Boolean).length;
   const totalCount = ATTENDANCE_WEEKS.flat().length;
   const attendancePct = Math.round((presentCount / totalCount) * 100);
+
+  // Default mock data, overwrite with API if present.
+  let chartData = SCORE_DATA;
+  let overallAverage = 78;
+
+  if (performanceData?.overall_average !== undefined) {
+    overallAverage = performanceData.overall_average || 0;
+
+    // Generate chart data matching the returned metrics
+    const assignmentAvg = performanceData.assignment_average || 0;
+    const experimentAvg = performanceData.experiment_average || 0;
+
+    chartData = [
+      { name: "Assignments", score: assignmentAvg, avg: 75 },
+      { name: "Experiments", score: experimentAvg, avg: 72 },
+      { name: "Overall", score: overallAverage, avg: 74 },
+    ];
+  }
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto">
@@ -210,7 +234,9 @@ function OverviewTab({
             <p className="text-xs font-bold uppercase text-green-600">
               Avg Score
             </p>
-            <p className="text-3xl font-bold text-slate-800 mt-1">78%</p>
+            <p className="text-3xl font-bold text-slate-800 mt-1">
+              {overallAverage}%
+            </p>
           </div>
           <div className="bg-purple-50 p-4 rounded-xl text-center">
             <p className="text-xs font-bold uppercase text-purple-600">
@@ -266,7 +292,7 @@ function OverviewTab({
 
       {/* Progress chart */}
       <div className="h-[380px]">
-        <ProgressChart data={SCORE_DATA} />
+        <ProgressChart data={chartData} />
       </div>
     </div>
   );
@@ -598,6 +624,23 @@ export default function ParentDashboard() {
       .finally(() => setSchedLoading(false));
   }, [session?.user?.token, status]);
 
+  // Fetch performance data
+  const [performanceData, setPerformanceData] = useState<{
+    assignment_average?: number;
+    experiment_average?: number;
+    overall_average?: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (status === "loading" || !session?.user?.token) return;
+    fetch("/backend/api/performance/", {
+      headers: { Authorization: `Bearer ${session.user.token}` },
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setPerformanceData(d))
+      .catch(() => setPerformanceData(null));
+  }, [session?.user?.token, status]);
+
   return (
     <ParentOnly>
       <div className="flex h-screen bg-slate-50 font-sans text-slate-900 overflow-hidden">
@@ -669,7 +712,11 @@ export default function ParentDashboard() {
 
           <div className="flex-1 overflow-auto p-4 md:p-8">
             {activeTab === "Overview" && (
-              <OverviewTab studentName={studentName} fees={fees} />
+              <OverviewTab
+                studentName={studentName}
+                fees={fees}
+                performanceData={performanceData}
+              />
             )}
             {activeTab === "Fees" && (
               <FeesTab fees={fees} loading={feesLoading} />
@@ -679,11 +726,12 @@ export default function ParentDashboard() {
             )}
             {activeTab === "Notices" && <NoticesTab fees={fees} />}
             {activeTab === "Book Meeting" && (
-              <div className="max-w-2xl mx-auto">
+              <div className="max-w-2xl mx-auto space-y-4">
                 <h2 className="text-2xl font-bold text-slate-800 mb-6">
                   Book a Teacher Meeting
                 </h2>
                 <PTMScheduler />
+                <MyMeetings />
               </div>
             )}
           </div>

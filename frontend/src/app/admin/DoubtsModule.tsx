@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useSession } from "next-auth/react";
 import {
   MessageCircleQuestion,
   CheckCircle2,
@@ -8,6 +9,8 @@ import {
   Send,
   ChevronDown,
   ChevronUp,
+  Loader2,
+  AlertCircle,
 } from "lucide-react";
 
 type Doubt = {
@@ -19,60 +22,102 @@ type Doubt = {
   reply: string;
 };
 
-// Sample seed data — in a real setup this would come from the backend
-const SEED_DOUBTS: Doubt[] = [
-  {
-    id: 1,
-    studentName: "Priya Sharma",
-    question:
-      "Can you explain why HCl is a stronger acid than HF even though fluorine is more electronegative?",
-    askedAt: "2026-02-27T14:30:00Z",
-    status: "pending",
-    reply: "",
-  },
-  {
-    id: 2,
-    studentName: "Arjun Mehta",
-    question:
-      "What is the difference between SN1 and SN2 reactions? When does each mechanism dominate?",
-    askedAt: "2026-02-27T11:15:00Z",
-    status: "pending",
-    reply: "",
-  },
-  {
-    id: 3,
-    studentName: "Kavya Reddy",
-    question: "Why does benzene not undergo addition reactions like alkenes?",
-    askedAt: "2026-02-26T16:00:00Z",
-    status: "resolved",
-    reply:
-      "Benzene has a delocalized π electron system that provides extra stability (aromaticity). Addition reactions would disrupt this resonance stabilization, making aromatic substitution thermodynamically preferred over addition.",
-  },
-];
-
 export function DoubtsModule({
   showToast,
 }: {
   showToast: (m: string) => void;
 }) {
-  const [doubts, setDoubts] = useState<Doubt[]>(SEED_DOUBTS);
+  const { data: session } = useSession();
+  const token = session?.user?.token;
+
+  const [doubts, setDoubts] = useState<Doubt[]>([]);
   const [filter, setFilter] = useState<"All" | "pending" | "resolved">("All");
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [replies, setReplies] = useState<Record<number, string>>({});
+  const [loading, setLoading] = useState(true);
+  const [savingId, setSavingId] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  const filtered =
-    filter === "All" ? doubts : doubts.filter((d) => d.status === filter);
+  const loadPendingDoubts = useCallback(async () => {
+    if (!token) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch("/backend/api/doubts/pending", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message ?? `Failed with ${res.status}`);
+      }
+
+      const data = await res.json();
+      const pending = Array.isArray(data?.doubts) ? data.doubts : [];
+
+      const mapped: Doubt[] = pending.map((d: Record<string, unknown>) => ({
+        id: Number(d.id),
+        studentName: String(d.student_name ?? d.student ?? "Student"),
+        question: String(d.question ?? ""),
+        askedAt: String(d.created_at ?? new Date().toISOString()),
+        status: "pending",
+        reply: "",
+      }));
+
+      setDoubts(mapped);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load doubts");
+      setDoubts([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [token]);
+
+  useEffect(() => {
+    loadPendingDoubts();
+  }, [loadPendingDoubts]);
+
+  const filtered = useMemo(
+    () =>
+      filter === "All" ? doubts : doubts.filter((d) => d.status === filter),
+    [doubts, filter],
+  );
 
   const pendingCount = doubts.filter((d) => d.status === "pending").length;
 
-  const resolveDoubt = (id: number) => {
+  const resolveDoubt = async (id: number) => {
+    if (!token) return;
     const reply = replies[id]?.trim();
     if (!reply) return;
-    setDoubts((prev) =>
-      prev.map((d) => (d.id === id ? { ...d, status: "resolved", reply } : d)),
-    );
-    setExpandedId(null);
-    showToast("✅ Doubt resolved!");
+    setSavingId(id);
+    try {
+      const res = await fetch(`/backend/api/doubts/${id}/reply`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ reply }),
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message ?? "Failed to reply");
+      }
+
+      setDoubts((prev) =>
+        prev.map((d) =>
+          d.id === id ? { ...d, status: "resolved", reply: reply } : d,
+        ),
+      );
+      setExpandedId(null);
+      showToast("✅ Doubt resolved!");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to reply");
+      showToast("❌ Failed to reply");
+    } finally {
+      setSavingId(null);
+    }
   };
 
   return (
@@ -85,6 +130,13 @@ export function DoubtsModule({
             : "All doubts resolved! Great work."}
         </p>
       </div>
+
+      {error && (
+        <div className="flex items-center gap-2 p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          {error}
+        </div>
+      )}
 
       {/* Filter tabs */}
       <div className="flex gap-2">
@@ -107,7 +159,12 @@ export function DoubtsModule({
         ))}
       </div>
 
-      {filtered.length === 0 ? (
+      {loading ? (
+        <div className="flex items-center justify-center py-16 text-slate-400 gap-3">
+          <Loader2 className="w-6 h-6 animate-spin" />
+          <span className="text-sm">Loading pending doubts...</span>
+        </div>
+      ) : filtered.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-16 text-slate-400 bg-white rounded-2xl border">
           <MessageCircleQuestion className="w-10 h-10 mb-3 opacity-40" />
           <p className="font-medium text-slate-700">No doubts here</p>
@@ -204,10 +261,12 @@ export function DoubtsModule({
                         />
                         <button
                           onClick={() => resolveDoubt(d.id)}
-                          disabled={!replies[d.id]?.trim()}
+                          disabled={!replies[d.id]?.trim() || savingId === d.id}
                           className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-bold hover:bg-indigo-700 disabled:opacity-50">
                           <Send className="w-4 h-4" />
-                          Reply & Mark Resolved
+                          {savingId === d.id
+                            ? "Saving..."
+                            : "Reply & Mark Resolved"}
                         </button>
                       </div>
                     )}

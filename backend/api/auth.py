@@ -43,7 +43,7 @@ class LoginAPI(Resource):
         role_name = user.role.name
 
         token = create_access_token(
-            identity=user.id,
+            identity=str(user.id),
             additional_claims={"role": role_name}
         )
 

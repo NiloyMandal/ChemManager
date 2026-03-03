@@ -2,7 +2,7 @@ from flask import request
 from flask_restx import Namespace, Resource
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 
-from extensions import db
+from extensions import db, get_user_id
 from models import Model3D
 from schemas.model3d_schema import (
     UploadModelSchema,
@@ -34,7 +34,7 @@ class UploadModelAPI(Resource):
 
         model = Model3D(
             **data,
-            uploaded_by=get_jwt_identity()
+            uploaded_by=get_user_id()
         )
 
         db.session.add(model)

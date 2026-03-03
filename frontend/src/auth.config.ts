@@ -10,8 +10,7 @@ export const authConfig = {
       const isOnDashboard =
         nextUrl.pathname.startsWith("/student") ||
         nextUrl.pathname.startsWith("/admin") ||
-        nextUrl.pathname.startsWith("/parent") ||
-        nextUrl.pathname.startsWith("/admin");
+        nextUrl.pathname.startsWith("/parent");
 
       if (isOnDashboard) {
         if (isLoggedIn) return true;

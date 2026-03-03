@@ -4,7 +4,7 @@ from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 
 from datetime import datetime, timezone
 
-from extensions import db
+from extensions import db, get_user_id
 from models import Experiment, ExperimentAttempt
 from schemas.experiment_schema import (
     CreateExperimentSchema,
@@ -86,7 +86,7 @@ class StartExperimentAPI(Resource):
             return {"message": "Experiment not found"}, 404
 
         attempt = ExperimentAttempt(
-            student_id=get_jwt_identity(),
+            student_id=get_user_id(),
             experiment_id=experiment_id,
             mode=data["mode"],
             actions_log=[]

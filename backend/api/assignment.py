@@ -3,7 +3,7 @@ from flask_restx import Namespace, Resource
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 from sqlalchemy import and_
 
-from extensions import db
+from extensions import db, get_user_id
 from models import Assignment, Question, AnswerOption, Performance
 
 from schemas.assignment_schema import (
@@ -42,7 +42,7 @@ class CreateAssignmentAPI(Resource):
             title=data["title"],
             level=data["level"],
             deadline=data.get("deadline"),
-            created_by=get_jwt_identity()
+            created_by=get_user_id()
         )
 
         db.session.add(assignment)
@@ -190,7 +190,7 @@ class AttemptQuestionAPI(Resource):
         score = 1.0 if option.is_correct else 0.0
 
         performance = Performance(
-            student_id=get_jwt_identity(),
+            student_id=get_user_id(),
             question_id=data["question_id"],
             score=score
         )
@@ -216,7 +216,7 @@ class ViewPerformanceAPI(Resource):
         if get_jwt().get("role") != "student":
             return {"message": "Only students allowed"}, 403
 
-        student_id = get_jwt_identity()
+        student_id = get_user_id()
 
         records = Performance.query.filter_by(student_id=student_id).all()
 

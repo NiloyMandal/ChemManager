@@ -8,7 +8,7 @@ import {
   MapPin,
   CalendarX2,
 } from "lucide-react";
-import { Modal } from "@/components/admin/Modals";
+import { Modal, ConfirmDialog } from "@/components/admin/Modals";
 import { ClassItem } from "./types";
 import { BATCH_OPTIONS } from "./config";
 
@@ -33,6 +33,7 @@ export function ScheduleModule({
   const [selectedDay, setSelectedDay] = useState("Monday");
   const [modalOpen, setModalOpen] = useState(false);
   const [editIdx, setEditIdx] = useState<number | null>(null);
+  const [deleteIdx, setDeleteIdx] = useState<number | null>(null);
   const [form, setForm] = useState<{
     timeStart: string;
     timeEnd: string;
@@ -106,14 +107,20 @@ export function ScheduleModule({
   };
 
   const handleDelete = (idx: number) => {
+    setDeleteIdx(idx);
+  };
+
+  const confirmDelete = () => {
+    if (deleteIdx === null) return;
     setSchedule((prev) =>
       prev.map((d) =>
         d.day === selectedDay
-          ? { ...d, classes: d.classes.filter((_, i) => i !== idx) }
+          ? { ...d, classes: d.classes.filter((_, i) => i !== deleteIdx) }
           : d,
       ),
     );
     showToast("Class deleted!");
+    setDeleteIdx(null);
   };
 
   return (
@@ -297,6 +304,16 @@ export function ScheduleModule({
           </div>
         </div>
       </Modal>
+
+      <ConfirmDialog
+        isOpen={deleteIdx !== null}
+        onClose={() => setDeleteIdx(null)}
+        onConfirm={confirmDelete}
+        title="Delete Class"
+        message="Are you sure you want to delete this class from the schedule?"
+        confirmText="Delete"
+        danger
+      />
     </div>
   );
 }

@@ -5,7 +5,7 @@ from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 from datetime import datetime, timedelta, timezone
 import secrets
 
-from extensions import db
+from extensions import db, get_user_id
 from models import AttendanceSession, Attendance
 from schemas.attendance_schema import (
     CreateSessionSchema,
@@ -70,7 +70,7 @@ class MarkAttendanceAPI(Resource):
         if claims.get("role") != "student":
             return {"message": "Only students can mark attendance"}, 403
 
-        student_id = get_jwt_identity()
+        student_id = get_user_id()
 
         # Validate input
         data = mark_attendance_schema.load(request.get_json())

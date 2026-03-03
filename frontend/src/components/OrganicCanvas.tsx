@@ -157,7 +157,7 @@ export default function OrganicCanvas() {
 
   const pushState = useCallback(
     (newState: CanvasState) => {
-      setHistory((prev) => [...prev, state]);
+      setHistory((prev) => [...prev.slice(-49), state]);
       setFuture([]);
       setState(newState);
     },

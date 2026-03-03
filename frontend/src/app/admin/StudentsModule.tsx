@@ -121,6 +121,7 @@ export function StudentsModule({
     a.href = url;
     a.download = "students.csv";
     a.click();
+    URL.revokeObjectURL(url);
     showToast("Exported to CSV!");
   };
 

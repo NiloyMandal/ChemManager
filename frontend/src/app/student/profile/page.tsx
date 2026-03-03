@@ -3,9 +3,21 @@
 import { useState, useEffect, useRef } from "react";
 import { useSession } from "next-auth/react";
 import Link from "next/link";
-import { ArrowLeft, User, Mail, Save, X, Camera, AlertCircle } from "lucide-react";
+import {
+  ArrowLeft,
+  User,
+  Mail,
+  Save,
+  X,
+  Camera,
+  AlertCircle,
+} from "lucide-react";
 import { motion } from "framer-motion";
-import { updateUserProfile, fetchUserProfile, uploadProfilePicture } from "./actions";
+import {
+  updateUserProfile,
+  fetchUserProfile,
+  uploadProfilePicture,
+} from "./actions";
 
 export default function ProfilePage() {
   const { data: session, status } = useSession();
@@ -15,7 +27,9 @@ export default function ProfilePage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [bio, setBio] = useState("");
-  const [profilePictureUrl, setProfilePictureUrl] = useState<string | null>(null);
+  const [profilePictureUrl, setProfilePictureUrl] = useState<string | null>(
+    null,
+  );
 
   // UI state
   const [isEditing, setIsEditing] = useState(false);
@@ -31,7 +45,7 @@ export default function ProfilePage() {
     if (status === "authenticated" && session?.user) {
       setName(session.user.name || "");
       setEmail(session.user.email || "");
-      
+
       // Fetch full profile from backend if available
       const loadProfile = async () => {
         try {
@@ -41,16 +55,15 @@ export default function ProfilePage() {
           setBio(profile.bio || "");
           setProfilePictureUrl(profile.profile_picture_url || null);
         } catch (err) {
-          console.error("Failed to load profile:", err);
           // Fall back to session data
           setName(session.user.name || "");
           setEmail(session.user.email || "");
         }
       };
-      
+
       loadProfile();
     }
-  }, [session, status]);
+  }, [session?.user?.token, status]);
 
   // Sync temp fields when entering edit mode
   useEffect(() => {
@@ -78,11 +91,12 @@ export default function ProfilePage() {
       setBio(tempBio);
       setIsEditing(false);
       setSuccess(true);
-      
+
       // Clear success message after 3 seconds
       setTimeout(() => setSuccess(false), 3000);
     } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : "Failed to save profile";
+      const errorMessage =
+        err instanceof Error ? err.message : "Failed to save profile";
       setError(errorMessage);
     } finally {
       setIsLoading(false);
@@ -124,14 +138,15 @@ export default function ProfilePage() {
       const reader = new FileReader();
       reader.onload = async (event) => {
         const dataUrl = event.target?.result as string;
-        
+
         try {
           await uploadProfilePicture(dataUrl);
           setProfilePictureUrl(dataUrl);
           setSuccess(true);
           setTimeout(() => setSuccess(false), 3000);
         } catch (err) {
-          const errorMessage = err instanceof Error ? err.message : "Failed to upload picture";
+          const errorMessage =
+            err instanceof Error ? err.message : "Failed to upload picture";
           setError(errorMessage);
         } finally {
           setUploadingPicture(false);
@@ -143,7 +158,8 @@ export default function ProfilePage() {
       };
       reader.readAsDataURL(file);
     } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : "Failed to process image";
+      const errorMessage =
+        err instanceof Error ? err.message : "Failed to process image";
       setError(errorMessage);
       setUploadingPicture(false);
     }
@@ -168,8 +184,12 @@ export default function ProfilePage() {
         <div className="text-center">
           <AlertCircle className="w-16 h-16 text-red-500 mx-auto mb-4" />
           <h1 className="text-2xl font-bold mb-2">Not Authenticated</h1>
-          <p className="text-slate-600 mb-6">Please log in to view your profile.</p>
-          <Link href="/login" className="px-6 py-2 bg-indigo-500 text-white rounded-lg font-semibold hover:bg-indigo-600">
+          <p className="text-slate-600 mb-6">
+            Please log in to view your profile.
+          </p>
+          <Link
+            href="/login"
+            className="px-6 py-2 bg-indigo-500 text-white rounded-lg font-semibold hover:bg-indigo-600">
             Go to Login
           </Link>
         </div>
@@ -215,7 +235,9 @@ export default function ProfilePage() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
             className="mb-4 p-4 bg-emerald-50 border border-emerald-200 rounded-lg flex items-center gap-3">
-            <div className="w-5 h-5 bg-emerald-600 rounded-full flex items-center justify-center text-white text-sm">✓</div>
+            <div className="w-5 h-5 bg-emerald-600 rounded-full flex items-center justify-center text-white text-sm">
+              ✓
+            </div>
             <p className="text-emerald-700">Profile updated successfully!</p>
           </motion.div>
         )}
@@ -234,6 +256,7 @@ export default function ProfilePage() {
           <div className="relative px-8 -mt-16 mb-6">
             <div className="relative inline-block">
               {profilePictureUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element -- base64 data: URIs not supported by next/image
                 <img
                   src={profilePictureUrl}
                   alt={name}

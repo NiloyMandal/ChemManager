@@ -80,15 +80,11 @@ export default function AuthPage({
         }
       }
     } catch (err: unknown) {
-      // NextRedirect error should be let through, but we are in client component.
-      // Actually, calling server action from client component handles redirect automatically?
-      // Yes, usually.
-      // But if we caught it in `handleAuth`...
-      // The action throws the error. `handleAuth` catches it?
-      // No, `handleAuth` is async.
-      // If I use `await login(...)`, and `login` throws Redirect,
-      // it should bubble up.
-      console.error(err);
+      // NextAuth redirect errors are handled automatically.
+      // Only genuine failures reach here.
+      if (err instanceof Error && !err.message.includes("NEXT_REDIRECT")) {
+        setError(err.message || "An unexpected error occurred");
+      }
     } finally {
       setLoading(false);
     }

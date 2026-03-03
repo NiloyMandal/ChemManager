@@ -116,7 +116,31 @@ export default function PTMScheduler() {
     }
   };
 
-  const handleCancel = () => {
+  const handleCancel = async () => {
+    if (!window.confirm("Are you sure you want to cancel this meeting?")) return;
+    if (token && booking) {
+      try {
+        // Find the meeting ID from the backend and cancel it
+        const listRes = await fetch("/backend/api/meetings/my", {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (listRes.ok) {
+          const data = await listRes.json();
+          const meetings = data.meetings ?? [];
+          const match = meetings.find(
+            (m: { slot_id?: number }) => m.slot_id === booking.slot.id,
+          );
+          if (match) {
+            await fetch(`/backend/api/meetings/${match.id}/cancel`, {
+              method: "PUT",
+              headers: { Authorization: `Bearer ${token}` },
+            });
+          }
+        }
+      } catch {
+        // Best-effort cancel on backend
+      }
+    }
     localStorage.removeItem(STORAGE_KEY);
     setBooking(null);
     setSelectedSlot(null);
