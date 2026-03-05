@@ -1,11 +1,11 @@
 from flask import request
-from flask_restx import Namespace, Resource
+from flask_restx import Namespace, Resource, fields
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 
 from datetime import datetime, timedelta, timezone
 import secrets
 
-from extensions import db, get_user_id
+from extensions import db
 from models import AttendanceSession, Attendance
 from schemas.attendance_schema import (
     CreateSessionSchema,
@@ -13,19 +13,56 @@ from schemas.attendance_schema import (
     AttendanceListSchema
 )
 
-
 attendance_ns = Namespace("attendance", description="Attendance APIs")
+
+# =====================================================
+# RESTX MODELS (Documentation Only)
+# =====================================================
+
+create_session_model = attendance_ns.model("CreateSession", {
+    "class_id": fields.Integer(required=True)
+})
+
+create_session_response_model = attendance_ns.model("CreateSessionResponse", {
+    "message": fields.String,
+    "session_id": fields.Integer,
+    "qr_token": fields.String,
+    "expiry_time": fields.DateTime
+})
+
+mark_attendance_model = attendance_ns.model("MarkAttendance", {
+    "qr_token": fields.String(required=True)
+})
+
+attendance_record_model = attendance_ns.model("AttendanceRecord", {
+    "student_id": fields.Integer,
+    "student_name": fields.String,
+    "status": fields.String
+})
+
+attendance_list_response_model = attendance_ns.model("AttendanceListResponse", {
+    "session_id": fields.Integer,
+    "attendance": fields.List(fields.Nested(attendance_record_model))
+})
+
+# =====================================================
+# Marshmallow Schemas (Validation)
+# =====================================================
 
 create_session_schema = CreateSessionSchema()
 mark_attendance_schema = MarkAttendanceSchema()
 attendance_list_schema = AttendanceListSchema()
 
-
-# ---------------- CREATE SESSION ----------------
+# =====================================================
+# CREATE SESSION
+# =====================================================
 
 @attendance_ns.route("/session")
 class CreateSessionAPI(Resource):
 
+    @attendance_ns.expect(create_session_model)
+    @attendance_ns.marshal_with(create_session_response_model, code=201)
+    @attendance_ns.response(403, "Unauthorized")
     @jwt_required()
     def post(self):
 
@@ -33,7 +70,6 @@ class CreateSessionAPI(Resource):
         if claims.get("role") != "teacher":
             return {"message": "Unauthorized"}, 403
 
-        # Validate input using Marshmallow
         data = create_session_schema.load(request.get_json())
 
         now = datetime.now(timezone.utc)
@@ -58,11 +94,17 @@ class CreateSessionAPI(Resource):
         }, 201
 
 
-# ---------------- MARK ATTENDANCE ----------------
+# =====================================================
+# MARK ATTENDANCE
+# =====================================================
 
 @attendance_ns.route("/mark")
 class MarkAttendanceAPI(Resource):
 
+    @attendance_ns.expect(mark_attendance_model)
+    @attendance_ns.response(403, "Only students can mark attendance")
+    @attendance_ns.response(404, "Invalid or expired session")
+    @attendance_ns.response(409, "Attendance already marked")
     @jwt_required()
     def post(self):
 
@@ -70,9 +112,7 @@ class MarkAttendanceAPI(Resource):
         if claims.get("role") != "student":
             return {"message": "Only students can mark attendance"}, 403
 
-        student_id = get_user_id()
-
-        # Validate input
+        student_id = int(get_jwt_identity())
         data = mark_attendance_schema.load(request.get_json())
 
         session = AttendanceSession.query.filter_by(
@@ -86,7 +126,6 @@ class MarkAttendanceAPI(Resource):
         if session.expiry_time < datetime.now(timezone.utc):
             return {"message": "Session expired"}, 400
 
-        # Prevent duplicate attendance
         existing = Attendance.query.filter_by(
             student_id=student_id,
             session_id=session.id
@@ -108,11 +147,15 @@ class MarkAttendanceAPI(Resource):
         return {"message": "Attendance marked successfully"}, 200
 
 
-# ---------------- CLOSE SESSION ----------------
+# =====================================================
+# CLOSE SESSION
+# =====================================================
 
 @attendance_ns.route("/session/<int:session_id>/close")
 class CloseSessionAPI(Resource):
 
+    @attendance_ns.response(403, "Unauthorized")
+    @attendance_ns.response(404, "Session not found")
     @jwt_required()
     def put(self, session_id):
 
@@ -131,11 +174,16 @@ class CloseSessionAPI(Resource):
         return {"message": "Session closed"}, 200
 
 
-# ---------------- VIEW ATTENDANCE ----------------
+# =====================================================
+# VIEW ATTENDANCE
+# =====================================================
 
 @attendance_ns.route("/session/<int:session_id>")
 class ViewAttendanceAPI(Resource):
 
+    @attendance_ns.marshal_with(attendance_list_response_model)
+    @attendance_ns.response(403, "Unauthorized")
+    @attendance_ns.response(404, "Session not found")
     @jwt_required()
     def get(self, session_id):
 
@@ -164,5 +212,6 @@ class ViewAttendanceAPI(Resource):
             "attendance": attendance_data
         }
 
-        return attendance_list_schema.dump(result), 200
+        return result, 200
+
 

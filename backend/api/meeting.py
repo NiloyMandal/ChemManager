@@ -1,21 +1,89 @@
 from flask import request
-from flask_restx import Namespace, Resource
+from flask_restx import Namespace, Resource, fields
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 from sqlalchemy import or_
 
-from extensions import db, get_user_id
-from models import Meeting, TutorAvailability
-
+from extensions import db
+from models import Meeting
+from models.meeting import TutorAvailability
+from schemas.meeting_schema import (
+    CreateMeetingSchema,
+    MeetingSchema,
+    MeetingCollectionSchema
+)
 
 meeting_ns = Namespace("meetings", description="Meeting Scheduling APIs")
 
+# =====================================================
+# RESTX MODELS (Documentation Only)
+# =====================================================
 
-# ---------------------------------------------------
-# 1️⃣ Create Tutor Availability Slot (Teacher Only)
-# ---------------------------------------------------
+availability_model = meeting_ns.model("Availability", {
+    "id": fields.Integer,
+    "tutor_id": fields.Integer,
+    "available_from": fields.DateTime,
+    "available_to": fields.DateTime
+})
+
+create_availability_model = meeting_ns.model("CreateAvailability", {
+    "available_from": fields.DateTime(required=True),
+    "available_to": fields.DateTime(required=True)
+})
+
+availability_list_response_model = meeting_ns.model("AvailabilityListResponse", {
+    "available_slots": fields.List(fields.Nested(availability_model))
+})
+
+book_meeting_model = meeting_ns.model("BookMeeting", {
+    "slot_id": fields.Integer(required=True),
+    "meeting_name": fields.String(required=True),
+    "meeting_link": fields.String
+})
+
+create_meeting_model = meeting_ns.model("CreateMeeting", {
+    "meeting_name": fields.String(required=True),
+    "scheduled_at": fields.DateTime(required=True),
+    "participant_id": fields.Integer(required=True),
+    "meeting_link": fields.String,
+    "duration_minutes": fields.Integer
+})
+
+meeting_model = meeting_ns.model("Meeting", {
+    "id": fields.Integer,
+    "meeting_name": fields.String,
+    "scheduled_at": fields.DateTime,
+    "duration_minutes": fields.Integer,
+    "status": fields.String,
+    "meeting_link": fields.String
+})
+
+meeting_list_response_model = meeting_ns.model("MeetingListResponse", {
+    "meetings": fields.List(fields.Nested(meeting_model))
+})
+
+message_response_model = meeting_ns.model("MessageResponse", {
+    "message": fields.String
+})
+
+# =====================================================
+# Marshmallow Schemas
+# =====================================================
+
+create_meeting_schema = CreateMeetingSchema()
+meeting_schema = MeetingSchema()
+meeting_collection_schema = MeetingCollectionSchema()
+
+# =====================================================
+# Create Tutor Availability Slot (Teacher Only)
+# =====================================================
+
 @meeting_ns.route("/availability")
 class CreateAvailabilityAPI(Resource):
 
+    @meeting_ns.expect(create_availability_model)
+    @meeting_ns.marshal_with(message_response_model, code=201)
+    @meeting_ns.response(403, "Only tutor can create availability slots")
+    @meeting_ns.response(400, "available_from and available_to required")
     @jwt_required()
     def post(self):
 
@@ -31,7 +99,7 @@ class CreateAvailabilityAPI(Resource):
             return {"message": "available_from and available_to required"}, 400
 
         slot = TutorAvailability(
-            tutor_id=get_user_id(),
+            tutor_id=int(get_jwt_identity()),
             available_from=available_from,
             available_to=available_to
         )
@@ -42,12 +110,14 @@ class CreateAvailabilityAPI(Resource):
         return {"message": "Availability slot created successfully"}, 201
 
 
-# ---------------------------------------------------
-# 2️⃣ List Available Slots (Parent / Student)
-# ---------------------------------------------------
+# =====================================================
+# List Available Slots
+# =====================================================
+
 @meeting_ns.route("/availability/list")
 class ListAvailabilityAPI(Resource):
 
+    @meeting_ns.marshal_with(availability_list_response_model)
     @jwt_required()
     def get(self):
 
@@ -65,12 +135,16 @@ class ListAvailabilityAPI(Resource):
         return {"available_slots": result}, 200
 
 
-# ---------------------------------------------------
-# 3️⃣ Book Meeting (Parent or Student)
-# ---------------------------------------------------
+# =====================================================
+# Book Meeting
+# =====================================================
+
 @meeting_ns.route("/book")
 class BookMeetingAPI(Resource):
 
+    @meeting_ns.expect(book_meeting_model)
+    @meeting_ns.marshal_with(message_response_model, code=201)
+    @meeting_ns.response(400, "Invalid request")
     @jwt_required()
     def post(self):
 
@@ -92,7 +166,7 @@ class BookMeetingAPI(Resource):
             scheduled_at=slot.available_from,
             duration_minutes=15,
             meeting_link=meeting_link,
-            organizer_id=get_user_id(),
+            organizer_id=int(get_jwt_identity()),
             participant_id=slot.tutor_id,
             status="scheduled"
         )
@@ -105,12 +179,17 @@ class BookMeetingAPI(Resource):
         return {"message": "Meeting booked successfully"}, 201
 
 
-# ---------------------------------------------------
-# 4️⃣ Tutor Directly Schedule Meeting (Tutor → Parent)
-# ---------------------------------------------------
+# =====================================================
+# Tutor Directly Schedule Meeting
+# =====================================================
+
 @meeting_ns.route("/")
 class CreateMeetingAPI(Resource):
 
+    @meeting_ns.expect(create_meeting_model)
+    @meeting_ns.marshal_with(message_response_model, code=201)
+    @meeting_ns.response(403, "Only tutor can create meetings directly")
+    @meeting_ns.response(400, "Required fields missing")
     @jwt_required()
     def post(self):
 
@@ -133,7 +212,7 @@ class CreateMeetingAPI(Resource):
             scheduled_at=scheduled_at,
             duration_minutes=duration,
             meeting_link=meeting_link,
-            organizer_id=get_user_id(),
+            organizer_id=int(get_jwt_identity()),
             participant_id=participant_id,
             status="scheduled"
         )
@@ -144,16 +223,18 @@ class CreateMeetingAPI(Resource):
         return {"message": "Meeting created successfully"}, 201
 
 
-# ---------------------------------------------------
-# 5️⃣ View My Meetings (All Roles)
-# ---------------------------------------------------
+# =====================================================
+# View My Meetings
+# =====================================================
+
 @meeting_ns.route("/my")
 class MyMeetingsAPI(Resource):
 
+    @meeting_ns.marshal_with(meeting_list_response_model)
     @jwt_required()
     def get(self):
 
-        user_id = get_user_id()
+        user_id = int(get_jwt_identity())
 
         meetings = Meeting.query.filter(
             or_(
@@ -176,12 +257,16 @@ class MyMeetingsAPI(Resource):
         return {"meetings": result}, 200
 
 
-# ---------------------------------------------------
-# 6️⃣ Cancel Meeting (Soft Delete – Everyone Allowed)
-# ---------------------------------------------------
+# =====================================================
+# Cancel Meeting
+# =====================================================
+
 @meeting_ns.route("/<int:meeting_id>/cancel")
 class CancelMeetingAPI(Resource):
 
+    @meeting_ns.marshal_with(message_response_model)
+    @meeting_ns.response(404, "Meeting not found")
+    @meeting_ns.response(403, "Unauthorized")
     @jwt_required()
     def put(self, meeting_id):
 
@@ -190,13 +275,13 @@ class CancelMeetingAPI(Resource):
         if not meeting:
             return {"message": "Meeting not found"}, 404
 
-        user_id = get_user_id()
+        user_id = int(get_jwt_identity())
 
         if user_id not in [meeting.organizer_id, meeting.participant_id]:
             return {"message": "Unauthorized"}, 403
 
         meeting.status = "cancelled"
-
         db.session.commit()
 
         return {"message": "Meeting cancelled successfully"}, 200
+

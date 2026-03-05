@@ -42,7 +42,12 @@ class ExperimentAttempt(db.Model):
 
     actions_log = db.Column(JSON)
     result_summary = db.Column(db.Text)
+
     score = db.Column(db.Float)
+    max_score = db.Column(db.Float)
+
+    is_graded = db.Column(db.Boolean, default=False)
+    graded_at = db.Column(db.DateTime)
 
     started_at = db.Column(
         db.DateTime,
@@ -51,8 +56,18 @@ class ExperimentAttempt(db.Model):
 
     submitted_at = db.Column(db.DateTime)
 
-    student_id = db.Column(db.Integer, db.ForeignKey("users.id"), index=True)
-    experiment_id = db.Column(db.Integer, db.ForeignKey("experiments.id"))
+    student_id = db.Column(
+        db.Integer,
+        db.ForeignKey("users.id"),
+        index=True
+    )
+
+    experiment_id = db.Column(
+        db.Integer,
+        db.ForeignKey("experiments.id"),
+        index=True
+    )
 
     student = db.relationship("User", backref="experiment_attempts")
     experiment = db.relationship("Experiment", backref="attempts")
+

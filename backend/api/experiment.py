@@ -1,10 +1,9 @@
 from flask import request
-from flask_restx import Namespace, Resource
+from flask_restx import Namespace, Resource, fields
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
-
 from datetime import datetime, timezone
 
-from extensions import db, get_user_id
+from extensions import db
 from models import Experiment, ExperimentAttempt
 from schemas.experiment_schema import (
     CreateExperimentSchema,
@@ -15,17 +14,74 @@ from schemas.experiment_schema import (
 
 simulation_ns = Namespace("simulation", description="Virtual Lab APIs")
 
+# =====================================================
+# RESTX MODELS (Documentation Only)
+# =====================================================
+
+create_experiment_model = simulation_ns.model("CreateExperiment", {
+    "title": fields.String(required=True),
+    "description": fields.String(required=True),
+    "difficulty_level": fields.Integer(required=True, min=1, max=5),
+    "simulation_config": fields.Raw(required=True)
+})
+
+start_experiment_model = simulation_ns.model("StartExperiment", {
+    "mode": fields.String(required=True, enum=["demo", "practice", "exam"])
+})
+
+mix_chemicals_model = simulation_ns.model("MixChemicals", {
+    "chemical_ids": fields.List(fields.Integer, required=True)
+})
+
+experiment_item_model = simulation_ns.model("ExperimentItem", {
+    "id": fields.Integer,
+    "title": fields.String,
+    "description": fields.String,
+    "difficulty_level": fields.Integer
+})
+
+experiment_collection_model = simulation_ns.model("ExperimentCollection", {
+    "experiments": fields.List(fields.Nested(experiment_item_model))
+})
+
+attempt_response_model = simulation_ns.model("AttemptResponse", {
+    "attempt_id": fields.Integer
+})
+
+mix_response_model = simulation_ns.model("MixResponse", {
+    "result": fields.Raw,
+    "marks_awarded": fields.Integer,
+    "penalty": fields.Integer
+})
+
+submit_response_model = simulation_ns.model("SubmitResponse", {
+    "final_score": fields.Float
+})
+
+message_response_model = simulation_ns.model("MessageResponse", {
+    "message": fields.String
+})
+
+# =====================================================
+# Marshmallow Schemas
+# =====================================================
+
 create_exp_schema = CreateExperimentSchema()
 start_schema = StartExperimentSchema()
 mix_schema = MixChemicalsSchema()
 collection_schema = ExperimentCollectionSchema()
 
 
-# ---------------- CREATE EXPERIMENT ----------------
+# =====================================================
+# CREATE EXPERIMENT
+# =====================================================
 
 @simulation_ns.route("/experiments")
 class CreateExperimentAPI(Resource):
 
+    @simulation_ns.expect(create_experiment_model)
+    @simulation_ns.marshal_with(message_response_model, code=201)
+    @simulation_ns.response(403, "Unauthorized")
     @jwt_required()
     def post(self):
 
@@ -42,11 +98,14 @@ class CreateExperimentAPI(Resource):
         return {"message": "Experiment created", "id": experiment.id}, 201
 
 
-# ---------------- LIST EXPERIMENTS ----------------
+# =====================================================
+# LIST EXPERIMENTS
+# =====================================================
 
 @simulation_ns.route("/experiments/all")
 class ListExperimentsAPI(Resource):
 
+    @simulation_ns.marshal_with(experiment_collection_model)
     @jwt_required()
     def get(self):
 
@@ -67,11 +126,17 @@ class ListExperimentsAPI(Resource):
         return collection_schema.dump(result), 200
 
 
-# ---------------- START EXPERIMENT ----------------
+# =====================================================
+# START EXPERIMENT
+# =====================================================
 
 @simulation_ns.route("/experiments/<int:experiment_id>/start")
 class StartExperimentAPI(Resource):
 
+    @simulation_ns.expect(start_experiment_model)
+    @simulation_ns.marshal_with(attempt_response_model, code=201)
+    @simulation_ns.response(403, "Unauthorized")
+    @simulation_ns.response(404, "Experiment not found")
     @jwt_required()
     def post(self, experiment_id):
 
@@ -86,7 +151,7 @@ class StartExperimentAPI(Resource):
             return {"message": "Experiment not found"}, 404
 
         attempt = ExperimentAttempt(
-            student_id=get_user_id(),
+            student_id=int(get_jwt_identity()),
             experiment_id=experiment_id,
             mode=data["mode"],
             actions_log=[]
@@ -98,11 +163,17 @@ class StartExperimentAPI(Resource):
         return {"attempt_id": attempt.id}, 201
 
 
-# ---------------- MIX CHEMICALS ----------------
+# =====================================================
+# MIX CHEMICALS
+# =====================================================
 
 @simulation_ns.route("/attempts/<int:attempt_id>/mix")
 class MixChemicalsAPI(Resource):
 
+    @simulation_ns.expect(mix_chemicals_model)
+    @simulation_ns.marshal_with(mix_response_model)
+    @simulation_ns.response(404, "Attempt not found")
+    @simulation_ns.response(400, "Experiment already submitted")
     @jwt_required()
     def post(self, attempt_id):
 
@@ -155,11 +226,16 @@ class MixChemicalsAPI(Resource):
         }, 200
 
 
-# ---------------- SUBMIT EXPERIMENT ----------------
+# =====================================================
+# SUBMIT EXPERIMENT
+# =====================================================
 
 @simulation_ns.route("/attempts/<int:attempt_id>/submit")
 class SubmitExperimentAPI(Resource):
 
+    @simulation_ns.marshal_with(submit_response_model)
+    @simulation_ns.response(404, "Attempt not found")
+    @simulation_ns.response(400, "Already submitted")
     @jwt_required()
     def post(self, attempt_id):
 
@@ -189,11 +265,15 @@ class SubmitExperimentAPI(Resource):
             score = None
 
         attempt.score = score
+        attempt.max_score = max_score
         attempt.is_submitted = True
+        attempt.is_graded = True if score is not None else False
         attempt.submitted_at = datetime.now(timezone.utc)
         attempt.result_summary = "Experiment evaluated."
 
         db.session.commit()
 
         return {"final_score": score}, 200
+
+
 

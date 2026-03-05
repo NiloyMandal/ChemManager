@@ -1,64 +1,120 @@
-from flask import request
-from flask_restx import Namespace, Resource
+from flask_restx import Namespace, Resource, fields
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 
-from extensions import db, get_user_id
-from models.assignment import Performance
-from models.experiment import ExperimentAttempt
+from models import Performance
+from schemas.performance_schema import PerformanceResponseSchema, PerformanceListSchema
 
-performance_ns = Namespace("performance", description="Performance Tracking APIs")
+performance_ns = Namespace("performance", description="Performance APIs")
+
+# =====================================================
+# RESTX MODELS (Documentation Only)
+# =====================================================
+
+performance_model = performance_ns.model("PerformanceResponse", {
+
+    "student_id": fields.Integer,
+    "student_name": fields.String,
+    "class_name": fields.String,
+
+    "total_assignment_score": fields.Float,
+    "total_assignment_max_score": fields.Float,
+    "assignment_average": fields.Float,
+
+    "total_experiment_score": fields.Float,
+    "total_experiment_max_score": fields.Float,
+    "experiment_average": fields.Float,
+
+    "overall_average": fields.Float,
+    "last_updated": fields.DateTime
+})
+
+message_response_model = performance_ns.model("MessageResponse", {
+    "message": fields.String
+})
+
+performance_list_model = performance_ns.model("PerformanceListResponse", {
+    "performances": fields.List(fields.Nested(performance_model))
+})
+
+# =====================================================
+# Marshmallow Schema
+# =====================================================
+
+performance_response_schema = PerformanceResponseSchema()
+performance_list_schema = PerformanceListSchema()
+
+
+# =====================================================
+# View Student's Performance (Aggregate)
+# =====================================================
 
 @performance_ns.route("/")
-class OverallPerformanceAPI(Resource):
+class ViewPerformanceAPI(Resource):
 
+    @performance_ns.doc(security="Bearer")
     @jwt_required()
+    @performance_ns.response(403, "Only Parent/Student allowed")
+    @performance_ns.marshal_with(performance_model, code=200, description="Student performance", mask=None)
+    @performance_ns.marshal_with(performance_list_model, code=200, description="Parent children performance", mask=None)
     def get(self):
-        user_role = get_jwt().get("role")
-        
-        # Determine which student's data is being requested
-        # Students can only see their own, Parents can see their child's (using student_id param if provided, else defaults to their own if they are a student)
-        student_id = get_user_id()
+        """
+        Return performance:
+        - Student → their own
+        - Parent → all children
+        """
 
-        # For parents, they might pass a student_id in query params. If not, we still need a valid student_id.
-        if user_role == "parent":
-            req_student_id = request.args.get("student_id")
-            if req_student_id:
-                student_id = int(req_student_id)
-            else:
-                return {"message": "student_id query parameter is required for parents"}, 400
-        elif user_role != "student":
-            return {"message": "Only students and parents are allowed"}, 403
+        from models import User, Performance
 
-        # 1. Calculate Assignment Performance
-        # Assuming score is 1.0 for correct and 0.0 for incorrect
-        assignment_records = Performance.query.filter_by(student_id=student_id).all()
-        total_assignments = len(assignment_records)
-        assignment_score = sum(r.score for r in assignment_records) if total_assignments > 0 else 0
-        assignment_avg = (assignment_score / total_assignments) * 100 if total_assignments > 0 else 0
+        jwt_data = get_jwt()
+        role = jwt_data.get("role")
+        user_id = int(get_jwt_identity())
 
-        # 2. Calculate Experiment Performance
-        experiment_records = ExperimentAttempt.query.filter_by(student_id=student_id, is_submitted=True).all()
-        # Only count graded attempts (exam or practice)
-        graded_experiments = [r for r in experiment_records if r.mode in ["practice", "exam"]]
-        total_experiments = len(graded_experiments)
-        experiment_total_score = sum(r.score for r in graded_experiments if r.score is not None)
-        experiment_avg = (experiment_total_score / total_experiments) if total_experiments > 0 else 0
+        # =====================================================================
+        # STUDENT → Return Single Performance
+        # =====================================================================
+        if role == "student":
+            performance = Performance.query.get(user_id)
 
-        # 3. Overall Average
-        # Give equal weight to assignments and experiments if both exist
-        if total_assignments > 0 and total_experiments > 0:
-            overall_avg = (assignment_avg + experiment_avg) / 2
-        elif total_assignments > 0:
-            overall_avg = assignment_avg
-        elif total_experiments > 0:
-            overall_avg = experiment_avg
-        else:
-            overall_avg = 0
+            if not performance:
+                # Return default values if no performance record exists
+                return {
+                    "student_id": user_id,
+                    "total_assignment_score": 0,
+                    "total_assignment_max_score": 0,
+                    "assignment_average": 0,
+                    "total_experiment_score": 0,
+                    "total_experiment_max_score": 0,
+                    "experiment_average": 0,
+                    "overall_average": 0,
+                    "last_updated": None
+                }, 200
 
-        return {
-            "assignment_average": round(assignment_avg, 2),
-            "experiment_average": round(experiment_avg, 2),
-            "overall_average": round(overall_avg, 2),
-            "assignment_count": total_assignments,
-            "experiment_count": total_experiments
-        }, 200
+            return performance_response_schema.dump(performance), 200
+
+        # =====================================================================
+        # PARENT → Return ALL Children’s Performance
+        # =====================================================================
+        elif role == "parent":
+
+            # Fetch all children fast
+            children = User.query.filter_by(parent_id=user_id).all()
+
+            if not children:
+                return {"performances": []}, 200
+
+            child_ids = [child.id for child in children]
+
+            # Query all performances in 1 DB call
+            performances = Performance.query.filter(
+                Performance.student_id.in_(child_ids)
+            ).all()
+
+            # Marshal output using list schema
+            results = performance_response_schema.dump(performances, many=True)
+
+            return {"performances": results}, 200
+
+        # =====================================================================
+        # OTHER ROLES → Forbidden
+        # =====================================================================
+        return {"message": "Unauthorized"}, 403

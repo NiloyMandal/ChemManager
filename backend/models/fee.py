@@ -1,6 +1,7 @@
 from extensions import db
 from datetime import datetime, timezone
-from sqlalchemy import Enum
+from sqlalchemy import Enum, CheckConstraint
+from sqlalchemy.sql import func
 
 
 # -------------------- FEES --------------------
@@ -15,10 +16,12 @@ class Fee(db.Model):
 
     status = db.Column(
         Enum("paid", "partial", "unpaid", name="fee_status"),
-        default="unpaid"
+        default="unpaid",
+        nullable=False
     )
 
-    due_date = db.Column(db.DateTime)
+    due_date = db.Column(db.DateTime, nullable=True)
+
     created_at = db.Column(
         db.DateTime,
         default=lambda: datetime.now(timezone.utc)
@@ -33,13 +36,31 @@ class Fee(db.Model):
 
     student = db.relationship("User", backref="fees")
 
-    # Relationship with Payment
     payments = db.relationship(
         "Payment",
         backref="fee",
         cascade="all, delete-orphan",
         lazy=True
     )
+
+    __table_args__ = (
+        CheckConstraint('paid_amount <= total_amount',
+                        name='check_paid_not_exceed'),
+    )
+
+    # --------------------
+    # Computed Properties
+    # --------------------
+
+    @property
+    def remaining_amount(self):
+        return self.total_amount - self.paid_amount
+
+    @property
+    def is_overdue(self):
+        if self.due_date and self.status != "paid":
+            return datetime.now(timezone.utc) > self.due_date
+        return False
 
 
 # -------------------- PAYMENTS --------------------
@@ -68,3 +89,4 @@ class Payment(db.Model):
         nullable=False,
         index=True
     )
+

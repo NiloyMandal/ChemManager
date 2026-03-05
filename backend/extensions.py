@@ -7,7 +7,7 @@ jwt = JWTManager()
 
 def get_user_id() -> int:
     """Return the current JWT identity as an integer.
-    
+
     The JWT sub claim is stored as a string (required by PyJWT >= 2.8),
     so this helper converts it back to int for use as a DB foreign key.
     """

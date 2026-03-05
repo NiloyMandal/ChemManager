@@ -1,8 +1,8 @@
 from flask import request
-from flask_restx import Namespace, Resource
+from flask_restx import Namespace, Resource, fields
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 
-from extensions import db, get_user_id
+from extensions import db
 from models import Model3D
 from schemas.model3d_schema import (
     UploadModelSchema,
@@ -12,18 +12,58 @@ from schemas.model3d_schema import (
 
 model_ns = Namespace("models", description="3D Visualization APIs")
 
+# =====================================================
+# RESTX MODELS (Documentation Only)
+# =====================================================
+
+upload_model_model = model_ns.model("UploadModel", {
+    "name": fields.String(required=True),
+    "molecule_name": fields.String,
+    "model_type": fields.String,
+    "file_url": fields.String(required=True),
+    "description": fields.String
+})
+
+model_model = model_ns.model("Model3D", {
+    "id": fields.Integer,
+    "name": fields.String,
+    "molecule_name": fields.String,
+    "model_type": fields.String,
+    "file_url": fields.String,
+    "description": fields.String
+})
+
+model_collection_model = model_ns.model("ModelCollectionResponse", {
+    "models": fields.List(fields.Nested(model_model))
+})
+
+upload_response_model = model_ns.model("UploadResponse", {
+    "message": fields.String,
+    "id": fields.Integer
+})
+
+message_response_model = model_ns.model("MessageResponse", {
+    "message": fields.String
+})
+
+# =====================================================
+# Marshmallow Schemas
+# =====================================================
+
 upload_schema = UploadModelSchema()
 model_schema = ModelSchema()
 collection_schema = ModelCollectionSchema()
 
-
-# ---------------------------------------------------
-# 1️⃣ Upload 3D Model (Teacher Only)
-# ---------------------------------------------------
+# =====================================================
+# Upload 3D Model (Teacher Only)
+# =====================================================
 
 @model_ns.route("/")
 class UploadModelAPI(Resource):
 
+    @model_ns.expect(upload_model_model)
+    @model_ns.marshal_with(upload_response_model, code=201)
+    @model_ns.response(403, "Unauthorized")
     @jwt_required()
     def post(self):
 
@@ -34,7 +74,7 @@ class UploadModelAPI(Resource):
 
         model = Model3D(
             **data,
-            uploaded_by=get_user_id()
+            uploaded_by=int(get_jwt_identity())
         )
 
         db.session.add(model)
@@ -43,13 +83,14 @@ class UploadModelAPI(Resource):
         return {"message": "3D model uploaded", "id": model.id}, 201
 
 
-# ---------------------------------------------------
-# 2️⃣ List All Models
-# ---------------------------------------------------
+# =====================================================
+# List All Models
+# =====================================================
 
 @model_ns.route("/all")
 class ListModelsAPI(Resource):
 
+    @model_ns.marshal_with(model_collection_model)
     @jwt_required()
     def get(self):
 
@@ -60,13 +101,15 @@ class ListModelsAPI(Resource):
         return collection_schema.dump(result), 200
 
 
-# ---------------------------------------------------
-# 3️⃣ Get Single Model
-# ---------------------------------------------------
+# =====================================================
+# Get / Delete Single Model
+# =====================================================
 
 @model_ns.route("/<int:model_id>")
 class ModelAPI(Resource):
 
+    @model_ns.marshal_with(model_model)
+    @model_ns.response(404, "Model not found")
     @jwt_required()
     def get(self, model_id):
 
@@ -76,6 +119,10 @@ class ModelAPI(Resource):
 
         return model_schema.dump(model), 200
 
+
+    @model_ns.marshal_with(message_response_model)
+    @model_ns.response(403, "Unauthorized")
+    @model_ns.response(404, "Model not found")
     @jwt_required()
     def delete(self, model_id):
 
@@ -90,27 +137,3 @@ class ModelAPI(Resource):
         db.session.commit()
 
         return {"message": "Model deleted"}, 200
-
-
-
-"""
-Important : 3D Visualization Module – Purpose and Responsibility
-
-This module supports the requirement:
-"As a tutor, I want to use 3D animated visualizations during lectures 
-so that I can clearly explain complex chemical structures and abstract concepts."
-
-Backend Responsibility:
-- Stores metadata of 3D molecular models (name, type, description).
-- Stores file location (file_url) of uploaded 3D model files (.glb, .gltf, .obj, etc.).
-- Enforces role-based access (only teacher can upload/delete models).
-- Provides API endpoints to retrieve model data for frontend rendering.
-
-Important:
-The backend does NOT generate or render 3D animations.
-Rendering, animation, rotation, zoom, and visualization are handled entirely 
-by the frontend (e.g., Three.js or other WebGL libraries).
-
-Thus, this module acts as a secure storage and retrieval layer for 
-3D structural resources used during lectures.
-"""

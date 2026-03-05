@@ -1,6 +1,6 @@
 from flask import request
-from flask_restx import Namespace, Resource
-from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
+from flask_restx import Namespace, Resource, fields
+from flask_jwt_extended import jwt_required, get_jwt
 
 from extensions import db
 from models import CoachingClass
@@ -9,19 +9,51 @@ from schemas.coaching_schema import (
     CoachingClassResponseSchema
 )
 
-
 coaching_ns = Namespace("coaching", description="Remote Coaching Session APIs")
+
+# =====================================================
+# RESTX MODELS (Documentation Only)
+# =====================================================
+
+coaching_create_model = coaching_ns.model("CoachingCreate", {
+    "class_name": fields.String(required=True),
+    "session_link": fields.String(required=True),
+    "scheduled_datetime": fields.DateTime(required=True)
+})
+
+coaching_response_model = coaching_ns.model("CoachingResponse", {
+    "id": fields.Integer,
+    "class_name": fields.String,
+    "session_link": fields.String,
+    "scheduled_datetime": fields.DateTime,
+    "created_at": fields.DateTime
+})
+
+coaching_list_response_model = coaching_ns.model("CoachingListResponse", {
+    "sessions": fields.List(fields.Nested(coaching_response_model))
+})
+
+message_response_model = coaching_ns.model("MessageResponse", {
+    "message": fields.String
+})
+
+# =====================================================
+# Marshmallow Schemas
+# =====================================================
 
 create_schema = CoachingClassCreateSchema()
 response_schema = CoachingClassResponseSchema()
 
+# =====================================================
+#   Tutor Create Coaching Session
+# =====================================================
 
-# ---------------------------------------------------
-# 1️⃣ Tutor Create Coaching Session
-# ---------------------------------------------------
 @coaching_ns.route("/")
 class CreateCoachingClassAPI(Resource):
 
+    @coaching_ns.expect(coaching_create_model)
+    @coaching_ns.marshal_with(coaching_response_model, code=201)
+    @coaching_ns.response(403, "Only tutor can create sessions")
     @jwt_required()
     def post(self):
 
@@ -39,15 +71,17 @@ class CreateCoachingClassAPI(Resource):
         db.session.add(session)
         db.session.commit()
 
-        return response_schema.dump(session), 201
+        return session, 201
 
 
-# ---------------------------------------------------
-# 2️⃣ Student View All Sessions (Live + Recorded)
-# ---------------------------------------------------
+# =====================================================
+#   Student View All Sessions
+# =====================================================
+
 @coaching_ns.route("/all")
 class ListCoachingClassesAPI(Resource):
 
+    @coaching_ns.marshal_with(coaching_list_response_model)
     @jwt_required()
     def get(self):
 
@@ -55,20 +89,18 @@ class ListCoachingClassesAPI(Resource):
             CoachingClass.scheduled_datetime.desc()
         ).all()
 
-        return {
-            "sessions": [
-                response_schema.dump(s)
-                for s in sessions
-            ]
-        }, 200
+        return {"sessions": sessions}, 200
 
 
-# ---------------------------------------------------
-# 3️⃣ Get Single Session
-# ---------------------------------------------------
+# =====================================================
+#   Get Single Session
+# =====================================================
+
 @coaching_ns.route("/<int:session_id>")
 class GetCoachingClassAPI(Resource):
 
+    @coaching_ns.marshal_with(coaching_response_model)
+    @coaching_ns.response(404, "Session not found")
     @jwt_required()
     def get(self, session_id):
 
@@ -77,15 +109,19 @@ class GetCoachingClassAPI(Resource):
         if not session:
             return {"message": "Session not found"}, 404
 
-        return response_schema.dump(session), 200
+        return session, 200
 
 
-# ---------------------------------------------------
-# 4️⃣ Delete Session (Tutor Only)
-# ---------------------------------------------------
+# =====================================================
+#   Delete Session (Tutor Only)
+# =====================================================
+
 @coaching_ns.route("/<int:session_id>")
 class DeleteCoachingClassAPI(Resource):
 
+    @coaching_ns.marshal_with(message_response_model)
+    @coaching_ns.response(403, "Only tutor allowed")
+    @coaching_ns.response(404, "Session not found")
     @jwt_required()
     def delete(self, session_id):
 
@@ -101,3 +137,4 @@ class DeleteCoachingClassAPI(Resource):
         db.session.commit()
 
         return {"message": "Session deleted"}, 200
+

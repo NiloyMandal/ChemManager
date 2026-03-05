@@ -1,5 +1,7 @@
-from extensions import db 
+from extensions import db
 from datetime import datetime, timezone
+
+
 # -------------------- ASSIGNMENT --------------------
 
 class Assignment(db.Model):
@@ -7,10 +9,15 @@ class Assignment(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     title = db.Column(db.String(120), nullable=False)
-    level = db.Column(db.Integer)  # 1–5
+    level = db.Column(db.Integer, nullable=False)
     deadline = db.Column(db.DateTime)
 
-    created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
+    allow_multiple_attempts = db.Column(db.Boolean, default=False)
+
+    created_at = db.Column(
+        db.DateTime,
+        default=lambda: datetime.now(timezone.utc)
+    )
 
     created_by = db.Column(db.Integer, db.ForeignKey("users.id"))
     tutor = db.relationship("User")
@@ -24,11 +31,24 @@ class Question(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     text = db.Column(db.Text, nullable=False)
 
-    assignment_id = db.Column(db.Integer, db.ForeignKey("assignments.id"))
+    marks = db.Column(db.Float, default=1.0)
+    negative_marks = db.Column(db.Float, default=0.0)
+
+    assignment_id = db.Column(
+        db.Integer,
+        db.ForeignKey("assignments.id"),
+        nullable=False
+    )
+
     assignment = db.relationship("Assignment", backref="questions")
 
-    created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
+    created_at = db.Column(
+        db.DateTime,
+        default=lambda: datetime.now(timezone.utc)
+    )
 
+
+# -------------------- ANSWER OPTION --------------------
 
 class AnswerOption(db.Model):
     __tablename__ = "answer_options"
@@ -37,22 +57,49 @@ class AnswerOption(db.Model):
     option_text = db.Column(db.String(255), nullable=False)
     is_correct = db.Column(db.Boolean, default=False)
 
-    question_id = db.Column(db.Integer, db.ForeignKey("questions.id"), nullable=False)
+    question_id = db.Column(
+        db.Integer,
+        db.ForeignKey("questions.id"),
+        nullable=False
+    )
+
     question = db.relationship("Question", backref="options")
 
 
-# -------------------- PERFORMANCE --------------------
+# -------------------- Assignment Score --------------------
 
-class Performance(db.Model):
-    __tablename__ = "performance"
+class AssignmentAttempt(db.Model):
+    __tablename__ = "assignment_attempts"
 
     id = db.Column(db.Integer, primary_key=True)
-    score = db.Column(db.Float)
 
-    student_id = db.Column(db.Integer, db.ForeignKey("users.id"), index=True)
-    question_id = db.Column(db.Integer, db.ForeignKey("questions.id"))
+    student_id = db.Column(
+        db.Integer,
+        db.ForeignKey("users.id"),
+        nullable=False,
+        index=True
+    )
 
-    created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
+    assignment_id = db.Column(
+        db.Integer,
+        db.ForeignKey("assignments.id"),
+        nullable=False,
+        index=True
+    )
 
-    student = db.relationship("User", backref="performances")
-    question = db.relationship("Question")
+    attempt_number = db.Column(db.Integer, default=1)
+
+    score = db.Column(db.Float, nullable=False)
+    max_score = db.Column(db.Float, nullable=False)
+
+    percentage = db.Column(db.Float)
+
+    attempted_at = db.Column(
+        db.DateTime,
+        default=lambda: datetime.now(timezone.utc)
+    )
+
+    # Relationships
+    student = db.relationship("User", backref="assignment_attempts")
+    assignment = db.relationship("Assignment", backref="attempts")
+

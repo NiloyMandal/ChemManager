@@ -1,8 +1,9 @@
 from flask import request
-from flask_restx import Namespace, Resource
+from flask_restx import Namespace, Resource, fields
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
+from sqlalchemy import func
 
-from extensions import db, get_user_id
+from extensions import db
 from models import Fee, Payment, User
 from schemas.fee_schema import (
     CreateFeeSchema,
@@ -13,19 +14,94 @@ from schemas.fee_schema import (
 
 fees_ns = Namespace("fees", description="Fee Management APIs")
 
+# =====================================================
+# RESTX MODELS (Documentation Only)
+# =====================================================
+
+create_fee_model = fees_ns.model("CreateFee", {
+    "student_id": fields.Integer(required=True),
+    "total_amount": fields.Float(required=True),
+    "due_date": fields.DateTime
+})
+
+record_payment_model = fees_ns.model("RecordPayment", {
+    "amount": fields.Float(required=True)
+})
+
+fee_summary_model = fees_ns.model("FeeSummary", {
+    "fee_id": fields.Integer,
+    "student_id": fields.Integer,
+    "student_name": fields.String,
+    "total_amount": fields.Float,
+    "paid_amount": fields.Float,
+    "remaining_amount": fields.Float,
+    "status": fields.String,
+    "due_date": fields.DateTime,
+    "is_overdue": fields.Boolean,
+    "created_at": fields.DateTime
+})
+
+payment_model = fees_ns.model("Payment", {
+    "payment_id": fields.Integer,
+    "amount": fields.Float,
+    "paid_at": fields.DateTime,
+    "recorded_by": fields.Integer
+})
+
+fee_detail_model = fees_ns.inherit("FeeDetail", fee_summary_model, {
+    "payments": fields.List(fields.Nested(payment_model))
+})
+
+financial_summary_model = fees_ns.model("FinancialSummary", {
+    "total_assigned": fields.Float,
+    "total_collected": fields.Float,
+    "total_outstanding": fields.Float,
+    "paid_records": fields.Integer,
+    "partial_records": fields.Integer,
+    "unpaid_records": fields.Integer
+})
+
+fee_list_model = fees_ns.model("FeeListResponse", {
+    "fees": fields.List(fields.Nested(fee_summary_model))
+})
+
+message_response_model = fees_ns.model("MessageResponse", {
+    "message": fields.String
+})
+
+create_fee_response_model = fees_ns.model("CreateFeeResponse", {
+    "message": fields.String,
+    "fee_id": fields.Integer
+})
+
+record_payment_response_model = fees_ns.model("RecordPaymentResponse", {
+    "message": fields.String,
+    "total_paid": fields.Float,
+    "remaining_amount": fields.Float,
+    "status": fields.String
+})
+
+# =====================================================
+# Marshmallow Schemas
+# =====================================================
+
 create_fee_schema = CreateFeeSchema()
 payment_schema = RecordPaymentSchema()
 fee_summary_schema = FeeSummarySchema()
 fee_detail_schema = FeeDetailSchema()
 
 
-# ---------------------------------------------------
-# 1️⃣ CREATE FEE RECORD
-# ---------------------------------------------------
+# =====================================================
+# CREATE FEE RECORD
+# =====================================================
 
 @fees_ns.route("")
 class CreateFeeAPI(Resource):
 
+    @fees_ns.expect(create_fee_model)
+    @fees_ns.marshal_with(create_fee_response_model, code=201)
+    @fees_ns.response(403, "Unauthorized")
+    @fees_ns.response(404, "Student not found")
     @jwt_required()
     def post(self):
 
@@ -52,13 +128,18 @@ class CreateFeeAPI(Resource):
         return {"message": "Fee record created", "fee_id": fee.id}, 201
 
 
-# ---------------------------------------------------
-# 2️⃣ RECORD PAYMENT
-# ---------------------------------------------------
+# =====================================================
+# RECORD PAYMENT
+# =====================================================
 
 @fees_ns.route("/<int:fee_id>/pay")
 class RecordPaymentAPI(Resource):
 
+    @fees_ns.expect(record_payment_model)
+    @fees_ns.marshal_with(record_payment_response_model, code=201)
+    @fees_ns.response(403, "Unauthorized")
+    @fees_ns.response(404, "Fee not found")
+    @fees_ns.response(400, "Payment exceeds total fee")
     @jwt_required()
     def post(self, fee_id):
 
@@ -70,43 +151,52 @@ class RecordPaymentAPI(Resource):
             return {"message": "Fee not found"}, 404
 
         data = payment_schema.load(request.get_json())
+        teacher_id = int(get_jwt_identity())
 
-        teacher_id = get_user_id()
+        if fee.paid_amount + data["amount"] > fee.total_amount:
+            return {"message": "Payment exceeds total fee"}, 400
 
-        payment = Payment(
-            amount=data["amount"],
-            recorded_by=teacher_id,
-            fee_id=fee.id
-        )
+        try:
+            payment = Payment(
+                amount=data["amount"],
+                recorded_by=teacher_id,
+                fee_id=fee.id
+            )
 
-        db.session.add(payment)
+            db.session.add(payment)
 
-        # Update fee record
-        fee.paid_amount += data["amount"]
+            fee.paid_amount += data["amount"]
 
-        if fee.paid_amount >= fee.total_amount:
-            fee.status = "paid"
-        elif fee.paid_amount > 0:
-            fee.status = "partial"
-        else:
-            fee.status = "unpaid"
+            if fee.paid_amount == fee.total_amount:
+                fee.status = "paid"
+            elif fee.paid_amount > 0:
+                fee.status = "partial"
+            else:
+                fee.status = "unpaid"
 
-        db.session.commit()
+            db.session.commit()
+
+        except Exception:
+            db.session.rollback()
+            return {"message": "Payment failed"}, 500
 
         return {
             "message": "Payment recorded",
             "total_paid": fee.paid_amount,
+            "remaining_amount": fee.remaining_amount,
             "status": fee.status
         }, 201
 
 
-# ---------------------------------------------------
-# 3️⃣ GET ALL FEES (Tutor)
-# ---------------------------------------------------
+# =====================================================
+# GET ALL FEES (Tutor)
+# =====================================================
 
 @fees_ns.route("/all")
 class GetAllFeesAPI(Resource):
 
+    @fees_ns.marshal_list_with(fee_summary_model)
+    @fees_ns.response(403, "Unauthorized")
     @jwt_required()
     def get(self):
 
@@ -124,18 +214,21 @@ class GetAllFeesAPI(Resource):
         return fee_summary_schema.dump(fees, many=True), 200
 
 
-# ---------------------------------------------------
-# 4️⃣ GET SINGLE FEE
-# ---------------------------------------------------
+# =====================================================
+# GET SINGLE FEE
+# =====================================================
 
 @fees_ns.route("/<int:fee_id>")
 class FeeDetailAPI(Resource):
 
+    @fees_ns.marshal_with(fee_detail_model)
+    @fees_ns.response(404, "Fee not found")
+    @fees_ns.response(403, "Unauthorized")
     @jwt_required()
     def get(self, fee_id):
 
         role = get_jwt().get("role")
-        user_id = get_user_id()
+        user_id = int(get_jwt_identity())
 
         fee = Fee.query.get(fee_id)
         if not fee:
@@ -158,53 +251,59 @@ class FeeDetailAPI(Resource):
         return result, 200
 
 
-# ---------------------------------------------------
-# 5️⃣ STUDENT VIEW OWN FEES
-# ---------------------------------------------------
+# =====================================================
+# STUDENT VIEW OWN FEES
+# =====================================================
 
 @fees_ns.route("/my")
 class MyFeesAPI(Resource):
 
+    @fees_ns.marshal_list_with(fee_summary_model)
+    @fees_ns.response(403, "Unauthorized")
     @jwt_required()
     def get(self):
 
         if get_jwt().get("role") != "student":
             return {"message": "Unauthorized"}, 403
 
-        student_id = get_user_id()
+        student_id = int(get_jwt_identity())
 
         fees = Fee.query.filter_by(student_id=student_id).all()
 
         return fee_summary_schema.dump(fees, many=True), 200
 
 
-# ---------------------------------------------------
-# 6️⃣ FEE SUMMARY STATISTICS (Tutor)
-# ---------------------------------------------------
+# =====================================================
+# FINANCIAL SUMMARY
+# =====================================================
 
 @fees_ns.route("/summary")
-class FeeSummaryStatsAPI(Resource):
+class FinancialSummaryAPI(Resource):
 
+    @fees_ns.marshal_with(financial_summary_model)
+    @fees_ns.response(403, "Unauthorized")
     @jwt_required()
     def get(self):
 
         if get_jwt().get("role") != "teacher":
             return {"message": "Unauthorized"}, 403
 
-        fees = Fee.query.all()
+        total_assigned = db.session.query(
+            func.coalesce(func.sum(Fee.total_amount), 0)
+        ).scalar()
 
-        total_assigned = sum(f.total_amount for f in fees)
-        total_collected = sum(f.paid_amount for f in fees)
+        total_collected = db.session.query(
+            func.coalesce(func.sum(Fee.paid_amount), 0)
+        ).scalar()
+
         total_outstanding = total_assigned - total_collected
-        paid_count = sum(1 for f in fees if f.status == "paid")
-        partial_count = sum(1 for f in fees if f.status == "partial")
-        unpaid_count = sum(1 for f in fees if f.status == "unpaid")
 
         return {
-            "total_assigned": total_assigned,
-            "total_collected": total_collected,
-            "total_outstanding": total_outstanding,
-            "paid_count": paid_count,
-            "partial_count": partial_count,
-            "unpaid_count": unpaid_count,
+            "total_assigned": float(total_assigned),
+            "total_collected": float(total_collected),
+            "total_outstanding": float(total_outstanding),
+            "paid_records": Fee.query.filter_by(status="paid").count(),
+            "partial_records": Fee.query.filter_by(status="partial").count(),
+            "unpaid_records": Fee.query.filter_by(status="unpaid").count()
         }, 200
+
