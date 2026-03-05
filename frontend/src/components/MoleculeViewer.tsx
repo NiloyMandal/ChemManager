@@ -95,6 +95,7 @@ function Atom({
   const config = ELEMENTS[elem] || ELEMENTS["C"];
   const { atomGeometry, baseAtomMaterial } = useSharedResources();
   const meshRef = useRef<THREE.Mesh>(null);
+  const tempVec = useRef(new THREE.Vector3());
 
   // Smoothly animate position based on explosion factor
   useFrame((state, delta) => {
@@ -105,7 +106,7 @@ function Atom({
 
       // Linear interpolation for smooth movement
       meshRef.current.position.lerp(
-        new THREE.Vector3(targetX, targetY, targetZ),
+        tempVec.current.set(targetX, targetY, targetZ),
         delta * 10,
       );
     }
@@ -178,23 +179,29 @@ function Bond({
 }) {
   const { bondGeometry } = useSharedResources();
   const meshRef = useRef<THREE.Mesh>(null);
+  const tempS = useRef(new THREE.Vector3());
+  const tempE = useRef(new THREE.Vector3());
+  const tempDir = useRef(new THREE.Vector3());
+  const tempPos = useRef(new THREE.Vector3());
+  const tempQuat = useRef(new THREE.Quaternion());
+  const upVec = useRef(new THREE.Vector3(0, 1, 0));
 
   useFrame((state, delta) => {
     if (meshRef.current) {
       // Calculate exploded positions
-      const s = new THREE.Vector3(...start).multiplyScalar(explosion);
-      const e = new THREE.Vector3(...end).multiplyScalar(explosion);
+      const s = tempS.current.set(...start).multiplyScalar(explosion);
+      const e = tempE.current.set(...end).multiplyScalar(explosion);
 
-      const direction = new THREE.Vector3().subVectors(e, s);
+      const direction = tempDir.current.subVectors(e, s);
       const length = direction.length();
 
       // Position is midpoint
-      const pos = new THREE.Vector3().addVectors(s, e).multiplyScalar(0.5);
+      const pos = tempPos.current.addVectors(s, e).multiplyScalar(0.5);
 
       // Orientation
-      const quaternion = new THREE.Quaternion();
+      const quaternion = tempQuat.current;
       quaternion.setFromUnitVectors(
-        new THREE.Vector3(0, 1, 0),
+        upVec.current.set(0, 1, 0),
         direction.normalize(),
       );
 

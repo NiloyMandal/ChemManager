@@ -4,14 +4,14 @@ import { signIn } from "@/auth";
 import { AuthError } from "next-auth";
 import { LoginSchema, RegisterSchema } from "@/lib/validation";
 
+const BACKEND_URL = process.env.BACKEND_URL || "http://127.0.0.1:5000";
+
 export async function login(
   _prevState: string | undefined,
   formData: FormData,
 ) {
   const email = formData.get("email");
   const password = formData.get("password");
-
-  console.log("[Login Action] Attempting login for:", email);
 
   const parsed = LoginSchema.safeParse({
     email,
@@ -20,12 +20,10 @@ export async function login(
 
   if (!parsed.success) {
     const errorMsg = parsed.error.issues.map((e) => e.message).join(", ");
-    console.error("[Login Action] Validation failed:", errorMsg);
     return errorMsg;
   }
 
   try {
-    console.log("[Login Action] Calling signIn with credentials");
     await signIn("credentials", {
       email: parsed.data.email,
       password: parsed.data.password,
@@ -33,7 +31,6 @@ export async function login(
     });
     return "Success";
   } catch (error) {
-    console.error("[Login Action] Sign in error:", error);
     if (error instanceof AuthError) {
       switch (error.type) {
         case "CredentialsSignin":
@@ -67,8 +64,6 @@ export async function register(
   const fullName = formData.get("fullName");
   const role = (formData.get("role") || "STUDENT") as string;
 
-  console.log("[Register Action] Attempting registration for:", email);
-
   const parsed = RegisterSchema.safeParse({
     email,
     password,
@@ -78,14 +73,12 @@ export async function register(
 
   if (!parsed.success) {
     const errorMsg = parsed.error.issues.map((e) => e.message).join(", ");
-    console.error("[Register Action] Validation failed:", errorMsg);
     return errorMsg;
   }
 
   try {
     // Server action runs server-side — must use absolute URL (proxy only handles client requests)
-    console.log("[Register Action] Calling backend registration API");
-    const res = await fetch("http://127.0.0.1:5000/api/auth/register", {
+    const res = await fetch(`${BACKEND_URL}/api/auth/register`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -96,15 +89,10 @@ export async function register(
       }),
     });
 
-    console.log("[Register Action] Backend response status:", res.status);
-
     if (!res.ok) {
       const errorData = await res.json().catch(() => ({}));
-      console.error("[Register Action] Registration failed:", res.status, errorData);
       return errorData.message || "Registration failed.";
     }
-
-    console.log("[Register Action] Registration successful, attempting login");
 
     await signIn("credentials", {
       email: parsed.data.email,
@@ -113,7 +101,6 @@ export async function register(
     });
     return "Success";
   } catch (error) {
-    console.error("[Register Action] Registration error:", error);
     const errorMessage = error instanceof Error ? error.message : String(error);
     
     // Check for connection errors

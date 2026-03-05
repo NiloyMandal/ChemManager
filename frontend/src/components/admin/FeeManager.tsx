@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useCallback, useState } from "react";
 import {
   Wallet,
   Clock,
@@ -8,6 +8,8 @@ import {
   Search,
   ArrowUpDown,
   BellRing,
+  PlusCircle,
+  FileText,
 } from "lucide-react";
 import { useSession } from "next-auth/react";
 import { Modal } from "./Modals";
@@ -47,6 +49,36 @@ export default function FeeManager({
   const [selectedFee, setSelectedFee] = useState<FeeRecord | null>(null);
   const [paymentAmount, setPaymentAmount] = useState("");
   const [paymentLoading, setPaymentLoading] = useState(false);
+  const [createLoading, setCreateLoading] = useState(false);
+  const [summaryLoading, setSummaryLoading] = useState(false);
+  const [createFeeForm, setCreateFeeForm] = useState({
+    studentId: "",
+    totalAmount: "",
+    dueDate: "",
+  });
+  const [feeSummary, setFeeSummary] = useState<{
+    total_assigned: number;
+    total_collected: number;
+    total_outstanding: number;
+    paid_count: number;
+    partial_count: number;
+    unpaid_count: number;
+  } | null>(null);
+  const [detailModalOpen, setDetailModalOpen] = useState(false);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [feeDetail, setFeeDetail] = useState<{
+    fee_id?: number;
+    total_amount?: number;
+    paid_amount?: number;
+    status?: string;
+    due_date?: string;
+    payments?: Array<{
+      payment_id: number;
+      amount: number;
+      paid_at: string;
+      recorded_by: number;
+    }>;
+  } | null>(null);
   const [sortKey, setSortKey] = useState<SortKey>("name");
   const [sortDir, setSortDir] = useState<SortDir>("asc");
 
@@ -73,6 +105,118 @@ export default function FeeManager({
   const totalDue = fees.reduce((a, f) => a + f.due, 0);
   const overdueCount = fees.filter((f) => f.status === "Overdue").length;
 
+  const loadSummary = useCallback(async () => {
+    setSummaryLoading(true);
+    try {
+      const res = await fetch("/backend/api/fees/summary", {
+        headers: {
+          Authorization: `Bearer ${session?.user?.token}`,
+        },
+      });
+
+      if (res.ok) {
+        setFeeSummary(await res.json());
+        setSummaryLoading(false);
+        return;
+      }
+    } catch {}
+
+    const paidCount = fees.filter((f) => f.status === "Paid").length;
+    const partialCount = fees.filter((f) => f.status === "Pending").length;
+    const unpaidCount = fees.filter((f) => f.status === "Overdue").length;
+    setFeeSummary({
+      total_assigned: fees.reduce((a, f) => a + f.amount, 0),
+      total_collected: totalCollected,
+      total_outstanding: totalDue,
+      paid_count: paidCount,
+      partial_count: partialCount,
+      unpaid_count: unpaidCount,
+    });
+    setSummaryLoading(false);
+  }, [session?.user?.token, fees, totalCollected, totalDue]);
+
+  const createFeeRecord = async () => {
+    const studentId = Number(createFeeForm.studentId);
+    const totalAmount = Number(createFeeForm.totalAmount);
+
+    if (!studentId || !totalAmount) return;
+
+    setCreateLoading(true);
+    try {
+      const res = await fetch("/backend/api/fees", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session?.user?.token}`,
+        },
+        body: JSON.stringify({
+          student_id: studentId,
+          total_amount: totalAmount,
+          due_date: createFeeForm.dueDate || null,
+        }),
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        showToast(`Error: ${err.message ?? res.status}`);
+        setCreateLoading(false);
+        return;
+      }
+
+      const createdDate = new Date().toLocaleDateString("en-IN", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      });
+
+      setFees((prev) => [
+        {
+          id: Date.now(),
+          name: `Student #${studentId}`,
+          roll: `STU-${String(studentId).padStart(4, "0")}`,
+          amount: totalAmount,
+          paid: 0,
+          due: totalAmount,
+          status: "Overdue",
+          lastPayment: createdDate,
+        },
+        ...prev,
+      ]);
+
+      setCreateFeeForm({ studentId: "", totalAmount: "", dueDate: "" });
+      showToast("✅ Fee record created");
+      loadSummary();
+    } catch {
+      showToast("Network error — could not create fee record.");
+    } finally {
+      setCreateLoading(false);
+    }
+  };
+
+  const viewFeeDetails = async (fee: FeeRecord) => {
+    setDetailModalOpen(true);
+    setDetailLoading(true);
+    setFeeDetail(null);
+
+    try {
+      const res = await fetch(`/backend/api/fees/${fee.id}`, {
+        headers: { Authorization: `Bearer ${session?.user?.token}` },
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        showToast(`Error: ${err.message ?? res.status}`);
+        return;
+      }
+
+      setFeeDetail(await res.json());
+    } catch {
+      showToast("Failed to fetch fee details");
+    } finally {
+      setDetailLoading(false);
+    }
+  };
+
   const openPayment = (f: FeeRecord) => {
     setSelectedFee(f);
     setPaymentAmount("");
@@ -80,8 +224,12 @@ export default function FeeManager({
   };
 
   const recordPayment = async () => {
-    const amount = parseInt(paymentAmount);
-    if (!selectedFee || !amount || amount <= 0) return;
+    const amount = Number(paymentAmount);
+    if (!selectedFee || !Number.isFinite(amount) || amount <= 0) return;
+    if (amount > selectedFee.due) {
+      showToast("Amount exceeds outstanding balance");
+      return;
+    }
 
     setPaymentLoading(true);
     try {
@@ -139,6 +287,10 @@ export default function FeeManager({
 
   const overdueStudents = fees.filter((f) => f.status === "Overdue");
 
+  React.useEffect(() => {
+    loadSummary();
+  }, [loadSummary]);
+
   const SortIcon = ({ col }: { col: SortKey }) => (
     <ArrowUpDown
       className={`w-3 h-3 inline ml-1 ${sortKey === col ? "text-indigo-600" : "text-slate-300"}`}
@@ -149,14 +301,90 @@ export default function FeeManager({
     <div className="space-y-6 max-w-7xl mx-auto">
       <div className="flex items-center justify-between flex-wrap gap-3">
         <h2 className="text-2xl font-bold text-slate-800">Fee Management</h2>
-        {overdueStudents.length > 0 && (
+        <div className="flex items-center gap-2 flex-wrap">
+          {overdueStudents.length > 0 && (
+            <button
+              onClick={() => setRemindModalOpen(true)}
+              className="flex items-center gap-2 px-4 py-2 bg-red-50 text-red-600 border border-red-200 rounded-lg text-sm font-bold hover:bg-red-100 transition-colors">
+              <BellRing className="w-4 h-4" />
+              Remind All Overdue ({overdueStudents.length})
+            </button>
+          )}
           <button
-            onClick={() => setRemindModalOpen(true)}
-            className="flex items-center gap-2 px-4 py-2 bg-red-50 text-red-600 border border-red-200 rounded-lg text-sm font-bold hover:bg-red-100 transition-colors">
-            <BellRing className="w-4 h-4" />
-            Remind All Overdue ({overdueStudents.length})
+            onClick={createFeeRecord}
+            disabled={
+              createLoading ||
+              !createFeeForm.studentId ||
+              !createFeeForm.totalAmount
+            }
+            className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white border border-indigo-600 rounded-lg text-sm font-bold hover:bg-indigo-700 disabled:opacity-50 transition-colors">
+            <PlusCircle className="w-4 h-4" />
+            {createLoading ? "Creating..." : "Create Fee"}
           </button>
-        )}
+        </div>
+      </div>
+
+      <div className="bg-white p-4 rounded-xl border shadow-sm grid md:grid-cols-3 gap-3">
+        <input
+          type="number"
+          value={createFeeForm.studentId}
+          onChange={(e) =>
+            setCreateFeeForm((f) => ({ ...f, studentId: e.target.value }))
+          }
+          placeholder="Student ID"
+          className="px-3 py-2 border rounded-lg text-sm"
+        />
+        <input
+          type="number"
+          value={createFeeForm.totalAmount}
+          onChange={(e) =>
+            setCreateFeeForm((f) => ({ ...f, totalAmount: e.target.value }))
+          }
+          placeholder="Total Amount"
+          className="px-3 py-2 border rounded-lg text-sm"
+        />
+        <input
+          type="date"
+          value={createFeeForm.dueDate}
+          onChange={(e) =>
+            setCreateFeeForm((f) => ({ ...f, dueDate: e.target.value }))
+          }
+          className="px-3 py-2 border rounded-lg text-sm"
+        />
+      </div>
+
+      <div className="bg-white p-4 rounded-xl border shadow-sm">
+        <div className="flex items-center justify-between mb-2">
+          <h3 className="font-bold text-slate-800">Financial Summary</h3>
+          {summaryLoading && (
+            <span className="text-xs text-slate-400">Updating...</span>
+          )}
+        </div>
+        <div className="grid md:grid-cols-3 gap-4 text-sm">
+          <div>
+            <p className="text-slate-500">Assigned</p>
+            <p className="font-bold text-slate-800">
+              ₹ {(feeSummary?.total_assigned ?? 0).toLocaleString()}
+            </p>
+          </div>
+          <div>
+            <p className="text-slate-500">Collected</p>
+            <p className="font-bold text-emerald-700">
+              ₹ {(feeSummary?.total_collected ?? 0).toLocaleString()}
+            </p>
+          </div>
+          <div>
+            <p className="text-slate-500">Outstanding</p>
+            <p className="font-bold text-red-700">
+              ₹ {(feeSummary?.total_outstanding ?? 0).toLocaleString()}
+            </p>
+          </div>
+        </div>
+        <div className="grid md:grid-cols-3 gap-4 text-xs text-slate-500 mt-3">
+          <p>Paid: {feeSummary?.paid_count ?? 0}</p>
+          <p>Partial: {feeSummary?.partial_count ?? 0}</p>
+          <p>Unpaid: {feeSummary?.unpaid_count ?? 0}</p>
+        </div>
       </div>
 
       {/* Summary cards */}
@@ -253,13 +481,14 @@ export default function FeeManager({
                 Last Payment <SortIcon col="lastPayment" />
               </th>
               <th className="px-6 py-4">Action</th>
+              <th className="px-6 py-4">Detail</th>
             </tr>
           </thead>
           <tbody className="divide-y">
             {filtered.length === 0 ? (
               <tr>
                 <td
-                  colSpan={7}
+                  colSpan={8}
                   className="px-6 py-12 text-center text-slate-400">
                   <Wallet className="w-10 h-10 mx-auto mb-2 opacity-40" />
                   <p className="font-medium">No records found</p>
@@ -305,6 +534,14 @@ export default function FeeManager({
                       </button>
                     )}
                   </td>
+                  <td className="px-6 py-4">
+                    <button
+                      onClick={() => viewFeeDetails(f)}
+                      className="px-3 py-1.5 bg-slate-100 text-slate-700 rounded-lg text-xs font-bold hover:bg-slate-200 inline-flex items-center gap-1.5">
+                      <FileText className="w-3.5 h-3.5" />
+                      View
+                    </button>
+                  </td>
                 </tr>
               ))
             )}
@@ -349,6 +586,65 @@ export default function FeeManager({
                 className="flex-1 px-4 py-2 bg-indigo-600 text-white rounded-lg font-bold hover:bg-indigo-700 disabled:opacity-60 disabled:cursor-not-allowed">
                 {paymentLoading ? "Saving…" : "Record Payment"}
               </button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      <Modal
+        isOpen={detailModalOpen}
+        onClose={() => setDetailModalOpen(false)}
+        title="Fee Details">
+        {detailLoading ? (
+          <div className="py-6 text-sm text-slate-400">Loading details...</div>
+        ) : !feeDetail ? (
+          <div className="py-6 text-sm text-slate-500">
+            No details available.
+          </div>
+        ) : (
+          <div className="space-y-4 text-sm">
+            <div className="grid grid-cols-2 gap-2 text-slate-600">
+              <p>
+                <span className="font-semibold text-slate-800">Fee ID:</span>{" "}
+                {feeDetail.fee_id ?? "-"}
+              </p>
+              <p>
+                <span className="font-semibold text-slate-800">Status:</span>{" "}
+                {feeDetail.status ?? "-"}
+              </p>
+              <p>
+                <span className="font-semibold text-slate-800">Total:</span> ₹
+                {(feeDetail.total_amount ?? 0).toLocaleString()}
+              </p>
+              <p>
+                <span className="font-semibold text-slate-800">Paid:</span> ₹
+                {(feeDetail.paid_amount ?? 0).toLocaleString()}
+              </p>
+            </div>
+
+            <div>
+              <p className="font-semibold text-slate-800 mb-2">
+                Payment History
+              </p>
+              {!feeDetail.payments || feeDetail.payments.length === 0 ? (
+                <p className="text-slate-500">No payments recorded yet.</p>
+              ) : (
+                <ul className="divide-y border rounded-lg max-h-48 overflow-auto">
+                  {feeDetail.payments.map((payment) => (
+                    <li
+                      key={payment.payment_id}
+                      className="px-3 py-2 flex justify-between items-center">
+                      <span>
+                        ₹{payment.amount.toLocaleString()} · by #
+                        {payment.recorded_by}
+                      </span>
+                      <span className="text-xs text-slate-400">
+                        {new Date(payment.paid_at).toLocaleString("en-IN")}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           </div>
         )}

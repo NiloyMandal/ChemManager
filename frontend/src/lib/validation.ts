@@ -6,12 +6,12 @@ import { z } from "zod";
 // Authentication schemas
 export const LoginSchema = z.object({
   email: z.string().email("Invalid email address"),
-  password: z.string().min(4, "Password must be at least 4 characters"),
+  password: z.string().min(6, "Password must be at least 6 characters"),
 });
 
 export const RegisterSchema = LoginSchema.extend({
   fullName: z.string().min(2, "Full name must be at least 2 characters"),
-  role: z.enum(["STUDENT", "ADMIN", "PARENT"]).default("STUDENT"),
+  role: z.enum(["STUDENT", "PARENT"]).default("STUDENT"),
 });
 
 export const ProfileUpdateSchema = z.object({

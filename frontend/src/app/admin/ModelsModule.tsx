@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { useSession } from "next-auth/react";
 import {
   Cuboid,
@@ -41,7 +41,7 @@ export function ModelsModule({
     file_url: "",
   });
 
-  const headers = { Authorization: `Bearer ${token}` };
+  const headers = useMemo(() => (token ? { Authorization: `Bearer ${token}` } : {}), [token]);
 
   const fetchModels = useCallback(async () => {
     if (!token) return;
@@ -54,11 +54,10 @@ export function ModelsModule({
       setModels(data.models ?? []);
     } catch (e) {
       setError("Failed to load 3D models from server.");
-      console.error(e);
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, [token, headers]);
 
   useEffect(() => {
     fetchModels();
@@ -86,6 +85,7 @@ export function ModelsModule({
   };
 
   const handleDelete = async (id: number, name: string) => {
+    if (!window.confirm(`Are you sure you want to delete "${name}"? This cannot be undone.`)) return;
     try {
       const res = await fetch(`/backend/api/models/${id}`, {
         method: "DELETE",

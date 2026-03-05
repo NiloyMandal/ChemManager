@@ -1,6 +1,12 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useRef } from "react";
+import React, {
+  useState,
+  useEffect,
+  useCallback,
+  useRef,
+  useMemo,
+} from "react";
 import { useSession } from "next-auth/react";
 import {
   BookOpen,
@@ -88,7 +94,7 @@ function QuizView({
 
   const handleNext = () => {
     if (isLast) {
-      onDone(totalScore + (result?.correct ? 0 : 0), answered.current);
+      onDone(totalScore, answered.current);
     } else {
       setQIndex((i) => i + 1);
       setSelectedOption(null);
@@ -214,7 +220,10 @@ export default function AssignmentsPage() {
     total: number;
   } | null>(null);
 
-  const headers = { Authorization: `Bearer ${token}` };
+  const headers = useMemo(
+    () => ({ Authorization: `Bearer ${token}` }),
+    [token],
+  );
 
   // Fetch performance summary
   const fetchPerformance = useCallback(async () => {
@@ -225,7 +234,7 @@ export default function AssignmentsPage() {
       });
       if (res.ok) setPerformance(await res.json());
     } catch {}
-  }, [token]);
+  }, [token, headers]);
 
   // Fetch assignments by level
   const fetchAssignments = useCallback(
@@ -244,7 +253,7 @@ export default function AssignmentsPage() {
         setLoading(false);
       }
     },
-    [token],
+    [token, headers],
   );
 
   useEffect(() => {

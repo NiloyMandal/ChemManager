@@ -82,7 +82,7 @@ export default function ChemistryLab() {
 
     // 🛑 Volume Check
     if (volume >= BEAKER_CAPACITY) {
-      alert("Beaker is full! Empty it first.");
+      setSafetyWarning("Beaker is full! Empty it first.");
       return;
     }
 
@@ -413,7 +413,7 @@ export default function ChemistryLab() {
                   handleDrop(e, chem);
                 }
               } catch {
-                console.error("Invalid chemical data in drag event");
+                // Invalid chemical data – ignore drag
               }
             }}
             onDragOver={handleDragOver}

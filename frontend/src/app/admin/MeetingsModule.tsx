@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { useSession } from "next-auth/react";
 import {
   Calendar,
@@ -9,7 +9,6 @@ import {
   XCircle,
   CheckCircle2,
   Loader2,
-  AlertCircle,
   Users,
   VideoIcon,
 } from "lucide-react";
@@ -53,7 +52,10 @@ export function MeetingsModule({
   const [duration, setDuration] = useState(15);
   const [saving, setSaving] = useState(false);
 
-  const headers = { Authorization: `Bearer ${token}` };
+  const headers = useMemo(
+    () => (token ? { Authorization: `Bearer ${token}` } : {}),
+    [token],
+  );
 
   const fetchData = useCallback(async () => {
     if (!token) return;
@@ -72,7 +74,7 @@ export function MeetingsModule({
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, [token, headers]);
 
   useEffect(() => {
     fetchData();
@@ -134,11 +136,16 @@ export function MeetingsModule({
   };
 
   const handleCancel = async (id: number) => {
+    if (!window.confirm("Are you sure you want to cancel this meeting?")) return;
     try {
-      await fetch(`/backend/api/meetings/${id}/cancel`, {
+      const res = await fetch(`/backend/api/meetings/${id}/cancel`, {
         method: "PUT",
         headers,
       });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message ?? `Failed with ${res.status}`);
+      }
       setMeetings((prev) =>
         prev.map((m) => (m.id === id ? { ...m, status: "cancelled" } : m)),
       );

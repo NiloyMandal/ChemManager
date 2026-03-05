@@ -16,6 +16,8 @@ import {
   MessageCircleQuestion,
   CalendarClock,
   Cuboid,
+  ClipboardList,
+  BookOpen,
 } from "lucide-react";
 
 import { Student, ClassItem, FeeRecord, BackendFee } from "./types";
@@ -31,15 +33,21 @@ import { AnnouncementsModule } from "./AnnouncementsModule";
 import { DoubtsModule } from "./DoubtsModule";
 import { MeetingsModule } from "./MeetingsModule";
 import { ModelsModule } from "./ModelsModule";
+import { AssignmentsModule } from "./AssignmentsModule";
+import { CoachingModule } from "./CoachingModule";
+import { ExperimentsModule } from "./ExperimentsModule";
 import { useKeyboardShortcuts } from "./useKeyboardShortcuts";
 
 const NAV_ITEMS = [
   { icon: <LayoutDashboard />, label: "Overview" },
   { icon: <Users />, label: "Students" },
+  { icon: <ClipboardList />, label: "Assignments" },
+  { icon: <CalendarClock />, label: "Coaching" },
+  { icon: <BookOpen />, label: "Experiments" },
   { icon: <Calendar />, label: "Schedule" },
   { icon: <ClipboardCheck />, label: "Attendance" },
   { icon: <CreditCard />, label: "Fee Manager" },
-  { icon: <CalendarClock />, label: "Meetings" },
+  { icon: <Bell />, label: "Meetings" },
   { icon: <Cuboid />, label: "3D Models" },
   { icon: <Megaphone />, label: "Announcements" },
   { icon: <MessageCircleQuestion />, label: "Doubts" },
@@ -157,13 +165,12 @@ export default function AdminDashboard() {
   const [toast, setToast] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
+  const [pendingDoubts, setPendingDoubts] = useState(0);
 
   const handleCloseToast = useCallback(() => setToast(""), []);
   const showToast = useCallback((msg: string) => setToast(msg), []);
 
   const overdueCount = fees.filter((f) => f.status === "Overdue").length;
-  // Seed doubts pending count (would come from backend in production)
-  const pendingDoubts = 2;
 
   // Keyboard shortcuts (#10)
   useKeyboardShortcuts({
@@ -198,6 +205,18 @@ export default function AdminDashboard() {
         }
 
         const rawFees: BackendFee[] = await res.json();
+
+        // Fetch pending doubts count in parallel
+        const doubtsRes = await fetch("/backend/api/doubts/pending", {
+          headers,
+        }).catch(() => null);
+        if (doubtsRes?.ok) {
+          const doubtsData = await doubtsRes.json().catch(() => ({}));
+          const cnt = Array.isArray(doubtsData?.doubts)
+            ? doubtsData.doubts.length
+            : 0;
+          setPendingDoubts(cnt);
+        }
 
         const mappedFees: FeeRecord[] = rawFees.map((f) => ({
           id: f.fee_id,
@@ -234,7 +253,6 @@ export default function AdminDashboard() {
         });
         setStudents(Array.from(uniqueStudents.values()));
       } catch (err) {
-        console.error("Failed to load backend data", err);
         setFetchError(
           "Could not connect to the server. Please check that the backend is running.",
         );
@@ -358,6 +376,15 @@ export default function AdminDashboard() {
                     showToast={showToast}
                     fees={fees}
                   />
+                )}
+                {activeTab === "Assignments" && (
+                  <AssignmentsModule showToast={showToast} />
+                )}
+                {activeTab === "Coaching" && (
+                  <CoachingModule showToast={showToast} />
+                )}
+                {activeTab === "Experiments" && (
+                  <ExperimentsModule showToast={showToast} />
                 )}
                 {activeTab === "Schedule" && (
                   <ScheduleModule

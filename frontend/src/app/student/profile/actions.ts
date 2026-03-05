@@ -2,10 +2,9 @@
 
 import { auth } from "@/auth";
 
-export async function updateUserProfile(
-  name: string,
-  bio: string
-) {
+const BACKEND_URL = process.env.BACKEND_URL || "http://127.0.0.1:5000";
+
+export async function updateUserProfile(name: string, bio: string) {
   const session = await auth();
 
   if (!session) {
@@ -13,11 +12,11 @@ export async function updateUserProfile(
   }
 
   try {
-    const response = await fetch("http://127.0.0.1:5000/api/profile/", {
+    const response = await fetch(`${BACKEND_URL}/api/profile/`, {
       method: "PUT",
       headers: {
         "Content-Type": "application/json",
-        "Authorization": `Bearer ${session.user.token}`,
+        Authorization: `Bearer ${session.user.token}`,
       },
       body: JSON.stringify({
         name,
@@ -32,7 +31,6 @@ export async function updateUserProfile(
 
     return await response.json();
   } catch (error) {
-    console.error("Profile update error:", error);
     throw error;
   }
 }
@@ -45,10 +43,10 @@ export async function fetchUserProfile() {
   }
 
   try {
-    const response = await fetch("http://127.0.0.1:5000/api/profile/", {
+    const response = await fetch(`${BACKEND_URL}/api/profile/`, {
       method: "GET",
       headers: {
-        "Authorization": `Bearer ${session.user.token}`,
+        Authorization: `Bearer ${session.user.token}`,
       },
     });
 
@@ -58,7 +56,6 @@ export async function fetchUserProfile() {
 
     return await response.json();
   } catch (error) {
-    console.error("Profile fetch error:", error);
     throw error;
   }
 }
@@ -71,11 +68,11 @@ export async function uploadProfilePicture(imageDataUrl: string) {
   }
 
   try {
-    const response = await fetch("http://127.0.0.1:5000/api/profile/picture", {
+    const response = await fetch(`${BACKEND_URL}/api/profile/picture`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "Authorization": `Bearer ${session.user.token}`,
+        Authorization: `Bearer ${session.user.token}`,
       },
       body: JSON.stringify({
         picture: imageDataUrl,
@@ -89,7 +86,6 @@ export async function uploadProfilePicture(imageDataUrl: string) {
 
     return await response.json();
   } catch (error) {
-    console.error("Picture upload error:", error);
     throw error;
   }
 }
@@ -102,10 +98,10 @@ export async function deleteProfilePicture() {
   }
 
   try {
-    const response = await fetch("http://127.0.0.1:5000/api/profile/picture", {
+    const response = await fetch(`${BACKEND_URL}/api/profile/picture`, {
       method: "DELETE",
       headers: {
-        "Authorization": `Bearer ${session.user.token}`,
+        Authorization: `Bearer ${session.user.token}`,
       },
     });
 
@@ -116,7 +112,6 @@ export async function deleteProfilePicture() {
 
     return await response.json();
   } catch (error) {
-    console.error("Picture delete error:", error);
     throw error;
   }
 }

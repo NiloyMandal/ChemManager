@@ -1,6 +1,6 @@
 "use client";
 
-import React, { ReactNode } from "react";
+import React, { ReactNode, useRef } from "react";
 import { X } from "lucide-react";
 
 // ============================================
@@ -79,16 +79,30 @@ export function ConfirmDialog({
   confirmText?: string;
   danger?: boolean;
 }) {
+  // Close on ESC key
+  React.useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="confirm-dialog-title">
       <div
         className="absolute inset-0 bg-black/50 backdrop-blur-sm"
         onClick={onClose}
       />
       <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 p-6 animate-in zoom-in-95 duration-200">
-        <h2 className="text-xl font-bold text-slate-800 mb-2">{title}</h2>
+        <h2 id="confirm-dialog-title" className="text-xl font-bold text-slate-800 mb-2">{title}</h2>
         <p className="text-slate-600 mb-6">{message}</p>
         <div className="flex gap-3 justify-end">
           <button
@@ -123,10 +137,13 @@ export function Toast({
   type?: "success" | "error" | "info";
   onClose: () => void;
 }) {
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
   React.useEffect(() => {
-    const timer = setTimeout(onClose, 3000);
+    const timer = setTimeout(() => onCloseRef.current(), 3000);
     return () => clearTimeout(timer);
-  }, [onClose]);
+  }, []);
 
   const colors = {
     success: "bg-emerald-500",
