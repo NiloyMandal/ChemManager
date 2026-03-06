@@ -1,4 +1,4 @@
-# ChemMastery
+# ChemManager
 
 A full-stack chemistry learning platform built with **Next.js** (frontend) and **Flask** (backend).
 
@@ -179,3 +179,4 @@ See [API_DOCUMENTATION.md](./API_DOCUMENTATION.md) for the full list of endpoint
 ## License
 
 This project is for educational purposes as part of a Software Engineering course.
+
