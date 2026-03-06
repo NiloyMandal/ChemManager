@@ -59,7 +59,8 @@ auth_response_schema = AuthResponseSchema()
 class LoginAPI(Resource):
 
     @auth_ns.expect(login_model)
-    @auth_ns.marshal_with(auth_response_model)
+    @auth_ns.doc(security="Bearer")
+    @auth_ns.marshal_with(auth_response_model, code=200)
     @auth_ns.response(404, "User not found")
     @auth_ns.response(400, "Wrong password")
     def post(self):

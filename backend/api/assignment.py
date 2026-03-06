@@ -149,7 +149,7 @@ class GetAssignmentAPI(Resource):
             "id": assignment.id,
             "title": assignment.title,
             "level": assignment.level,
-            "deadline": assignment.deadline,
+            "deadline": assignment.deadline.isoformat() if assignment.deadline else None,
             "questions": questions_data
         }, 200
 

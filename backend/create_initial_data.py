@@ -31,7 +31,7 @@ def create_initial_data():
             teacher_user = User(
                 name="teacher",
                 email=teacher_email,
-                password_hash=generate_password_hash("pass"),
+                password_hash=generate_password_hash("TeacherPassword"),
                 role_id=teacher_role.id
             )
             db.session.add(teacher_user)

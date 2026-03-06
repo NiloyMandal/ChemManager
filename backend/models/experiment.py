@@ -22,7 +22,7 @@ class Experiment(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     title = db.Column(db.String(120))
     description = db.Column(db.Text)
-    difficulty_level = db.Column(db.String(50))
+    difficulty_level = db.Column(db.Integer)
     simulation_config = db.Column(JSON)
 
     created_at = db.Column(
