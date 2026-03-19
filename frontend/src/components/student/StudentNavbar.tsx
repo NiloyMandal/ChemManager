@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useSession } from "next-auth/react";
 import {
   Sparkles,
   ChevronDown,
@@ -15,9 +16,24 @@ import {
   BookOpen,
   MessageSquare,
   Video,
+  Bell,
+  Megaphone,
+  CheckCheck,
+  Check,
 } from "lucide-react";
+
+const READ_IDS_KEY = "chemmastery_read_announcements";
 import { motion, AnimatePresence } from "framer-motion";
 import { handleLogout } from "@/app/student/actions";
+
+type Announcement = {
+  id: number;
+  title: string;
+  body: string;
+  batch_name: string | null;
+  author_name: string;
+  created_at: string;
+};
 
 const INTERACTIVE_TOOLS = [
   {
@@ -67,9 +83,65 @@ const LEARNING_MODULES = [
 
 export default function StudentNavbar({ userName }: { userName: string }) {
   const pathname = usePathname();
+  const { data: session, status } = useSession();
   const [toolsOpen, setToolsOpen] = useState(false);
   const [learningOpen, setLearningOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [bellOpen, setBellOpen] = useState(false);
+  const [announcements, setAnnouncements] = useState<Announcement[]>([]);
+  const [readIds, setReadIds] = useState<Set<number>>(new Set());
+  const bellRef = useRef<HTMLDivElement>(null);
+
+  // Load read IDs from localStorage
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(READ_IDS_KEY);
+      if (saved) setReadIds(new Set(JSON.parse(saved)));
+    } catch {}
+  }, []);
+
+  const persistReadIds = useCallback((ids: Set<number>) => {
+    setReadIds(ids);
+    localStorage.setItem(READ_IDS_KEY, JSON.stringify([...ids]));
+  }, []);
+
+  const markAsRead = useCallback((id: number) => {
+    setReadIds((prev) => {
+      const next = new Set(prev);
+      next.add(id);
+      localStorage.setItem(READ_IDS_KEY, JSON.stringify([...next]));
+      return next;
+    });
+  }, []);
+
+  const markAllAsRead = useCallback(() => {
+    const allIds = new Set(announcements.map((a) => a.id));
+    persistReadIds(allIds);
+  }, [announcements, persistReadIds]);
+
+  const unreadCount = announcements.filter((a) => !readIds.has(a.id)).length;
+
+  // Fetch announcements
+  useEffect(() => {
+    if (status !== "authenticated" || !session?.user?.token) return;
+    fetch("/backend/api/announcements", {
+      headers: { Authorization: `Bearer ${session.user.token}` },
+    })
+      .then((r) => (r.ok ? r.json() : []))
+      .then((d) => setAnnouncements(Array.isArray(d) ? d : []))
+      .catch(() => setAnnouncements([]));
+  }, [session?.user?.token, status]);
+
+  // Close bell dropdown on outside click
+  useEffect(() => {
+    function handleClick(e: MouseEvent) {
+      if (bellRef.current && !bellRef.current.contains(e.target as Node)) {
+        setBellOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClick);
+    return () => document.removeEventListener("mousedown", handleClick);
+  }, []);
 
   return (
     <nav className="sticky top-0 z-50 w-full bg-slate-900 border-b border-slate-800 shadow-sm">
@@ -93,7 +165,7 @@ export default function StudentNavbar({ userName }: { userName: string }) {
 
             {/* Desktop Navigation Links */}
             <div className="hidden md:flex items-center gap-1">
-              <Link
+              {/* <Link
                 href="/student"
                 className={`px-3 py-2 rounded-md text-sm font-medium transition-colors ${
                   pathname === "/student" ||
@@ -102,7 +174,7 @@ export default function StudentNavbar({ userName }: { userName: string }) {
                     : "text-slate-300 hover:bg-slate-800 hover:text-white"
                 }`}>
                 Dashboard
-              </Link>
+              </Link> */}
               <Link
                 href="/student/coaching"
                 className={`px-3 py-2 rounded-md text-sm font-medium transition-colors ${
@@ -199,6 +271,91 @@ export default function StudentNavbar({ userName }: { userName: string }) {
 
           {/* Right Section (Profile & Mobile Toggle) */}
           <div className="flex items-center gap-4">
+            {/* Notification Bell */}
+            <div className="relative" ref={bellRef}>
+              <button
+                onClick={() => setBellOpen(!bellOpen)}
+                className="relative p-2 rounded-md text-slate-300 hover:text-white hover:bg-slate-800 transition-colors">
+                <Bell className="w-5 h-5" />
+                {unreadCount > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 w-4 h-4 bg-red-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center">
+                    {unreadCount > 9 ? "9+" : unreadCount}
+                  </span>
+                )}
+              </button>
+
+              <AnimatePresence>
+                {bellOpen && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 10, scale: 0.95 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 10, scale: 0.95 }}
+                    transition={{ duration: 0.15 }}
+                    className="absolute right-0 top-full mt-2 w-80 max-h-96 overflow-y-auto bg-white rounded-xl shadow-xl border border-slate-100 z-50">
+                    <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+                      <h3 className="font-bold text-slate-800 text-sm">Announcements</h3>
+                      {unreadCount > 0 && (
+                        <button
+                          onClick={markAllAsRead}
+                          className="flex items-center gap-1 text-xs text-indigo-600 hover:text-indigo-800 font-medium transition-colors">
+                          <CheckCheck className="w-3.5 h-3.5" />
+                          Mark all read
+                        </button>
+                      )}
+                    </div>
+                    {announcements.length === 0 ? (
+                      <div className="px-4 py-8 text-center text-slate-400 text-sm">
+                        No announcements yet
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-slate-100">
+                        {announcements.map((a) => {
+                          const isRead = readIds.has(a.id);
+                          return (
+                          <div key={a.id} className={`px-4 py-3 hover:bg-slate-50 transition-colors ${isRead ? "bg-white" : "bg-indigo-50/40"}`}>
+                            <div className="flex items-center justify-between gap-2 mb-1">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <Megaphone className={`w-3.5 h-3.5 shrink-0 ${isRead ? "text-slate-400" : "text-indigo-500"}`} />
+                                <p className={`text-sm truncate ${isRead ? "font-medium text-slate-600" : "font-semibold text-slate-800"}`}>{a.title}</p>
+                              </div>
+                              {!isRead && (
+                                <button
+                                  onClick={(e) => { e.stopPropagation(); markAsRead(a.id); }}
+                                  title="Mark as read"
+                                  className="shrink-0 p-1 rounded-md text-indigo-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors">
+                                  <Check className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                            {a.body && (
+                              <p className="text-xs text-slate-600 line-clamp-2 ml-5.5">{a.body}</p>
+                            )}
+                            <div className="flex items-center gap-2 mt-1.5 ml-5.5">
+                              {a.batch_name && (
+                                <span className="text-[10px] bg-indigo-50 text-indigo-600 px-1.5 py-0.5 rounded-full">
+                                  {a.batch_name}
+                                </span>
+                              )}
+                              <span className="text-[10px] text-slate-400">
+                                {a.author_name} &middot;{" "}
+                                {new Date(a.created_at).toLocaleDateString("en-IN", {
+                                  day: "numeric",
+                                  month: "short",
+                                  hour: "2-digit",
+                                  minute: "2-digit",
+                                })}
+                              </span>
+                            </div>
+                          </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+
             <div className="hidden md:flex items-center gap-4 pl-2">
               <Link
                 href="/student/profile"

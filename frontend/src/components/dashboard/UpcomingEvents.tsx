@@ -5,12 +5,14 @@ import {
   Clock,
   ArrowRight,
   BookOpen,
-  GraduationCap,
+  Video,
   FileText,
+  CalendarX2,
 } from "lucide-react";
 import { motion } from "framer-motion";
 import { cn } from "@/lib/ui";
 import { useState, useEffect, ReactNode } from "react";
+import { useSession } from "next-auth/react";
 
 interface EventData {
   id: string;
@@ -20,64 +22,121 @@ interface EventData {
   date: string;
   icon: ReactNode;
   color: string;
+  sortKey: number;
 }
 
-const getUpcomingDates = () => {
-  const today = new Date();
-  const dates = [];
-  for (let i = 1; i <= 3; i++) {
-    const d = new Date(today);
-    d.setDate(today.getDate() + i);
-    dates.push(
-      d.toLocaleDateString("en-US", {
-        month: "short",
-        day: "numeric",
-      }),
-    );
-  }
-  return dates;
-};
+function formatDate(dt: Date) {
+  return dt.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+function formatTime(dt: Date) {
+  return dt.toLocaleTimeString("en-US", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+  });
+}
 
 export default function UpcomingEvents() {
-  const [mounted, setMounted] = useState(false);
+  const { data: session, status } = useSession();
+  const [loading, setLoading] = useState(true);
   const [events, setEvents] = useState<EventData[]>([]);
 
   useEffect(() => {
-    const upcomingDates = getUpcomingDates();
-    const dynamicEvents: EventData[] = [
-      {
-        id: "1",
-        title: "Organic Chem Test",
-        type: "Exam",
-        date: upcomingDates[0],
-        time: "10:00 AM",
-        color: "border-amber-500",
-        icon: <GraduationCap className="w-4 h-4 text-amber-500" />,
-      },
-      {
-        id: "2",
-        title: "Thermodynamics Lecture",
-        type: "Class",
-        date: upcomingDates[1],
-        time: "02:00 PM",
-        color: "border-slate-300",
-        icon: <BookOpen className="w-4 h-4 text-slate-500" />,
-      },
-      {
-        id: "3",
-        title: "Lab Report Due",
-        type: "Deadline",
-        date: upcomingDates[2],
-        time: "11:59 PM",
-        color: "border-red-500",
-        icon: <FileText className="w-4 h-4 text-red-500" />,
-      },
-    ];
-    setEvents(dynamicEvents);
-    setMounted(true);
-  }, []);
+    if (status !== "authenticated" || !session?.user?.token) return;
+    const headers = { Authorization: `Bearer ${session.user.token}` };
+    const now = Date.now();
 
-  if (!mounted) {
+    async function fetchSchedule() {
+      setLoading(true);
+      const items: EventData[] = [];
+
+      // Fetch coaching sessions
+      try {
+        const res = await fetch("/backend/api/coaching/all", { headers });
+        if (res.ok) {
+          const data = await res.json();
+          for (const s of data.sessions ?? []) {
+            const dt = new Date(s.scheduled_datetime);
+            if (dt.getTime() >= now) {
+              items.push({
+                id: `coaching-${s.id}`,
+                title: s.class_name,
+                type: "Class",
+                date: formatDate(dt),
+                time: formatTime(dt),
+                sortKey: dt.getTime(),
+                color: "border-indigo-500",
+                icon: <BookOpen className="w-4 h-4 text-indigo-500" />,
+              });
+            }
+          }
+        }
+      } catch {}
+
+      // Fetch meetings
+      try {
+        const res = await fetch("/backend/api/meetings/my", { headers });
+        if (res.ok) {
+          const data = await res.json();
+          for (const m of data.meetings ?? []) {
+            if (m.status === "cancelled") continue;
+            const dt = new Date(m.scheduled_at);
+            if (dt.getTime() >= now) {
+              items.push({
+                id: `meeting-${m.id}`,
+                title: m.meeting_name,
+                type: "Meeting",
+                date: formatDate(dt),
+                time: formatTime(dt),
+                sortKey: dt.getTime(),
+                color: "border-teal-500",
+                icon: <Video className="w-4 h-4 text-teal-500" />,
+              });
+            }
+          }
+        }
+      } catch {}
+
+      // Fetch assignments (all levels) for deadlines
+      try {
+        const levels = [1, 2, 3, 4, 5];
+        const responses = await Promise.allSettled(
+          levels.map((l) =>
+            fetch(`/backend/api/assignments/level/${l}`, { headers }),
+          ),
+        );
+        for (const r of responses) {
+          if (r.status !== "fulfilled" || !r.value.ok) continue;
+          const assignments = await r.value.json();
+          for (const a of Array.isArray(assignments) ? assignments : []) {
+            if (!a.deadline) continue;
+            const dt = new Date(a.deadline);
+            if (dt.getTime() >= now) {
+              items.push({
+                id: `assignment-${a.id}`,
+                title: a.title,
+                type: "Deadline",
+                date: formatDate(dt),
+                time: formatTime(dt),
+                sortKey: dt.getTime(),
+                color: "border-amber-500",
+                icon: <FileText className="w-4 h-4 text-amber-500" />,
+              });
+            }
+          }
+        }
+      } catch {}
+
+      items.sort((a, b) => a.sortKey - b.sortKey);
+      setEvents(items.slice(0, 6));
+      setLoading(false);
+    }
+
+    fetchSchedule();
+  }, [session?.user?.token, status]);
+
+  if (loading) {
     return (
       <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 p-6 animate-pulse">
         <div className="h-4 w-32 bg-slate-100 dark:bg-slate-700 rounded mb-6" />
@@ -103,11 +162,15 @@ export default function UpcomingEvents() {
           <Calendar className="w-5 h-5 text-indigo-500" aria-hidden="true" />
           Your Schedule
         </h3>
-        <button className="text-xs font-semibold text-indigo-600 hover:text-indigo-700 hover:underline transition-colors">
-          View Calendar
-        </button>
       </div>
 
+      {events.length === 0 ? (
+        <div className="flex flex-col items-center justify-center py-10 text-slate-400">
+          <CalendarX2 className="w-8 h-8 mb-2 opacity-40" />
+          <p className="font-medium text-slate-600 dark:text-slate-300 text-sm">No upcoming events</p>
+          <p className="text-xs mt-1">Classes, meetings &amp; deadlines will appear here.</p>
+        </div>
+      ) : (
       <div className="space-y-4">
         {events.map((event, index) => (
           <motion.div
@@ -152,6 +215,7 @@ export default function UpcomingEvents() {
           </motion.div>
         ))}
       </div>
+      )}
     </div>
   );
 }

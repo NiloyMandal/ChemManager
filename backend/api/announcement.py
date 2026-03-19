@@ -1,0 +1,173 @@
+from flask import request
+from flask_restx import Namespace, Resource, fields
+from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
+
+from extensions import db
+from models import Announcement, User, CoachingClass
+from schemas.announcement_schema import (
+    AnnouncementCreateSchema,
+    AnnouncementResponseSchema,
+)
+
+announcement_ns = Namespace("announcements", description="Announcement APIs")
+
+# =====================================================
+# RESTX MODELS (Documentation Only)
+# =====================================================
+
+announcement_model = announcement_ns.model(
+    "AnnouncementResponse",
+    {
+        "id": fields.Integer,
+        "title": fields.String,
+        "body": fields.String,
+        "batch_id": fields.Integer,
+        "batch_name": fields.String,
+        "created_by": fields.Integer,
+        "author_name": fields.String,
+        "created_at": fields.DateTime,
+    },
+)
+
+create_announcement_model = announcement_ns.model(
+    "CreateAnnouncement",
+    {
+        "title": fields.String(required=True),
+        "body": fields.String,
+        "batch_id": fields.Integer(description="Optional batch/class ID"),
+    },
+)
+
+message_response_model = announcement_ns.model(
+    "MessageResponse", {"message": fields.String}
+)
+
+# =====================================================
+# Marshmallow Schemas
+# =====================================================
+
+create_schema = AnnouncementCreateSchema()
+response_schema = AnnouncementResponseSchema()
+
+# =====================================================
+# Helper
+# =====================================================
+
+
+def _serialize(ann):
+    return {
+        "id": ann.id,
+        "title": ann.title,
+        "body": ann.body or "",
+        "batch_id": ann.batch_id,
+        "batch_name": ann.batch.class_name if ann.batch else None,
+        "created_by": ann.created_by,
+        "author_name": ann.author.name if ann.author else "Unknown",
+        "created_at": ann.created_at.isoformat() if ann.created_at else None,
+    }
+
+
+# =====================================================
+# LIST  /  CREATE
+# =====================================================
+
+
+@announcement_ns.route("")
+class AnnouncementListAPI(Resource):
+
+    @announcement_ns.doc(security="Bearer")
+    @jwt_required()
+    def get(self):
+        """
+        List announcements visible to the current user.
+        - Teacher sees all.
+        - Student sees global + their batch.
+        - Parent sees global + children's batches.
+        """
+        jwt_data = get_jwt()
+        role = jwt_data.get("role")
+        user_id = int(get_jwt_identity())
+
+        if role == "teacher":
+            anns = Announcement.query.order_by(
+                Announcement.created_at.desc()
+            ).all()
+        elif role == "student":
+            user = User.query.get(user_id)
+            batch_id = user.class_id if user else None
+            anns = Announcement.query.filter(
+                db.or_(
+                    Announcement.batch_id.is_(None),
+                    Announcement.batch_id == batch_id,
+                )
+            ).order_by(Announcement.created_at.desc()).all()
+        elif role == "parent":
+            parent = User.query.get(user_id)
+            child_batch_ids = [
+                c.class_id for c in (parent.children if parent else []) if c.class_id
+            ]
+            anns = Announcement.query.filter(
+                db.or_(
+                    Announcement.batch_id.is_(None),
+                    Announcement.batch_id.in_(child_batch_ids) if child_batch_ids else False,
+                )
+            ).order_by(Announcement.created_at.desc()).all()
+        else:
+            anns = Announcement.query.filter(
+                Announcement.batch_id.is_(None)
+            ).order_by(Announcement.created_at.desc()).all()
+
+        return [_serialize(a) for a in anns], 200
+
+    @announcement_ns.doc(security="Bearer")
+    @announcement_ns.expect(create_announcement_model)
+    @jwt_required()
+    def post(self):
+        """Create a new announcement (teacher only)."""
+        jwt_data = get_jwt()
+        if jwt_data.get("role") != "teacher":
+            return {"message": "Only teachers can create announcements"}, 403
+
+        data = create_schema.load(request.json)
+
+        # Validate batch_id if provided
+        if data.get("batch_id"):
+            batch = CoachingClass.query.get(data["batch_id"])
+            if not batch:
+                return {"message": "Batch not found"}, 404
+
+        ann = Announcement(
+            title=data["title"],
+            body=data.get("body", ""),
+            batch_id=data.get("batch_id"),
+            created_by=int(get_jwt_identity()),
+        )
+        db.session.add(ann)
+        db.session.commit()
+
+        return _serialize(ann), 201
+
+
+# =====================================================
+# DELETE
+# =====================================================
+
+
+@announcement_ns.route("/<int:ann_id>")
+class AnnouncementDetailAPI(Resource):
+
+    @announcement_ns.doc(security="Bearer")
+    @jwt_required()
+    def delete(self, ann_id):
+        """Delete an announcement (teacher only)."""
+        jwt_data = get_jwt()
+        if jwt_data.get("role") != "teacher":
+            return {"message": "Only teachers can delete announcements"}, 403
+
+        ann = Announcement.query.get(ann_id)
+        if not ann:
+            return {"message": "Announcement not found"}, 404
+
+        db.session.delete(ann)
+        db.session.commit()
+        return {"message": "Announcement deleted"}, 200

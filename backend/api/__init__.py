@@ -12,6 +12,8 @@ from .model3d import model_ns
 from .performance import performance_ns
 from .profile import profile_ns
 from .student_mgmt import student_mgmt_ns
+from .announcement import announcement_ns
+from .schedule import schedule_ns
 
 
 def register_namespaces(app):
@@ -49,3 +51,5 @@ def register_namespaces(app):
     api.add_namespace(performance_ns)
     api.add_namespace(profile_ns)
     api.add_namespace(student_mgmt_ns)
+    api.add_namespace(announcement_ns)
+    api.add_namespace(schedule_ns)

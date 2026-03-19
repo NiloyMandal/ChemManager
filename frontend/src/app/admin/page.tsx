@@ -20,7 +20,7 @@ import {
   BookOpen,
 } from "lucide-react";
 
-import { Student, ClassItem, FeeRecord, BackendFee, Batch } from "./types";
+import { Student, FeeRecord, BackendFee, Batch } from "./types";
 import { Toast } from "@/components/admin/Modals";
 import FeeManager from "@/components/admin/FeeManager";
 import GlobalSearch from "@/components/admin/GlobalSearch";
@@ -151,16 +151,6 @@ export default function AdminDashboard() {
   const [activeTab, setActiveTab] = useState("Overview");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [students, setStudents] = useState<Student[]>([]);
-  const [schedule, setSchedule] = useState<
-    { id: number; day: string; classes: ClassItem[] }[]
-  >([
-    { id: 1, day: "Monday", classes: [] },
-    { id: 2, day: "Tuesday", classes: [] },
-    { id: 3, day: "Wednesday", classes: [] },
-    { id: 4, day: "Thursday", classes: [] },
-    { id: 5, day: "Friday", classes: [] },
-    { id: 6, day: "Saturday", classes: [] },
-  ]);
   const [batches, setBatches] = useState<Batch[]>([]);
   const [fees, setFees] = useState<FeeRecord[]>([]);
   const [toast, setToast] = useState("");
@@ -184,14 +174,11 @@ export default function AdminDashboard() {
 
   useEffect(() => {
     async function loadData() {
-      if (status === "loading") return;
-      if (status === "unauthenticated") {
-        setIsLoading(false);
-        return;
-      }
+      // Wait until the session is fully resolved with a valid token.
+      // Middleware protects /admin/* so a truly unauthenticated user
+      // will never reach this page.
+      if (status !== "authenticated") return;
       if (!session?.user?.token || session.user.token === "undefined") {
-        // Token not populated yet — stay in loading state so the
-        // effect retries on the next render when token arrives.
         return;
       }
 
@@ -380,7 +367,6 @@ export default function AdminDashboard() {
                   <OverviewModule
                     students={students}
                     fees={fees}
-                    schedule={schedule}
                   />
                 )}
                 {activeTab === "Students" && (
@@ -404,9 +390,8 @@ export default function AdminDashboard() {
                 )}
                 {activeTab === "Schedule" && (
                   <ScheduleModule
-                    schedule={schedule}
-                    setSchedule={setSchedule}
                     showToast={showToast}
+                    batches={batches}
                   />
                 )}
                 {activeTab === "Attendance" && (

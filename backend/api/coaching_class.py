@@ -1,9 +1,10 @@
 from flask import request
 from flask_restx import Namespace, Resource, fields
-from flask_jwt_extended import jwt_required, get_jwt
+from flask_jwt_extended import jwt_required, get_jwt, get_jwt_identity
 
 from extensions import db
 from models import CoachingClass
+from models.user import User
 from schemas.coaching_schema import (
     CoachingClassCreateSchema,
     CoachingClassResponseSchema
@@ -17,8 +18,8 @@ coaching_ns = Namespace("coaching", description="Remote Coaching Session APIs")
 
 coaching_create_model = coaching_ns.model("CoachingCreate", {
     "class_name": fields.String(required=True),
-    "session_link": fields.String(required=True),
-    "scheduled_datetime": fields.DateTime(required=True)
+    "session_link": fields.String(required=False),
+    "scheduled_datetime": fields.DateTime(required=False)
 })
 
 coaching_response_model = coaching_ns.model("CoachingResponse", {
@@ -64,8 +65,8 @@ class CreateCoachingClassAPI(Resource):
 
         session = CoachingClass(
             class_name=data["class_name"],
-            session_link=data["session_link"],
-            scheduled_datetime=data["scheduled_datetime"]
+            session_link=data.get("session_link"),
+            scheduled_datetime=data.get("scheduled_datetime")
         )
 
         db.session.add(session)
@@ -84,10 +85,29 @@ class ListCoachingClassesAPI(Resource):
     @coaching_ns.marshal_with(coaching_list_response_model)
     @jwt_required()
     def get(self):
+        role = get_jwt().get("role")
 
-        sessions = CoachingClass.query.order_by(
-            CoachingClass.scheduled_datetime.desc()
-        ).all()
+        if role == "student":
+            student = User.query.get(int(get_jwt_identity()))
+            if student and student.class_id:
+                sessions = CoachingClass.query.filter_by(id=student.class_id).order_by(
+                    CoachingClass.scheduled_datetime.desc()
+                ).all()
+            else:
+                sessions = []
+        elif role == "parent":
+            parent = User.query.get(int(get_jwt_identity()))
+            child_class_ids = {c.class_id for c in (parent.children if parent else []) if c.class_id}
+            if child_class_ids:
+                sessions = CoachingClass.query.filter(
+                    CoachingClass.id.in_(child_class_ids)
+                ).order_by(CoachingClass.scheduled_datetime.desc()).all()
+            else:
+                sessions = []
+        else:
+            sessions = CoachingClass.query.order_by(
+                CoachingClass.scheduled_datetime.desc()
+            ).all()
 
         return {"sessions": sessions}, 200
 
@@ -137,4 +157,27 @@ class DeleteCoachingClassAPI(Resource):
         db.session.commit()
 
         return {"message": "Session deleted"}, 200
+
+
+# =====================================================
+#   Batch Student Distribution (Teacher Only)
+# =====================================================
+
+@coaching_ns.route("/stats")
+class BatchStatsAPI(Resource):
+
+    @jwt_required()
+    def get(self):
+        if get_jwt().get("role") != "teacher":
+            return {"message": "Only tutor allowed"}, 403
+
+        batches = CoachingClass.query.all()
+        stats = []
+        for b in batches:
+            stats.append({
+                "id": b.id,
+                "class_name": b.class_name,
+                "student_count": len(b.students),
+            })
+        return stats, 200
 
