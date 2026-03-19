@@ -5,7 +5,7 @@ from models.user import User, Role
 
 def create_initial_data():
     app = create_app()
-    with app.test_request_context():
+    with app.app_context():
         # Create tables
         db.create_all()
 
@@ -54,7 +54,7 @@ def create_initial_data():
             db.session.add(User(
                 name="Parent",
                 email="parent@study.com",
-                password_hash=generate_password_hash("pass"),
+                password_hash=generate_password_hash("password"),
                 role_id=parent_role.id
             ))
             db.session.commit()
@@ -62,4 +62,4 @@ def create_initial_data():
         print("Initial data created successfully!")
 
 if __name__ == "__main__":
-    create_initial_data()
+    create_initial_data()

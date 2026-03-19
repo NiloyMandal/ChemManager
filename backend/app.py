@@ -11,8 +11,10 @@ def create_app():
 
     db.init_app(app)
     jwt.init_app(app)
-
     register_namespaces(app)
 
+    from models.user import User, Role
+
     return app
+
 
