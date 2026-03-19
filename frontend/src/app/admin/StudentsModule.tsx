@@ -16,18 +16,21 @@ import {
 } from "lucide-react";
 import { Modal } from "@/components/admin/Modals";
 import { Student, FeeRecord } from "./types";
-import { BATCH_OPTIONS } from "./config";
 
 export function StudentsModule({
   students,
   setStudents,
   showToast,
   fees = [],
+  batches = [],
+  token,
 }: {
   students: Student[];
   setStudents: React.Dispatch<React.SetStateAction<Student[]>>;
   showToast: (m: string) => void;
   fees?: FeeRecord[];
+  batches?: any[];
+  token?: string;
 }) {
   const [search, setSearch] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
@@ -35,33 +38,29 @@ export function StudentsModule({
   const [editStudent, setEditStudent] = useState<Student | null>(null);
   const [deleteId, setDeleteId] = useState<number | null>(null);
   const [filterBatch, setFilterBatch] = useState("All");
-  const [form, setForm] = useState<{
-    name: string;
-    roll: string;
-    batch: string;
-    phone: string;
-    email: string;
-  }>({
+  const [form, setForm] = useState({
     name: "",
     roll: "",
-    batch: BATCH_OPTIONS[0] as string,
+    batch: "",
+    class_id: "" as number | string,
     phone: "",
     email: "",
   });
 
-  const batches = ["All", ...BATCH_OPTIONS];
+  const batchList = ["All", ...(batches?.map((b) => b.class_name) ?? [])];
   const filtered = students.filter(
     (s) =>
       (filterBatch === "All" || s.batch === filterBatch) &&
       (s.name.toLowerCase().includes(search.toLowerCase()) ||
-        s.roll.toLowerCase().includes(search.toLowerCase())),
+        (s.roll && s.roll.toLowerCase().includes(search.toLowerCase()))),
   );
 
   const openAdd = () => {
     setForm({
       name: "",
       roll: "",
-      batch: BATCH_OPTIONS[0] as string,
+      batch: "",
+      class_id: "",
       phone: "",
       email: "",
     });
@@ -70,29 +69,76 @@ export function StudentsModule({
   };
   const openEdit = (s: Student) => {
     setForm({
-      name: s.name,
-      roll: s.roll,
-      batch: s.batch,
-      phone: s.phone,
-      email: s.email,
+      name: s.name ?? "",
+      roll: s.roll ?? "",
+      batch: s.batch ?? "",
+      class_id: s.class_id ?? "",
+      phone: s.phone ?? "",
+      email: s.email ?? "",
     });
     setEditStudent(s);
     setModalOpen(true);
   };
 
-  const handleSubmit = () => {
-    if (!form.name || !form.roll) return;
+  const handleSubmit = async () => {
+    if (!form.name) return;
     if (editStudent) {
-      setStudents((prev) =>
-        prev.map((s) => (s.id === editStudent.id ? { ...s, ...form } : s)),
-      );
-      showToast("Student updated!");
+      // API call to update student
+      if (token) {
+        try {
+          const res = await fetch(`/backend/api/students/${editStudent.id}`, {
+            method: "PUT",
+            headers: {
+              Authorization: `Bearer ${token}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              name: form.name,
+              roll_number: form.roll,
+              phone: form.phone,
+              class_id: form.class_id === "" ? null : Number(form.class_id),
+            }),
+          });
+          if (res.ok) {
+            const updated = await res.json();
+            setStudents((prev) =>
+              prev.map((s) =>
+                s.id === editStudent.id
+                  ? {
+                      ...s,
+                      name: updated.name,
+                      roll: updated.roll_number || s.roll,
+                      roll_number: updated.roll_number,
+                      phone: updated.phone,
+                      class_id: updated.class_id,
+                      batch: updated.class_name || "Unassigned",
+                    }
+                  : s,
+              ),
+            );
+            showToast("Student updated!");
+          } else {
+            showToast("Failed to update student");
+          }
+        } catch (err) {
+          showToast("Error updating student");
+        }
+      }
     } else {
+      // Add student logic (currently not implemented in backend, but keep frontend status)
       setStudents((prev) => [
         ...prev,
-        { id: Date.now(), ...form, feeStatus: "Pending", attendance: "0%" },
+        {
+          id: Date.now(),
+          ...form,
+          feeStatus: "Pending",
+          attendance: "0%",
+          class_id: null,
+          class_name: null,
+          roll_number: form.roll,
+        },
       ]);
-      showToast("Student added!");
+      showToast("Student added (Local only)!");
     }
     setModalOpen(false);
   };
@@ -159,7 +205,7 @@ export function StudentsModule({
           onChange={(e) => setFilterBatch(e.target.value)}
           aria-label="Filter by batch"
           className="px-4 py-2 border rounded-lg text-sm">
-          {batches.map((b) => (
+          {batchList.map((b) => (
             <option key={b}>{b}</option>
           ))}
         </select>
@@ -279,7 +325,9 @@ export function StudentsModule({
           <div>
             <label className="block text-sm font-medium mb-1">Full Name</label>
             <input
-              value={form.name}
+              id="studentName"
+              name="studentName"
+              value={form.name || ""}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
               className="w-full px-4 py-2 border rounded-lg"
             />
@@ -289,7 +337,9 @@ export function StudentsModule({
               Roll Number
             </label>
             <input
-              value={form.roll}
+              id="rollNumber"
+              name="rollNumber"
+              value={form.roll || ""}
               onChange={(e) => setForm({ ...form, roll: e.target.value })}
               className="w-full px-4 py-2 border rounded-lg"
             />
@@ -297,18 +347,25 @@ export function StudentsModule({
           <div>
             <label className="block text-sm font-medium mb-1">Batch</label>
             <select
-              value={form.batch}
-              onChange={(e) => setForm({ ...form, batch: e.target.value })}
+              id="batchId"
+              name="batchId"
+              value={form.class_id || ""}
+              onChange={(e) => setForm({ ...form, class_id: e.target.value })}
               className="w-full px-4 py-2 border rounded-lg">
-              {BATCH_OPTIONS.map((b) => (
-                <option key={b}>{b}</option>
+              <option value="">Unassigned</option>
+              {batches?.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.class_name}
+                </option>
               ))}
             </select>
           </div>
           <div>
             <label className="block text-sm font-medium mb-1">Phone</label>
             <input
-              value={form.phone}
+              id="phone"
+              name="phone"
+              value={form.phone || ""}
               onChange={(e) => setForm({ ...form, phone: e.target.value })}
               className="w-full px-4 py-2 border rounded-lg"
             />
@@ -316,7 +373,9 @@ export function StudentsModule({
           <div>
             <label className="block text-sm font-medium mb-1">Email</label>
             <input
-              value={form.email}
+              id="studentEmail"
+              name="studentEmail"
+              value={form.email || ""}
               onChange={(e) => setForm({ ...form, email: e.target.value })}
               className="w-full px-4 py-2 border rounded-lg"
             />

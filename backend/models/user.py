@@ -24,6 +24,10 @@ class User(db.Model):
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
     logged_at = db.Column(db.DateTime)
     is_active = db.Column(db.Boolean, default=True)
+    bio = db.Column(db.Text)
+    profile_picture_url = db.Column(db.Text)
+    phone = db.Column(db.String(20))
+    roll_number = db.Column(db.String(50))
 
     role_id = db.Column(db.Integer, db.ForeignKey("roles.id"), nullable=False)
     role = db.relationship("Role", backref="users")
@@ -34,6 +38,7 @@ class User(db.Model):
 
     # Student belongs to ONE class (simplified structure)
     class_id = db.Column(db.Integer, db.ForeignKey("coaching_classes.id"), index=True)
+    coaching_class = db.relationship("CoachingClass", back_populates="students")
 
     def has_role(self, role_name):
-        return self.role and self.role.name == role_name
+        return self.role and self.role.name == role_name

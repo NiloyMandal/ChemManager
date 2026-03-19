@@ -59,7 +59,7 @@ response_schema = DoubtResponseSchema()
 #   Student Creates Doubt
 # =====================================================
 
-@doubt_ns.route("/")
+@doubt_ns.route("")
 class CreateDoubtAPI(Resource):
 
     @doubt_ns.expect(doubt_create_model)

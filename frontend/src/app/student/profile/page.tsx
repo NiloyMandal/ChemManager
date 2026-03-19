@@ -39,6 +39,13 @@ export default function ProfilePage() {
   const [uploadingPicture, setUploadingPicture] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+  const [isClientLoading, setIsClientLoading] = useState(true);
+
+  // Prevent flash of "unauthenticated" state during initial hydration
+  useEffect(() => {
+    const timer = setTimeout(() => setIsClientLoading(false), 500);
+    return () => clearTimeout(timer);
+  }, []);
 
   // Load profile data on mount or when session changes
   useEffect(() => {
@@ -166,7 +173,7 @@ export default function ProfilePage() {
   };
 
   // Show loading state while session is being loaded
-  if (status === "loading") {
+  if (status === "loading" || isClientLoading) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-slate-50 to-blue-50 p-6 font-sans text-slate-900 flex items-center justify-center">
         <div className="text-center">

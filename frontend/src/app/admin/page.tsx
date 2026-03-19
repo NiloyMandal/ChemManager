@@ -20,7 +20,7 @@ import {
   BookOpen,
 } from "lucide-react";
 
-import { Student, ClassItem, FeeRecord, BackendFee } from "./types";
+import { Student, ClassItem, FeeRecord, BackendFee, Batch } from "./types";
 import { Toast } from "@/components/admin/Modals";
 import FeeManager from "@/components/admin/FeeManager";
 import GlobalSearch from "@/components/admin/GlobalSearch";
@@ -34,7 +34,7 @@ import { DoubtsModule } from "./DoubtsModule";
 import { MeetingsModule } from "./MeetingsModule";
 import { ModelsModule } from "./ModelsModule";
 import { AssignmentsModule } from "./AssignmentsModule";
-import { CoachingModule } from "./CoachingModule";
+import { BatchesModule } from "./CoachingModule";
 import { ExperimentsModule } from "./ExperimentsModule";
 import { useKeyboardShortcuts } from "./useKeyboardShortcuts";
 
@@ -42,7 +42,7 @@ const NAV_ITEMS = [
   { icon: <LayoutDashboard />, label: "Overview" },
   { icon: <Users />, label: "Students" },
   { icon: <ClipboardList />, label: "Assignments" },
-  { icon: <CalendarClock />, label: "Coaching" },
+  { icon: <CalendarClock />, label: "Batches" },
   { icon: <BookOpen />, label: "Experiments" },
   { icon: <Calendar />, label: "Schedule" },
   { icon: <ClipboardCheck />, label: "Attendance" },
@@ -161,6 +161,7 @@ export default function AdminDashboard() {
     { id: 5, day: "Friday", classes: [] },
     { id: 6, day: "Saturday", classes: [] },
   ]);
+  const [batches, setBatches] = useState<Batch[]>([]);
   const [fees, setFees] = useState<FeeRecord[]>([]);
   const [toast, setToast] = useState("");
   const [isLoading, setIsLoading] = useState(true);
@@ -184,8 +185,13 @@ export default function AdminDashboard() {
   useEffect(() => {
     async function loadData() {
       if (status === "loading") return;
-      if (!session?.user?.token || session.user.token === "undefined") {
+      if (status === "unauthenticated") {
         setIsLoading(false);
+        return;
+      }
+      if (!session?.user?.token || session.user.token === "undefined") {
+        // Token not populated yet — stay in loading state so the
+        // effect retries on the next render when token arrives.
         return;
       }
 
@@ -206,14 +212,23 @@ export default function AdminDashboard() {
 
         const rawFees: BackendFee[] = await res.json();
 
+        // Fetch batches
+        const batchesRes = await fetch("/backend/api/coaching/all", {
+          headers,
+        });
+        if (batchesRes.ok) {
+          const bData = await batchesRes.json();
+          setBatches(bData.sessions ?? []);
+        }
+
         // Fetch pending doubts count in parallel
         const doubtsRes = await fetch("/backend/api/doubts/pending", {
           headers,
         }).catch(() => null);
         if (doubtsRes?.ok) {
           const doubtsData = await doubtsRes.json().catch(() => ({}));
-          const cnt = Array.isArray(doubtsData?.doubts)
-            ? doubtsData.doubts.length
+          const cnt = Array.isArray(doubtsData?.pending_doubts)
+            ? doubtsData.pending_doubts.length
             : 0;
           setPendingDoubts(cnt);
         }
@@ -225,7 +240,7 @@ export default function AdminDashboard() {
           amount: f.total_amount,
           paid: f.paid_amount,
           due: f.total_amount - f.paid_amount,
-          status: f.status.charAt(0).toUpperCase() + f.status.slice(1),
+          status: f.is_overdue ? "Overdue" : (f.status.charAt(0).toUpperCase() + f.status.slice(1)),
           lastPayment: new Date(f.created_at).toLocaleDateString("en-IN", {
             month: "short",
             day: "numeric",
@@ -234,24 +249,23 @@ export default function AdminDashboard() {
         }));
         setFees(mappedFees);
 
-        // TODO: replace with dedicated /api/students/all endpoint to surface
-        // students who have no fee record yet.
-        const uniqueStudents = new Map<number, Student>();
-        rawFees.forEach((f) => {
-          if (!uniqueStudents.has(f.student_id)) {
-            uniqueStudents.set(f.student_id, {
-              id: f.student_id,
-              name: f.student_name,
-              roll: `STU-${String(f.student_id).padStart(4, "0")}`,
-              batch: "Batch 2026",
-              phone: "N/A",
-              email: "N/A",
-              feeStatus: f.status.charAt(0).toUpperCase() + f.status.slice(1),
-              attendance: "N/A",
-            });
-          }
+        // Fetch real students
+        const studentsRes = await fetch("/backend/api/students/all", {
+          headers,
         });
-        setStudents(Array.from(uniqueStudents.values()));
+        if (studentsRes.ok) {
+          const rawStudents = await studentsRes.json();
+          setStudents(
+            rawStudents.map((s: any) => ({
+              ...s,
+              roll: s.roll_number || `STU-${String(s.id).padStart(4, "0")}`,
+              batch: s.class_name || "Unassigned",
+              feeStatus:
+                mappedFees.find((f) => f.name === s.name)?.status || "Pending",
+              attendance: "0%", // TODO: Fetch real attendance
+            })),
+          );
+        }
       } catch (err) {
         setFetchError(
           "Could not connect to the server. Please check that the backend is running.",
@@ -375,13 +389,15 @@ export default function AdminDashboard() {
                     setStudents={setStudents}
                     showToast={showToast}
                     fees={fees}
+                    batches={batches}
+                    token={session?.user?.token}
                   />
                 )}
                 {activeTab === "Assignments" && (
                   <AssignmentsModule showToast={showToast} />
                 )}
-                {activeTab === "Coaching" && (
-                  <CoachingModule showToast={showToast} />
+                {activeTab === "Batches" && (
+                  <BatchesModule showToast={showToast} />
                 )}
                 {activeTab === "Experiments" && (
                   <ExperimentsModule showToast={showToast} />

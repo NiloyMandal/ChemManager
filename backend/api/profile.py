@@ -6,6 +6,10 @@ from extensions import db, get_user_id
 from models import User
 from schemas.profile_schema import ProfileResponseSchema, ProfileUpdateSchema
 
+import re
+import base64
+import binascii
+
 profile_ns = Namespace("profile", description="User Profile APIs")
 
 # =====================================================
@@ -17,10 +21,17 @@ profile_response_model = profile_ns.model("ProfileResponse", {
     "name": fields.String,
     "email": fields.String,
     "role": fields.String,
+    "bio": fields.String,
+    "profile_picture_url": fields.String,
+    "phone": fields.String,
+    "roll_number": fields.String,
+    "class_id": fields.Integer,
+    "class_name": fields.String,
 })
 
 profile_update_model = profile_ns.model("ProfileUpdate", {
     "name": fields.String(required=False),
+    "bio": fields.String(required=False),
 })
 
 message_response_model = profile_ns.model("MessageResponse", {
@@ -33,6 +44,56 @@ message_response_model = profile_ns.model("MessageResponse", {
 
 profile_response_schema = ProfileResponseSchema()
 profile_update_schema = ProfileUpdateSchema()
+
+
+# =====================================================
+# Helpers / Constants
+# =====================================================
+
+# Maximum allowed decoded image size in bytes (e.g., 2 MB)
+MAX_PROFILE_PIC_SIZE_BYTES = 2 * 1024 * 1024
+
+# Restrict to common safe image MIME types
+ALLOWED_PROFILE_PIC_MIME_TYPES = {
+    "image/jpeg",
+    "image/png",
+    "image/gif",
+    "image/webp",
+}
+
+
+def _validate_profile_picture_data_url(data_url: str) -> str:
+    """
+    Validate that the given string is a base64-encoded image data URL and
+    enforce a maximum decoded size. Returns the original string if valid.
+
+    Raises:
+        ValueError: if the data URL is invalid, not an image, or too large.
+    """
+    if not isinstance(data_url, str):
+        raise ValueError("Picture must be a base64-encoded data URL string.")
+
+    # Expect format: data:image/<type>;base64,<base64-data>
+    match = re.match(r"^data:(image\/[a-zA-Z0-9.+-]+);base64,", data_url)
+    if not match:
+        raise ValueError("Picture must be a base64-encoded image data URL.")
+
+    mime_type = match.group(1)
+    if mime_type not in ALLOWED_PROFILE_PIC_MIME_TYPES:
+        raise ValueError("Unsupported image content type.")
+
+    base64_start = match.end()
+    base64_part = data_url[base64_start:]
+
+    try:
+        decoded = base64.b64decode(base64_part, validate=True)
+    except binascii.Error:
+        raise ValueError("Invalid base64 encoding.")
+
+    if len(decoded) > MAX_PROFILE_PIC_SIZE_BYTES:
+        raise ValueError("Picture is too large.")
+
+    return data_url
 
 
 # =====================================================
@@ -70,6 +131,55 @@ class ProfileAPI(Resource):
 
         if "name" in data and data["name"]:
             user.name = data["name"]
+        
+        if "bio" in data:
+            user.bio = data["bio"]
 
         db.session.commit()
         return {"message": "Profile updated successfully"}, 200
+
+
+picture_upload_model = profile_ns.model("PictureUpload", {
+    "picture": fields.String(required=True, description="Base64 encoded image data URL")
+})
+
+
+@profile_ns.route("/picture")
+class ProfilePictureAPI(Resource):
+
+    @profile_ns.doc(security="Bearer")
+    @profile_ns.expect(picture_upload_model)
+    @jwt_required()
+    @profile_ns.marshal_with(message_response_model, code=200, description="Picture uploaded")
+    def post(self):
+        """Upload a profile picture (base64 string)."""
+        user = User.query.get(get_user_id())
+        if not user:
+            return {"message": "User not found"}, 404
+
+        data = request.get_json()
+        if not data or "picture" not in data:
+            return {"message": "Picture data required"}, 400
+
+        picture_data_url = data["picture"]
+        try:
+            validated_picture = _validate_profile_picture_data_url(picture_data_url)
+        except ValueError as exc:
+            return {"message": str(exc)}, 400
+
+        user.profile_picture_url = validated_picture
+        db.session.commit()
+        return {"message": "Picture uploaded successfully"}, 200
+
+    @profile_ns.doc(security="Bearer")
+    @jwt_required()
+    @profile_ns.marshal_with(message_response_model, code=200, description="Picture deleted")
+    def delete(self):
+        """Delete profile picture."""
+        user = User.query.get(get_user_id())
+        if not user:
+            return {"message": "User not found"}, 404
+
+        user.profile_picture_url = None
+        db.session.commit()
+        return {"message": "Picture deleted successfully"}, 200

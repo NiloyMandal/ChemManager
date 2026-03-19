@@ -92,6 +92,35 @@ fee_detail_schema = FeeDetailSchema()
 
 
 # =====================================================
+# LIST STUDENTS (for fee creation dropdown)
+# =====================================================
+
+student_item_model = fees_ns.model("StudentItem", {
+    "id": fields.Integer,
+    "name": fields.String,
+    "email": fields.String
+})
+
+@fees_ns.route("/students")
+class ListStudentsAPI(Resource):
+
+    @fees_ns.marshal_list_with(student_item_model)
+    @fees_ns.response(403, "Unauthorized")
+    @jwt_required()
+    def get(self):
+        if get_jwt().get("role") != "teacher":
+            return {"message": "Unauthorized"}, 403
+
+        from models.user import Role
+        student_role = Role.query.filter_by(name="student").first()
+        if not student_role:
+            return [], 200
+
+        students = User.query.filter_by(role_id=student_role.id).all()
+        return [{"id": s.id, "name": s.name, "email": s.email} for s in students], 200
+
+
+# =====================================================
 # CREATE FEE RECORD
 # =====================================================
 

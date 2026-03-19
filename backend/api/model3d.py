@@ -58,7 +58,7 @@ collection_schema = ModelCollectionSchema()
 # Upload 3D Model (Teacher Only)
 # =====================================================
 
-@model_ns.route("/")
+@model_ns.route("")
 class UploadModelAPI(Resource):
 
     @model_ns.expect(upload_model_model)

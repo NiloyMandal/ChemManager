@@ -211,6 +211,8 @@ export default function AuthPage({
                     </label>
                     <input
                       type="text"
+                      id="fullName"
+                      name="fullName"
                       required
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
@@ -296,6 +298,8 @@ export default function AuthPage({
                 </label>
                 <input
                   type="email"
+                  id="email"
+                  name="email"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
@@ -310,6 +314,8 @@ export default function AuthPage({
                 </label>
                 <input
                   type="password"
+                  id="password"
+                  name="password"
                   required
                   minLength={6}
                   value={password}

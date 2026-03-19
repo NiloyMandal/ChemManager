@@ -48,7 +48,7 @@ performance_list_schema = PerformanceListSchema()
 # View Student's Performance (Aggregate)
 # =====================================================
 
-@performance_ns.route("/")
+@performance_ns.route("")
 class ViewPerformanceAPI(Resource):
 
     @performance_ns.doc(security="Bearer")

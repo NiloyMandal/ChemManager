@@ -12,6 +12,8 @@ from schemas.assignment_schema import (
     OptionCreateSchema
 )
 
+import logging
+
 assignment_ns = Namespace("assignments", description="Assignment APIs")
 
 # =====================================================
@@ -22,7 +24,8 @@ assignment_create_model = assignment_ns.model("AssignmentCreate", {
     "title": fields.String(required=True),
     "level": fields.Integer(required=True, min=1, max=5),
     "deadline": fields.DateTime(required=False),
-    "allow_multiple_attempts": fields.Boolean(required=False)
+    "allow_multiple_attempts": fields.Boolean(required=False),
+    "class_id": fields.Integer(required=False)
 })
 
 assignment_response_model = assignment_ns.model("AssignmentResponse", {
@@ -31,6 +34,8 @@ assignment_response_model = assignment_ns.model("AssignmentResponse", {
     "level": fields.Integer,
     "deadline": fields.DateTime,
     "allow_multiple_attempts": fields.Boolean,
+    "class_id": fields.Integer,
+    "class_name": fields.String,
     "created_at": fields.DateTime
 })
 
@@ -69,7 +74,7 @@ option_create_schema = OptionCreateSchema()
 #  Tutor Create Assignment
 # =====================================================
 
-@assignment_ns.route("/")
+@assignment_ns.route("")
 class CreateAssignmentAPI(Resource):
 
     @assignment_ns.expect(assignment_create_model)
@@ -88,7 +93,8 @@ class CreateAssignmentAPI(Resource):
             level=data["level"],
             deadline=data.get("deadline"),
             allow_multiple_attempts=data.get("allow_multiple_attempts", False),
-            created_by=int(int(get_jwt_identity()))
+            class_id=data.get("class_id"),
+            created_by=int(get_jwt_identity())
         )
 
         db.session.add(assignment)
@@ -112,7 +118,23 @@ class AssignmentsByLevelAPI(Resource):
         if level not in [1, 2, 3, 4, 5]:
             return {"message": "Invalid level"}, 400
 
-        assignments = Assignment.query.filter_by(level=level).all()
+        query = Assignment.query.filter_by(level=level)
+        
+        # If student, only show assignments for their class
+        if get_jwt().get("role") == "student":
+            from models.user import User
+            student_id = int(get_jwt_identity())
+            student = User.query.get(student_id)
+            if student and student.class_id:
+                query = query.filter(
+                    (Assignment.class_id == student.class_id) |
+                    (Assignment.class_id.is_(None))
+                )
+            else:
+                # If student not in a class, only show general assignments
+                query = query.filter(Assignment.class_id.is_(None))
+
+        assignments = query.all()
         return assignments, 200
 
 
@@ -224,125 +246,232 @@ class AddOptionAPI(Resource):
 
 
 # =====================================================
+#   Tutor View Assignment Attempts
+# =====================================================
+
+@assignment_ns.route("/<int:assignment_id>/attempts")
+class AssignmentAttemptsAPI(Resource):
+
+    @jwt_required()
+    def get(self, assignment_id):
+        if get_jwt().get("role") != "teacher":
+            return {"message": "Only tutor allowed"}, 403
+
+        assignment = Assignment.query.get(assignment_id)
+        if not assignment:
+            return {"message": "Assignment not found"}, 404
+
+        attempts = AssignmentAttempt.query.filter_by(
+            assignment_id=assignment_id
+        ).order_by(AssignmentAttempt.attempted_at.desc()).all()
+
+        results = []
+        for a in attempts:
+            results.append({
+                "id": a.id,
+                "student_id": a.student_id,
+                "student_name": a.student.name if a.student else "Unknown",
+                "student_email": a.student.email if a.student else "",
+                "attempt_number": a.attempt_number,
+                "score": a.score,
+                "max_score": a.max_score,
+                "percentage": a.percentage,
+                "attempted_at": a.attempted_at.isoformat() if a.attempted_at else None,
+            })
+
+        return {"attempts": results}, 200
+
+
+# =====================================================
+#   Student Assignment Performance
+# =====================================================
+
+@assignment_ns.route("/performance")
+class AssignmentPerformanceAPI(Resource):
+
+    @jwt_required()
+    def get(self):
+        if get_jwt().get("role") != "student":
+            return {"message": "Only students allowed"}, 403
+
+        student_id = int(get_jwt_identity())
+        attempts = AssignmentAttempt.query.filter_by(student_id=student_id).all()
+
+        total_score = sum(a.score for a in attempts)
+        total_attempts = len(attempts)
+
+        return {
+            "total_score": total_score,
+            "total_attempts": total_attempts,
+        }, 200
+
+
+# =====================================================
+#   Student Check Single Answer (per-question, used by quiz UI)
+# =====================================================
+
+@assignment_ns.route("/attempt")
+class AttemptQuestionAPI(Resource):
+
+    @jwt_required()
+    def post(self):
+        if get_jwt().get("role") != "student":
+            return {"message": "Only students allowed"}, 403
+
+        data = request.get_json()
+        question_id = data.get("question_id")
+        selected_option_id = data.get("selected_option_id")
+
+        question = Question.query.get(question_id)
+        if not question:
+            return {"message": "Question not found"}, 404
+
+        option = AnswerOption.query.get(selected_option_id)
+        if not option or option.question_id != question.id:
+            return {"message": "Invalid option"}, 400
+
+        correct = option.is_correct
+        score = question.marks if correct else 0
+
+        return {"correct": correct, "score": score}, 200
+
+
+# =====================================================
 #   Student Submit Assignment
 # =====================================================
 
 @assignment_ns.route("/submit")
 class SubmitAssignmentAPI(Resource):
 
-    @assignment_ns.expect(submit_assignment_model)
-    @assignment_ns.marshal_with(submit_response_model)
     @assignment_ns.response(403, "Only students allowed")
     @assignment_ns.response(404, "Assignment not found")
     @jwt_required()
     def post(self):
+        import traceback
+        try:
+            if get_jwt().get("role") != "student":
+                return {"message": "Only students allowed"}, 403
 
-        if get_jwt().get("role") != "student":
-            return {"message": "Only students allowed"}, 403
+            data = request.get_json()
 
-        data = request.get_json()
+            assignment_id = data.get("assignment_id")
+            answers = data.get("answers", [])
 
-        assignment_id = data.get("assignment_id")
-        answers = data.get("answers", [])
+            assignment = Assignment.query.get(assignment_id)
+            if not assignment:
+                return {"message": "Assignment not found"}, 404
 
-        assignment = Assignment.query.get(assignment_id)
-        if not assignment:
-            return {"message": "Assignment not found"}, 404
+            student_id = int(get_jwt_identity())
 
-        student_id = int(int(get_jwt_identity()))
+            previous_attempt = AssignmentAttempt.query.filter_by(
+                student_id=student_id,
+                assignment_id=assignment_id
+            ).order_by(AssignmentAttempt.attempt_number.desc()).first()
 
-        previous_attempt = AssignmentAttempt.query.filter_by(
-            student_id=student_id,
-            assignment_id=assignment_id
-        ).order_by(AssignmentAttempt.attempt_number.desc()).first()
+            if previous_attempt and not assignment.allow_multiple_attempts:
+                return {"message": "You have already attempted this assignment"}, 400
 
-        if previous_attempt and not assignment.allow_multiple_attempts:
-            return {"message": "You have already attempted this assignment"}, 400
-
-        total_score = 0
-        total_max_score = 0
-
-        for ans in answers:
-            question = Question.query.get(ans["question_id"])
-            option = AnswerOption.query.get(ans["selected_option_id"])
-
-            if not question or not option:
-                continue
-
-            if option.question_id != question.id:
-                continue
-
-            total_max_score += question.marks
-
-            if option.is_correct:
-                total_score += question.marks
-            else:
-                total_score -= question.negative_marks
-
-        if total_score < 0:
             total_score = 0
+            total_max_score = 0
 
-        percentage = (
-            (total_score / total_max_score) * 100
-            if total_max_score > 0 else 0
-        )
+            for ans in answers:
+                question = Question.query.get(ans.get("question_id"))
+                option = AnswerOption.query.get(ans.get("selected_option_id"))
 
-        attempt_number = (
-            previous_attempt.attempt_number + 1
-            if previous_attempt else 1
-        )
+                if not question or not option:
+                    continue
 
-        new_attempt = AssignmentAttempt(
-            student_id=student_id,
-            assignment_id=assignment_id,
-            attempt_number=attempt_number,
-            score=total_score,
-            max_score=total_max_score,
-            percentage=percentage
-        )
+                if option.question_id != question.id:
+                    continue
 
-        db.session.add(new_attempt)
+                total_max_score += question.marks
 
-        performance = Performance.query.get(student_id)
+                if option.is_correct:
+                    total_score += question.marks
+                else:
+                    total_score -= question.negative_marks
 
-        if not performance:
-            performance = Performance(student_id=student_id)
-            db.session.add(performance)
+            if total_score < 0:
+                total_score = 0
 
-        if previous_attempt:
-            performance.total_assignment_score -= previous_attempt.score
-            performance.total_assignment_max_score -= previous_attempt.max_score
+            percentage = (
+                (total_score / total_max_score) * 100
+                if total_max_score > 0 else 0
+            )
 
-        performance.total_assignment_score += total_score
-        performance.total_assignment_max_score += total_max_score
+            attempt_number = (
+                previous_attempt.attempt_number + 1
+                if previous_attempt else 1
+            )
 
-        if performance.total_assignment_max_score > 0:
-            performance.assignment_average = (
-                performance.total_assignment_score /
-                performance.total_assignment_max_score
-            ) * 100
-        else:
-            performance.assignment_average = 0
+            new_attempt = AssignmentAttempt(
+                student_id=student_id,
+                assignment_id=assignment_id,
+                attempt_number=attempt_number,
+                score=total_score,
+                max_score=total_max_score,
+                percentage=percentage
+            )
 
-        total_score_all = (
-            performance.total_assignment_score +
-            performance.total_experiment_score
-        )
+            db.session.add(new_attempt)
 
-        total_max_all = (
-            performance.total_assignment_max_score +
-            performance.total_experiment_max_score
-        )
+            performance = Performance.query.get(student_id)
 
-        performance.overall_average = (
-            (total_score_all / total_max_all) * 100
-            if total_max_all > 0 else 0
-        )
+            if not performance:
+                performance = Performance(
+                    student_id=student_id,
+                    total_assignment_score=0,
+                    total_assignment_max_score=0,
+                    assignment_average=0,
+                    total_experiment_score=0,
+                    total_experiment_max_score=0,
+                    experiment_average=0,
+                    overall_average=0,
+                )
+                db.session.add(performance)
 
-        db.session.commit()
+            if previous_attempt:
+                performance.total_assignment_score -= previous_attempt.score
+                performance.total_assignment_max_score -= previous_attempt.max_score
 
-        return {
-            "score": total_score,
-            "max_score": total_max_score,
-            "percentage": percentage
-        }, 200
+            performance.total_assignment_score += total_score
+            performance.total_assignment_max_score += total_max_score
+
+            if performance.total_assignment_max_score > 0:
+                performance.assignment_average = (
+                    performance.total_assignment_score /
+                    performance.total_assignment_max_score
+                ) * 100
+            else:
+                performance.assignment_average = 0
+
+            total_score_all = (
+                performance.total_assignment_score +
+                performance.total_experiment_score
+            )
+
+            total_max_all = (
+                performance.total_assignment_max_score +
+                performance.total_experiment_max_score
+            )
+
+            performance.overall_average = (
+                (total_score_all / total_max_all) * 100
+                if total_max_all > 0 else 0
+            )
+
+            db.session.commit()
+
+            return {
+                "score": total_score,
+                "max_score": total_max_score,
+                "percentage": percentage
+            }, 200
+
+        except Exception:
+            db.session.rollback()
+            tb = traceback.format_exc()
+            logging.error("Error while submitting assignment:\n%s", tb)
+            return {
+                "message": "An internal server error occurred while submitting the assignment."
+            }, 500

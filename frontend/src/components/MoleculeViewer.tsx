@@ -193,22 +193,33 @@ function Bond({
       const e = tempE.current.set(...end).multiplyScalar(explosion);
 
       const direction = tempDir.current.subVectors(e, s);
-      const length = direction.length();
+      const lengthSq = direction.lengthSq();
 
-      // Position is midpoint
-      const pos = tempPos.current.addVectors(s, e).multiplyScalar(0.5);
+      // Avoid division by zero if start and end are identical
+      if (lengthSq > 0.000001) {
+        const length = Math.sqrt(lengthSq);
 
-      // Orientation
-      const quaternion = tempQuat.current;
-      quaternion.setFromUnitVectors(
-        upVec.current.set(0, 1, 0),
-        direction.normalize(),
-      );
+        // Position is midpoint
+        const pos = tempPos.current.addVectors(s, e).multiplyScalar(0.5);
 
-      // Apply transforms smoothly
-      meshRef.current.position.lerp(pos, delta * 10);
-      meshRef.current.quaternion.slerp(quaternion, delta * 10);
-      meshRef.current.scale.set(1, length, 1); // Scale Y to match length
+        // Orientation
+        const quaternion = tempQuat.current;
+        quaternion.setFromUnitVectors(
+          upVec.current.set(0, 1, 0),
+          direction.normalize(),
+        );
+
+        // Apply transforms smoothly
+        meshRef.current.position.lerp(pos, delta * 10);
+        meshRef.current.quaternion.slerp(quaternion, delta * 10);
+        meshRef.current.scale.set(1, length, 1); // Scale Y to match length
+
+        // Ensure mesh is visible if valid length
+        meshRef.current.visible = true;
+      } else {
+        // Hide zero-length bonds
+        meshRef.current.visible = false;
+      }
     }
   });
 

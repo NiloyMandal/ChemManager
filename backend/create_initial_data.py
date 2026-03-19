@@ -37,9 +37,29 @@ def create_initial_data():
             db.session.add(teacher_user)
             db.session.commit()
 
-        db.session.commit()
+        # Create student account
+        student_role = Role.query.filter_by(name="student").first()
+        if student_role and not User.query.filter_by(email="sonu@study.com").first():
+            db.session.add(User(
+                name="Sonu",
+                email="sonu@study.com",
+                password_hash=generate_password_hash("11032003"),
+                role_id=student_role.id
+            ))
+            db.session.commit()
+
+        # Create parent account
+        parent_role = Role.query.filter_by(name="parent").first()
+        if parent_role and not User.query.filter_by(email="parent@study.com").first():
+            db.session.add(User(
+                name="Parent",
+                email="parent@study.com",
+                password_hash=generate_password_hash("pass"),
+                role_id=parent_role.id
+            ))
+            db.session.commit()
 
         print("Initial data created successfully!")
 
 if __name__ == "__main__":
-    create_initial_data()
+    create_initial_data()

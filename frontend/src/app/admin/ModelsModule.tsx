@@ -41,7 +41,10 @@ export function ModelsModule({
     file_url: "",
   });
 
-  const headers = useMemo(() => (token ? { Authorization: `Bearer ${token}` } : {}), [token]);
+  const headers = useMemo(
+    () => (token ? { Authorization: `Bearer ${token}` } : {}),
+    [token],
+  );
 
   const fetchModels = useCallback(async () => {
     if (!token) return;
@@ -67,7 +70,7 @@ export function ModelsModule({
     e.preventDefault();
     setSaving(true);
     try {
-      const res = await fetch("/backend/api/models/", {
+      const res = await fetch("/backend/api/models", {
         method: "POST",
         headers: { ...headers, "Content-Type": "application/json" },
         body: JSON.stringify(form),
@@ -85,7 +88,12 @@ export function ModelsModule({
   };
 
   const handleDelete = async (id: number, name: string) => {
-    if (!window.confirm(`Are you sure you want to delete "${name}"? This cannot be undone.`)) return;
+    if (
+      !window.confirm(
+        `Are you sure you want to delete "${name}"? This cannot be undone.`,
+      )
+    )
+      return;
     try {
       const res = await fetch(`/backend/api/models/${id}`, {
         method: "DELETE",

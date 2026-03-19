@@ -16,6 +16,7 @@ class AssignmentCreateSchema(Schema):
     deadline = fields.DateTime(required=False)
 
     allow_multiple_attempts = fields.Boolean(required=False)
+    class_id = fields.Integer(required=False, allow_none=True)
 
 
 class AssignmentResponseSchema(Schema):
@@ -24,6 +25,8 @@ class AssignmentResponseSchema(Schema):
     level = fields.Integer()
     deadline = fields.DateTime()
     allow_multiple_attempts = fields.Boolean()
+    class_id = fields.Integer()
+    class_name = fields.String()
     created_at = fields.DateTime()
 
 

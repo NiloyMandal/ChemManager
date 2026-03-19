@@ -633,7 +633,7 @@ export default function ParentDashboard() {
 
   useEffect(() => {
     if (status === "loading" || !session?.user?.token) return;
-    fetch("/backend/api/performance/", {
+    fetch("/backend/api/performance", {
       headers: { Authorization: `Bearer ${session.user.token}` },
     })
       .then((r) => (r.ok ? r.json() : null))

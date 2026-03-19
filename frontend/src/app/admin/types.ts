@@ -1,12 +1,15 @@
 export type Student = {
   id: number;
   name: string;
-  roll: string;
-  batch: string;
+  roll: string; // Keep for compatibility with existing UI if needed, but we'll map roll_number to it
+  batch: string; // maps to class_name
   phone: string;
   email: string;
   feeStatus: string;
   attendance: string;
+  class_id: number | null;
+  class_name: string | null;
+  roll_number: string | null;
 };
 
 export type ClassItem = {
@@ -36,6 +39,14 @@ export type BackendFee = {
   total_amount: number;
   paid_amount: number;
   status: string;
+  is_overdue: boolean;
   due_date: string;
   created_at: string;
+};
+
+export type Batch = {
+  id: number;
+  class_name: string;
+  session_link?: string;
+  scheduled_datetime?: string;
 };

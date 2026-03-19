@@ -646,7 +646,12 @@ export default function OrganicCanvas() {
 
   // ── Bond Rendering ──────────────────────────────────────────────────────
 
-  const renderBond = (bond: Bond, idx: number, isPreview = false) => {
+  const renderBond = (
+    bond: Bond,
+    id: string | number,
+    idx: number, // used for checking eraser hover logic
+    isPreview = false,
+  ) => {
     const dx = bond.end.x - bond.start.x;
     const dy = bond.end.y - bond.start.y;
     const len = Math.sqrt(dx * dx + dy * dy) || 1;
@@ -672,7 +677,7 @@ export default function OrganicCanvas() {
     if (bond.type === "single") {
       return (
         <line
-          key={idx}
+          key={id}
           x1={bond.start.x}
           y1={bond.start.y}
           x2={bond.end.x}
@@ -686,7 +691,7 @@ export default function OrganicCanvas() {
     if (bond.type === "double") {
       const offset = 2.5;
       return (
-        <g key={idx}>
+        <g key={id}>
           <line
             x1={bond.start.x + nx * offset}
             y1={bond.start.y + ny * offset}
@@ -710,7 +715,7 @@ export default function OrganicCanvas() {
     if (bond.type === "triple") {
       const offset = 3.5;
       return (
-        <g key={idx}>
+        <g key={id}>
           <line
             x1={bond.start.x}
             y1={bond.start.y}
@@ -748,7 +753,7 @@ export default function OrganicCanvas() {
       ].join(" ");
       return (
         <polygon
-          key={idx}
+          key={id}
           points={points}
           fill={isHovered ? "#ef4444" : isPreview ? "#94a3b8" : "#1e293b"}
           fillOpacity={isPreview ? 0.4 : isHovered ? 0.7 : 1}
@@ -767,7 +772,7 @@ export default function OrganicCanvas() {
         const halfW = t * 5 + 1;
         lines.push(
           <line
-            key={`${idx}-${i}`}
+            key={`${id}-${i}`}
             x1={cx + nx * halfW}
             y1={cy + ny * halfW}
             x2={cx - nx * halfW}
@@ -777,7 +782,7 @@ export default function OrganicCanvas() {
           />,
         );
       }
-      return <g key={idx}>{lines}</g>;
+      return <g key={id}>{lines}</g>;
     }
 
     return null;
@@ -1024,13 +1029,14 @@ export default function OrganicCanvas() {
           />
 
           {/* Bonds */}
-          {state.bonds.map((bond, idx) => renderBond(bond, idx))}
+          {state.bonds.map((bond, idx) => renderBond(bond, idx, idx))}
 
           {/* Preview Bond */}
           {tool === "bond" && currentStart && snappedPos && (
             <g data-preview>
               {renderBond(
                 { start: currentStart, end: snappedPos, type: bondType },
+                "preview",
                 -1,
                 true,
               )}
@@ -1063,6 +1069,7 @@ export default function OrganicCanvas() {
                       end: vertices[(i + 1) % 6],
                       type: i % 2 === 0 ? "double" : "single",
                     },
+                    `benzene-preview-${i}`,
                     -1,
                     true,
                   ),

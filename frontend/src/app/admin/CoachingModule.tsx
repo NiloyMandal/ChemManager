@@ -2,21 +2,33 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSession } from "next-auth/react";
-import { AlertCircle, ExternalLink, Loader2, PlusCircle, Trash2 } from "lucide-react";
+import {
+  AlertCircle,
+  ExternalLink,
+  Loader2,
+  PlusCircle,
+  Trash2,
+} from "lucide-react";
 
-type CoachingSession = {
+type BatchSession = {
   id: number;
   class_name: string;
   session_link: string;
   scheduled_datetime: string;
 };
 
-export function CoachingModule({ showToast }: { showToast: (m: string) => void }) {
+export function BatchesModule({
+  showToast,
+}: {
+  showToast: (m: string) => void;
+}) {
   const { data: session } = useSession();
   const token = session?.user?.token;
 
-  const [sessions, setSessions] = useState<CoachingSession[]>([]);
-  const [selectedSession, setSelectedSession] = useState<CoachingSession | null>(null);
+  const [sessions, setSessions] = useState<BatchSession[]>([]);
+  const [selectedSession, setSelectedSession] = useState<BatchSession | null>(
+    null,
+  );
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -27,7 +39,11 @@ export function CoachingModule({ showToast }: { showToast: (m: string) => void }
     scheduled_datetime: "",
   });
 
-  const headers = useMemo(() => (token ? { Authorization: `Bearer ${token}` } : {}), [token]);
+  const headers = useMemo(() => {
+    const h: Record<string, string> = {};
+    if (token) h.Authorization = `Bearer ${token}`;
+    return h;
+  }, [token]);
 
   const loadSessions = useCallback(async () => {
     if (!token) return;
@@ -60,7 +76,7 @@ export function CoachingModule({ showToast }: { showToast: (m: string) => void }
     setError(null);
 
     try {
-      const res = await fetch("/backend/api/coaching/", {
+      const res = await fetch("/backend/api/coaching", {
         method: "POST",
         headers: { ...headers, "Content-Type": "application/json" },
         body: JSON.stringify(form),
@@ -69,7 +85,7 @@ export function CoachingModule({ showToast }: { showToast: (m: string) => void }
         const err = await res.json().catch(() => ({}));
         throw new Error(err.message ?? "Failed to create session");
       }
-      showToast("✅ Coaching session created");
+      showToast("✅ Batch created");
       setForm({ class_name: "", session_link: "", scheduled_datetime: "" });
       await loadSessions();
     } catch (err) {
@@ -98,7 +114,12 @@ export function CoachingModule({ showToast }: { showToast: (m: string) => void }
 
   const deleteSession = async (id: number) => {
     if (!token) return;
-    if (!window.confirm("Are you sure you want to delete this session? This cannot be undone.")) return;
+    if (
+      !window.confirm(
+        "Are you sure you want to delete this session? This cannot be undone.",
+      )
+    )
+      return;
     setError(null);
     try {
       const res = await fetch(`/backend/api/coaching/${id}`, {
@@ -123,8 +144,10 @@ export function CoachingModule({ showToast }: { showToast: (m: string) => void }
   return (
     <div className="space-y-6 max-w-6xl mx-auto">
       <div>
-        <h2 className="text-2xl font-bold text-slate-800">Coaching Sessions</h2>
-        <p className="text-sm text-slate-500">Create, view, and delete remote coaching classes.</p>
+        <h2 className="text-2xl font-bold text-slate-800">Batches</h2>
+        <p className="text-sm text-slate-500">
+          Create, view, and delete student batches (coaching classes).
+        </p>
       </div>
 
       {error && (
@@ -135,28 +158,36 @@ export function CoachingModule({ showToast }: { showToast: (m: string) => void }
       )}
 
       <div className="grid lg:grid-cols-2 gap-6">
-        <form onSubmit={createSession} className="bg-white border rounded-2xl p-5 shadow-sm space-y-4">
+        <form
+          onSubmit={createSession}
+          className="bg-white border rounded-2xl p-5 shadow-sm space-y-4">
           <h3 className="font-bold text-slate-800">Create session</h3>
           <input
             required
-            value={form.class_name}
-            onChange={(e) => setForm((f) => ({ ...f, class_name: e.target.value }))}
+            value={form.class_name || ""}
+            onChange={(e) =>
+              setForm((f) => ({ ...f, class_name: e.target.value }))
+            }
             placeholder="Class name"
             className="w-full px-3 py-2 border rounded-lg text-sm"
           />
           <input
             required
             type="url"
-            value={form.session_link}
-            onChange={(e) => setForm((f) => ({ ...f, session_link: e.target.value }))}
+            value={form.session_link || ""}
+            onChange={(e) =>
+              setForm((f) => ({ ...f, session_link: e.target.value }))
+            }
             placeholder="Meeting link"
             className="w-full px-3 py-2 border rounded-lg text-sm"
           />
           <input
             required
             type="datetime-local"
-            value={form.scheduled_datetime}
-            onChange={(e) => setForm((f) => ({ ...f, scheduled_datetime: e.target.value }))}
+            value={form.scheduled_datetime || ""}
+            onChange={(e) =>
+              setForm((f) => ({ ...f, scheduled_datetime: e.target.value }))
+            }
             className="w-full px-3 py-2 border rounded-lg text-sm"
           />
           <button
@@ -175,7 +206,9 @@ export function CoachingModule({ showToast }: { showToast: (m: string) => void }
               <Loader2 className="w-4 h-4 animate-spin" /> Loading...
             </div>
           ) : sessions.length === 0 ? (
-            <div className="py-12 text-center text-slate-400 text-sm">No sessions found.</div>
+            <div className="py-12 text-center text-slate-400 text-sm">
+              No sessions found.
+            </div>
           ) : (
             <div className="space-y-2 max-h-80 overflow-auto pr-1">
               {sessions.map((s) => (
@@ -184,7 +217,9 @@ export function CoachingModule({ showToast }: { showToast: (m: string) => void }
                     <button
                       onClick={() => getSessionDetails(s.id)}
                       className="text-left flex-1">
-                      <p className="font-medium text-slate-800">{s.class_name}</p>
+                      <p className="font-medium text-slate-800">
+                        {s.class_name}
+                      </p>
                       <p className="text-xs text-slate-400">
                         {new Date(s.scheduled_datetime).toLocaleString("en-IN")}
                       </p>
@@ -207,10 +242,15 @@ export function CoachingModule({ showToast }: { showToast: (m: string) => void }
         <div className="bg-white border rounded-2xl p-5 shadow-sm">
           <h3 className="font-bold text-slate-800">Session details</h3>
           <div className="mt-3 space-y-1 text-sm text-slate-600">
-            <p><span className="font-semibold">Class:</span> {selectedSession.class_name}</p>
+            <p>
+              <span className="font-semibold">Class:</span>{" "}
+              {selectedSession.class_name}
+            </p>
             <p>
               <span className="font-semibold">Schedule:</span>{" "}
-              {new Date(selectedSession.scheduled_datetime).toLocaleString("en-IN")}
+              {new Date(selectedSession.scheduled_datetime).toLocaleString(
+                "en-IN",
+              )}
             </p>
             <a
               className="inline-flex items-center gap-1.5 text-indigo-600 hover:underline"
