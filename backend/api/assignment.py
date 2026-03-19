@@ -4,7 +4,7 @@ from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 
 from extensions import db
 from models import Assignment, Question, AnswerOption, AssignmentAttempt, Performance
-
+from sqlalchemy.orm import selectinload
 from schemas.assignment_schema import (
     AssignmentCreateSchema,
     AssignmentResponseSchema,
@@ -261,7 +261,9 @@ class AssignmentAttemptsAPI(Resource):
         if not assignment:
             return {"message": "Assignment not found"}, 404
 
-        attempts = AssignmentAttempt.query.filter_by(
+        attempts = AssignmentAttempt.query.options(
+            selectinload(AssignmentAttempt.student)
+        ).filter_by(
             assignment_id=assignment_id
         ).order_by(AssignmentAttempt.attempted_at.desc()).all()
 
