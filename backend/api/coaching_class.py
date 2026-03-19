@@ -48,7 +48,7 @@ response_schema = CoachingClassResponseSchema()
 #   Tutor Create Coaching Session
 # =====================================================
 
-@coaching_ns.route("/")
+@coaching_ns.route("")
 class CreateCoachingClassAPI(Resource):
 
     @coaching_ns.expect(coaching_create_model)

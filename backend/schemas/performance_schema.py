@@ -25,12 +25,9 @@ class PerformanceResponseSchema(Schema):
         return obj.student.name if obj.student else None
 
     def get_class_name(self, obj):
-        # Only works if you have class relationship defined in User
-        # Example: student.class_.name
-        try:
-            return obj.student.class_.name
-        except:
-            return None
+        if obj.student and obj.student.coaching_class:
+            return obj.student.coaching_class.class_name
+        return None
 
 
 class PerformanceListSchema(Schema):

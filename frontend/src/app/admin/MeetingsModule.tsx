@@ -109,7 +109,7 @@ export function MeetingsModule({
     e.preventDefault();
     setSaving(true);
     try {
-      const res = await fetch("/backend/api/meetings/", {
+      const res = await fetch("/backend/api/meetings", {
         method: "POST",
         headers: { ...headers, "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -136,7 +136,8 @@ export function MeetingsModule({
   };
 
   const handleCancel = async (id: number) => {
-    if (!window.confirm("Are you sure you want to cancel this meeting?")) return;
+    if (!window.confirm("Are you sure you want to cancel this meeting?"))
+      return;
     try {
       const res = await fetch(`/backend/api/meetings/${id}/cancel`, {
         method: "PUT",

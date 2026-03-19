@@ -29,7 +29,7 @@ export default function StudentPerformancePage() {
       try {
         const headers = { Authorization: `Bearer ${token}` };
 
-        const res = await fetch("/backend/api/performance/", { headers });
+        const res = await fetch("/backend/api/performance", { headers });
 
         if (!res.ok) {
           const err = await res.json().catch(() => ({}));

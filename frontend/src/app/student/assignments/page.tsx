@@ -64,6 +64,9 @@ function QuizView({
   const [submitting, setSubmitting] = useState(false);
   const [totalScore, setTotalScore] = useState(0);
   const answered = useRef(0);
+  const collectedAnswers = useRef<
+    { question_id: number; selected_option_id: number }[]
+  >([]);
 
   const question = assignment.questions[qIndex];
   const isLast = qIndex === assignment.questions.length - 1;
@@ -83,17 +86,45 @@ function QuizView({
           selected_option_id: selectedOption,
         }),
       });
+
+      if (!res.ok) {
+        console.error("Failed to submit attempt:", res.status);
+        return;
+      }
+
       const data: AttemptResult = await res.json();
       setResult(data);
       answered.current += 1;
+      collectedAnswers.current.push({
+        question_id: question.id,
+        selected_option_id: selectedOption,
+      });
       if (data.correct) setTotalScore((s) => s + 1);
+    } catch (error) {
+      console.error("Error submitting attempt:", error);
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleNext = () => {
+  const handleNext = async () => {
     if (isLast) {
+      // Submit the full attempt to persist to DB
+      try {
+        await fetch("/backend/api/assignments/submit", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            assignment_id: assignment.id,
+            answers: collectedAnswers.current,
+          }),
+        });
+      } catch {
+        // best-effort save
+      }
       onDone(totalScore, answered.current);
     } else {
       setQIndex((i) => i + 1);
@@ -247,7 +278,13 @@ export default function AssignmentsPage() {
         });
         if (res.ok) {
           const data = await res.json();
-          setAssignments(data.assignments ?? []);
+          setAssignments(
+            Array.isArray(data)
+              ? data
+              : Array.isArray(data?.assignments)
+                ? data.assignments
+                : [],
+          );
         }
       } finally {
         setLoading(false);

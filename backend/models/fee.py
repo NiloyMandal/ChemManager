@@ -59,7 +59,12 @@ class Fee(db.Model):
     @property
     def is_overdue(self):
         if self.due_date and self.status != "paid":
-            return datetime.now(timezone.utc) > self.due_date
+            now = datetime.now(timezone.utc)
+            due = self.due_date
+            # SQLite stores naive datetimes, so make them comparable
+            if due.tzinfo is None:
+                due = due.replace(tzinfo=timezone.utc)
+            return now > due
         return False
 
 

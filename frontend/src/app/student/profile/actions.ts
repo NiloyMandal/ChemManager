@@ -48,6 +48,7 @@ export async function fetchUserProfile() {
       headers: {
         Authorization: `Bearer ${session.user.token}`,
       },
+      cache: "no-store",
     });
 
     if (!response.ok) {

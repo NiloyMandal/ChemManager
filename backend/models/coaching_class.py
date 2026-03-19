@@ -14,4 +14,4 @@ class CoachingClass(db.Model):
 
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
 
-    students = db.relationship("User", backref="coaching_class")
+    students = db.relationship("User", back_populates="coaching_class")

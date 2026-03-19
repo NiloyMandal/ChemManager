@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { useSession } from "next-auth/react";
 
-type CoachingClass = {
+type Batch = {
   id: number;
   class_name: string;
   scheduled_datetime: string;
@@ -39,7 +39,7 @@ export function AttendanceModule({
   const { data: session } = useSession();
   const token = session?.user?.token;
 
-  const [classes, setClasses] = useState<CoachingClass[]>([]);
+  const [classes, setClasses] = useState<Batch[]>([]);
   const [selectedClass, setSelectedClass] = useState<number | null>(null);
   const [activeSession, setActiveSession] = useState<ActiveSession | null>(
     null,
@@ -148,7 +148,7 @@ export function AttendanceModule({
               setSelectedClass(e.target.value ? Number(e.target.value) : null)
             }
             className="w-full appearance-none px-4 py-3 border rounded-xl text-sm bg-slate-50 focus:ring-2 focus:ring-indigo-500 cursor-pointer pr-10">
-            <option value="">— Choose a coaching class —</option>
+            <option value="">— Choose a batch —</option>
             {classes.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.class_name}

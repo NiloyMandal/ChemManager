@@ -53,12 +53,14 @@ export function DoubtsModule({
       }
 
       const data = await res.json();
-      const pending = Array.isArray(data?.doubts) ? data.doubts : [];
+      const pending = Array.isArray(data?.pending_doubts)
+        ? data.pending_doubts
+        : [];
 
       const mapped: Doubt[] = pending.map((d: Record<string, unknown>) => ({
         id: Number(d.id),
         studentName: String(d.student_name ?? d.student ?? "Student"),
-        question: String(d.question ?? ""),
+        question: String(d.question_text ?? ""),
         askedAt: String(d.created_at ?? new Date().toISOString()),
         status: "pending",
         reply: "",
@@ -97,7 +99,7 @@ export function DoubtsModule({
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ reply }),
+        body: JSON.stringify({ tutor_reply: reply }),
       });
 
       if (!res.ok) {

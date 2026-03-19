@@ -14,6 +14,13 @@ class Assignment(db.Model):
 
     allow_multiple_attempts = db.Column(db.Boolean, default=False)
 
+    class_id = db.Column(db.Integer, db.ForeignKey("coaching_classes.id"), nullable=True, index=True)
+    coaching_class = db.relationship("CoachingClass", backref="assignments")
+
+    @property
+    def class_name(self):
+        return self.coaching_class.class_name if self.coaching_class else None
+
     created_at = db.Column(
         db.DateTime,
         default=lambda: datetime.now(timezone.utc)

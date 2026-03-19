@@ -120,8 +120,8 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 
 | Role    | Email             | Password |
 | ------- | ----------------- | -------- |
-| Student | test@test.com     | pass     |
-| Admin   | teacher@study.com | pass     |
+| Student | sonu@study.com    | 11032003 |
+| Admin   | teacher@study.com | TeacherPassword |
 | Parent  | parent@study.com  | pass     |
 
 Each role redirects to its own dashboard (`/student`, `/admin`, `/parent`).

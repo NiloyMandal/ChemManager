@@ -1,4 +1,4 @@
-# ChemMastery API Documentation
+# ChemManager API Documentation
 
 ## Authentication
 

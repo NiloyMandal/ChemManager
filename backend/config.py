@@ -1,4 +1,5 @@
 import os
+from datetime import timedelta
 
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 
@@ -7,6 +8,7 @@ class Config:
     SQLALCHEMY_TRACK_MODIFICATIONS = False   
     SECRET_KEY = os.getenv("SECRET_KEY", "dev-secret-key")
     JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY", "jwt-dev-secret")
+    JWT_ACCESS_TOKEN_EXPIRES = timedelta(hours=24)
 
     # ---------------- DATABASE (SQLite default) ----------------
     # Defaults to SQLite so the app works without PostgreSQL

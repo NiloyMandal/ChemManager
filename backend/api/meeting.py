@@ -183,7 +183,7 @@ class BookMeetingAPI(Resource):
 # Tutor Directly Schedule Meeting
 # =====================================================
 
-@meeting_ns.route("/")
+@meeting_ns.route("")
 class CreateMeetingAPI(Resource):
 
     @meeting_ns.expect(create_meeting_model)

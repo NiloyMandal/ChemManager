@@ -67,7 +67,7 @@ export default function DoubtForum() {
       }
 
       const data = await res.json();
-      const doubts = Array.isArray(data?.doubts) ? data.doubts : [];
+      const doubts = Array.isArray(data?.my_doubts) ? data.my_doubts : [];
 
       const mapped: Post[] = doubts.map((d: Record<string, unknown>) => ({
         id: Number(d.id),
@@ -100,14 +100,17 @@ export default function DoubtForum() {
     setSubmitting(true);
     setError(null);
 
-    fetch("/backend/api/doubts/", {
+    fetch("/backend/api/doubts", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token}`,
       },
       body: JSON.stringify({
-        question_text: newTitle && newContent ? `${newTitle}\n\n${newContent}` : newContent || newTitle,
+        question_text:
+          newTitle && newContent
+            ? `${newTitle}\n\n${newContent}`
+            : newContent || newTitle,
       }),
     })
       .then(async (res) => {
@@ -169,10 +172,13 @@ export default function DoubtForum() {
       <div className="relative mb-8">
         <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 w-5 h-5" />
         <input
+          id="doubt-search"
+          name="doubt-search"
           type="text"
           placeholder="Search for topics, tags, or keywords..."
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
+          aria-label="Search doubts"
           className="w-full pl-12 pr-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none shadow-sm transition-all"
         />
       </div>
@@ -193,10 +199,14 @@ export default function DoubtForum() {
               </h3>
               <div className="space-y-4">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                  <label
+                    htmlFor="doubt-title"
+                    className="block text-sm font-medium text-slate-700 mb-1">
                     Title
                   </label>
                   <input
+                    id="doubt-title"
+                    name="doubt-title"
                     type="text"
                     required
                     value={newTitle}
@@ -206,10 +216,14 @@ export default function DoubtForum() {
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                  <label
+                    htmlFor="doubt-details"
+                    className="block text-sm font-medium text-slate-700 mb-1">
                     Details
                   </label>
                   <textarea
+                    id="doubt-details"
+                    name="doubt-details"
                     required
                     value={newContent}
                     onChange={(e) => setNewContent(e.target.value)}
