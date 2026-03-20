@@ -1,4 +1,5 @@
-import React from "react";
+import React, { useState, useEffect } from "react";
+import { useSession } from "next-auth/react";
 import {
   Users,
   TrendingUp,
@@ -9,9 +10,10 @@ import {
   BookOpen,
   PieChart,
   BarChart2,
+  Link2,
 } from "lucide-react";
 import StatCard from "@/components/admin/StatCard";
-import { Student, FeeRecord, ClassItem } from "./types";
+import { Student, FeeRecord } from "./types";
 
 function getTodayDayName(): string {
   return new Date().toLocaleDateString("en-US", { weekday: "long" });
@@ -173,15 +175,41 @@ function BatchDonut({ students }: { students: Student[] }) {
 }
 
 // ── Main OverviewModule ───────────────────────────────────────────────────────
+type ScheduleEntry = {
+  id: number;
+  day: string;
+  time_start: string;
+  time_end: string | null;
+  subject: string;
+  batch: string | null;
+  teacher: string | null;
+  room: string | null;
+  meeting_link: string | null;
+};
+
 export function OverviewModule({
   students,
   fees,
-  schedule,
 }: {
   students: Student[];
   fees: FeeRecord[];
-  schedule: { id: number; day: string; classes: ClassItem[] }[];
 }) {
+  const { data: session } = useSession();
+  const [todayClasses, setTodayClasses] = useState<ScheduleEntry[]>([]);
+
+  useEffect(() => {
+    if (!session?.user?.token) return;
+    const today = getTodayDayName();
+    fetch("/backend/api/schedule", {
+      headers: { Authorization: `Bearer ${session.user.token}` },
+    })
+      .then((r) => (r.ok ? r.json() : []))
+      .then((entries: ScheduleEntry[]) =>
+        setTodayClasses(entries.filter((e) => e.day === today)),
+      )
+      .catch(() => {});
+  }, [session?.user?.token]);
+
   const totalCollected = fees.reduce((a, f) => a + f.paid, 0);
   const totalDue = fees.reduce((a, f) => a + f.due, 0);
   const totalAmount = fees.reduce((a, f) => a + f.amount, 0);
@@ -189,7 +217,6 @@ export function OverviewModule({
     totalAmount > 0 ? Math.round((totalCollected / totalAmount) * 100) : 0;
 
   const today = getTodayDayName();
-  const todayClasses = schedule.find((d) => d.day === today)?.classes ?? [];
 
   const recentPayments = [...fees]
     .filter((f) => f.paid > 0)
@@ -290,21 +317,31 @@ export function OverviewModule({
             </div>
           ) : (
             <div className="space-y-3">
-              {todayClasses.map((cls, i) => (
+              {todayClasses.map((cls) => (
                 <div
-                  key={i}
+                  key={cls.id}
                   className="flex items-center gap-3 p-3 bg-slate-50 rounded-xl">
                   <span className="px-2 py-1 bg-indigo-100 text-indigo-700 rounded-lg text-xs font-bold whitespace-nowrap">
-                    {cls.time}
+                    {cls.time_start}{cls.time_end ? ` – ${cls.time_end}` : ""}
                   </span>
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <p className="font-bold text-slate-800 text-sm truncate">
                       {cls.subject}
                     </p>
                     <p className="text-xs text-slate-500 truncate">
-                      {cls.batch} · {cls.teacher}
+                      {cls.batch || "All Batches"} · {cls.teacher || "—"}
                     </p>
                   </div>
+                  {cls.meeting_link && (
+                    <a
+                      href={cls.meeting_link}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-indigo-500 hover:text-indigo-700 shrink-0"
+                      title="Meeting link">
+                      <Link2 className="w-4 h-4" />
+                    </a>
+                  )}
                 </div>
               ))}
             </div>

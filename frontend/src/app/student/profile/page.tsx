@@ -39,13 +39,6 @@ export default function ProfilePage() {
   const [uploadingPicture, setUploadingPicture] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
-  const [isClientLoading, setIsClientLoading] = useState(true);
-
-  // Prevent flash of "unauthenticated" state during initial hydration
-  useEffect(() => {
-    const timer = setTimeout(() => setIsClientLoading(false), 500);
-    return () => clearTimeout(timer);
-  }, []);
 
   // Load profile data on mount or when session changes
   useEffect(() => {
@@ -172,33 +165,17 @@ export default function ProfilePage() {
     }
   };
 
-  // Show loading state while session is being loaded
-  if (status === "loading" || isClientLoading) {
+  // Show loading state while session is being resolved.
+  // Middleware already protects /student/* routes, so an unauthenticated
+  // user can never reach this page. Treat both "loading" and the brief
+  // "unauthenticated" phase (that occurs during client-side navigation
+  // before the session refetch completes) as loading.
+  if (status !== "authenticated") {
     return (
       <div className="min-h-screen bg-gradient-to-br from-slate-50 to-blue-50 p-6 font-sans text-slate-900 flex items-center justify-center">
         <div className="text-center">
           <div className="w-12 h-12 border-4 border-slate-200 border-t-indigo-500 rounded-full animate-spin mx-auto mb-4" />
           <p className="text-slate-600">Loading your profile...</p>
-        </div>
-      </div>
-    );
-  }
-
-  // Show error if not authenticated
-  if (status === "unauthenticated") {
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-50 to-blue-50 p-6 font-sans text-slate-900 flex items-center justify-center">
-        <div className="text-center">
-          <AlertCircle className="w-16 h-16 text-red-500 mx-auto mb-4" />
-          <h1 className="text-2xl font-bold mb-2">Not Authenticated</h1>
-          <p className="text-slate-600 mb-6">
-            Please log in to view your profile.
-          </p>
-          <Link
-            href="/login"
-            className="px-6 py-2 bg-indigo-500 text-white rounded-lg font-semibold hover:bg-indigo-600">
-            Go to Login
-          </Link>
         </div>
       </div>
     );

@@ -13,11 +13,13 @@ export type Student = {
 };
 
 export type ClassItem = {
+  id?: number;
   time: string;
   subject: string;
   batch: string;
   teacher: string;
   room: string;
+  meeting_link: string;
 };
 
 export type FeeRecord = {

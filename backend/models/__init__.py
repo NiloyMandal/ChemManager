@@ -7,5 +7,7 @@ from .meeting import Meeting
 from .doubt import Doubt
 from .model3d import Model3D 
 from .coaching_class import CoachingClass
+from .schedule import WeeklySchedule
 from .task import Task
 from .performance import Performance
+from .announcement import Announcement

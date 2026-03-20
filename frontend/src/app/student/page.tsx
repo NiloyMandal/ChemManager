@@ -52,7 +52,7 @@ interface FeeRecord {
 // ============================================
 
 export default function StudentDashboard() {
-  const { data: session } = useSession();
+  const { data: session, status } = useSession();
   const token = session?.user?.token;
 
   const [performance, setPerformance] = useState<PerformanceData | null>(null);
@@ -61,7 +61,15 @@ export default function StudentDashboard() {
   const [perfError, setPerfError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!token) return;
+    // Still waiting for session to resolve
+    if (status === "loading") return;
+
+    // Session resolved but no token (shouldn't happen on protected route)
+    if (!token) {
+      setLoading(false);
+      return;
+    }
+
     async function fetchDashboardData() {
       setLoading(true);
       const headers = { Authorization: `Bearer ${token}` };
@@ -81,7 +89,7 @@ export default function StudentDashboard() {
       setLoading(false);
     }
     fetchDashboardData();
-  }, [token]);
+  }, [token, status]);
 
   const feesDue = fees.reduce(
     (sum, f) => sum + (f.total_amount - f.paid_amount),

@@ -40,13 +40,14 @@ type CoachingSession = {
 };
 
 type Announcement = {
-  id: string;
+  id: number;
   title: string;
   body: string;
-  createdAt: string;
+  batch_id: number | null;
+  batch_name: string | null;
+  author_name: string;
+  created_at: string;
 };
-
-const ANNOUNCEMENTS_KEY = "chemmastery_announcements";
 
 const SCORE_DATA = [
   { name: "Jan", score: 65, avg: 70 },
@@ -504,17 +505,7 @@ function ScheduleTab({
 }
 
 // ─── Notices Tab ──────────────────────────────────────────────────────────────
-function NoticesTab({ fees }: { fees: FeeRecord[] }) {
-  const [announcements, setAnnouncements] = useState<Announcement[]>([]);
-
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(ANNOUNCEMENTS_KEY);
-      setAnnouncements(saved ? JSON.parse(saved) : []);
-    } catch {
-      setAnnouncements([]);
-    }
-  }, []);
+function NoticesTab({ fees, announcements }: { fees: FeeRecord[]; announcements: Announcement[] }) {
 
   const hasOverdue = fees.some((f) => f.status === "overdue");
 
@@ -559,8 +550,14 @@ function NoticesTab({ fees }: { fees: FeeRecord[] }) {
                   {a.body}
                 </p>
               )}
-              <p className="text-xs text-slate-400 mt-3">
-                {new Date(a.createdAt).toLocaleDateString("en-IN", {
+              {a.batch_name && (
+                <span className="inline-block text-xs bg-indigo-50 text-indigo-600 px-2 py-0.5 rounded-full mt-2">
+                  {a.batch_name}
+                </span>
+              )}
+              <p className="text-xs text-slate-400 mt-2">
+                {a.author_name} &middot;{" "}
+                {new Date(a.created_at).toLocaleDateString("en-IN", {
                   weekday: "short",
                   day: "numeric",
                   month: "short",
@@ -592,13 +589,16 @@ export default function ParentDashboard() {
   const unreadNotices =
     announcements.length + (fees.some((f) => f.status === "overdue") ? 1 : 0);
 
-  // Load localStorage announcements for badge count
+  // Fetch announcements from API
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(ANNOUNCEMENTS_KEY);
-      setAnnouncements(saved ? JSON.parse(saved) : []);
-    } catch {}
-  }, []);
+    if (status === "loading" || !session?.user?.token) return;
+    fetch("/backend/api/announcements", {
+      headers: { Authorization: `Bearer ${session.user.token}` },
+    })
+      .then((r) => (r.ok ? r.json() : []))
+      .then((d) => setAnnouncements(Array.isArray(d) ? d : []))
+      .catch(() => setAnnouncements([]));
+  }, [session?.user?.token, status]);
 
   // Fetch fees
   useEffect(() => {
@@ -724,7 +724,7 @@ export default function ParentDashboard() {
             {activeTab === "Schedule" && (
               <ScheduleTab sessions={sessions} loading={schedLoading} />
             )}
-            {activeTab === "Notices" && <NoticesTab fees={fees} />}
+            {activeTab === "Notices" && <NoticesTab fees={fees} announcements={announcements} />}
             {activeTab === "Book Meeting" && (
               <div className="max-w-2xl mx-auto space-y-4">
                 <h2 className="text-2xl font-bold text-slate-800 mb-6">
