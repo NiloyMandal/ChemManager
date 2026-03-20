@@ -39,7 +39,7 @@ schedule_response_model = schedule_ns.model("ScheduleResponse", {
 create_schema = WeeklyScheduleCreateSchema()
 response_schema = WeeklyScheduleResponseSchema()
 
-VALID_DAYS = {"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"}
+VALID_DAYS = {"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"}
 
 
 @schedule_ns.route("")
