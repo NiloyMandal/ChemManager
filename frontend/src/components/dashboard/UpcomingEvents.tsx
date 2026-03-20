@@ -25,6 +25,46 @@ interface EventData {
   sortKey: number;
 }
 
+const DAY_INDEX: Record<string, number> = {
+  Sunday: 0,
+  Monday: 1,
+  Tuesday: 2,
+  Wednesday: 3,
+  Thursday: 4,
+  Friday: 5,
+  Saturday: 6,
+};
+
+/**
+ * Return the next occurrence of a given weekday + time within the next 7 days.
+ * If today matches the weekday and the time hasn't passed, returns today.
+ */
+export function nextOccurrence(dayName: string, timeStr: string): Date | null {
+  const target = DAY_INDEX[dayName];
+  if (target === undefined) return null;
+
+  const now = new Date();
+  const todayIdx = now.getDay();
+  let diff = target - todayIdx;
+  if (diff < 0) diff += 7;
+
+  const dt = new Date(now);
+  dt.setDate(dt.getDate() + diff);
+
+  // Parse HH:MM time
+  const parts = (timeStr ?? "").split(":");
+  const h = parseInt(parts[0] ?? "0", 10);
+  const m = parseInt(parts[1] ?? "0", 10);
+  dt.setHours(h, m, 0, 0);
+
+  // If it's today but the time already passed, push to next week
+  if (diff === 0 && dt.getTime() < now.getTime()) {
+    dt.setDate(dt.getDate() + 7);
+  }
+
+  return dt;
+}
+
 function formatDate(dt: Date) {
   return dt.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
@@ -46,10 +86,14 @@ export default function UpcomingEvents() {
     if (status !== "authenticated" || !session?.user?.token) return;
     const headers = { Authorization: `Bearer ${session.user.token}` };
     const now = Date.now();
+    const weekAhead = now + 7 * 24 * 60 * 60 * 1000;
 
     async function fetchSchedule() {
       setLoading(true);
       const items: EventData[] = [];
+
+      // Track coaching events for dedup against weekly schedule
+      const coachingKeys = new Set<string>();
 
       // Fetch coaching sessions
       try {
@@ -59,6 +103,9 @@ export default function UpcomingEvents() {
           for (const s of data.sessions ?? []) {
             const dt = new Date(s.scheduled_datetime);
             if (dt.getTime() >= now) {
+              coachingKeys.add(
+                `${s.class_name}::${dt.toISOString().slice(0, 10)}`,
+              );
               items.push({
                 id: `coaching-${s.id}`,
                 title: s.class_name,
@@ -72,7 +119,47 @@ export default function UpcomingEvents() {
             }
           }
         }
-      } catch {}
+      } catch (err) {
+        console.error("UpcomingEvents: failed to fetch coaching sessions", err);
+      }
+
+      // Fetch weekly schedule entries and convert to upcoming dates
+      try {
+        const res = await fetch("/backend/api/schedule", { headers });
+        if (res.ok) {
+          const entries: Array<{
+            id: number;
+            day: string;
+            time_start: string;
+            subject: string;
+            teacher?: string;
+            room?: string;
+          }> = await res.json();
+          for (const entry of entries) {
+            const dt = nextOccurrence(entry.day, entry.time_start);
+            if (!dt) continue;
+            const ts = dt.getTime();
+            if (ts < now || ts > weekAhead) continue;
+
+            // Deduplicate against coaching sessions for the same class on the same day
+            const dedupKey = `${entry.subject}::${dt.toISOString().slice(0, 10)}`;
+            if (coachingKeys.has(dedupKey)) continue;
+
+            items.push({
+              id: `schedule-${entry.id}-${entry.day}`,
+              title: entry.subject,
+              type: "Class",
+              date: formatDate(dt),
+              time: formatTime(dt),
+              sortKey: ts,
+              color: "border-indigo-500",
+              icon: <BookOpen className="w-4 h-4 text-indigo-500" />,
+            });
+          }
+        }
+      } catch (err) {
+        console.error("UpcomingEvents: failed to fetch weekly schedule", err);
+      }
 
       // Fetch meetings
       try {
@@ -96,7 +183,9 @@ export default function UpcomingEvents() {
             }
           }
         }
-      } catch {}
+      } catch (err) {
+        console.error("UpcomingEvents: failed to fetch meetings", err);
+      }
 
       // Fetch assignments (all levels) for deadlines
       try {
@@ -126,7 +215,9 @@ export default function UpcomingEvents() {
             }
           }
         }
-      } catch {}
+      } catch (err) {
+        console.error("UpcomingEvents: failed to fetch assignments", err);
+      }
 
       items.sort((a, b) => a.sortKey - b.sortKey);
       setEvents(items.slice(0, 6));

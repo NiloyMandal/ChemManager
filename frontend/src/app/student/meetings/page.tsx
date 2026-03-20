@@ -85,9 +85,7 @@ export default function StudentMeetingsPage() {
         headers,
       });
       if (!res.ok) throw new Error("Failed to cancel");
-      setMeetings((prev) =>
-        prev.map((m) => (m.id === id ? { ...m, status: "cancelled" } : m)),
-      );
+      loadData();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to cancel meeting");
     }

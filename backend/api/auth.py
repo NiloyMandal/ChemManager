@@ -2,6 +2,7 @@ from flask import request
 from flask_restx import Namespace, Resource, fields
 from werkzeug.security import generate_password_hash, check_password_hash
 from flask_jwt_extended import create_access_token
+from marshmallow import ValidationError
 
 from datetime import datetime, timezone
 
@@ -65,14 +66,17 @@ class LoginAPI(Resource):
     @auth_ns.response(400, "Wrong password")
     def post(self):
 
-        data = login_schema.load(request.get_json())
+        try:
+            data = login_schema.load(request.get_json())
+        except ValidationError as err:
+            auth_ns.abort(400, err.messages)
 
         user = User.query.filter_by(email=data["email"]).first()
         if not user:
-            return {"message": "User not found"}, 404
+            auth_ns.abort(404, "User not found")
 
         if not check_password_hash(user.password_hash, data["password"]):
-            return {"message": "Wrong password"}, 400
+            auth_ns.abort(400, "Wrong password")
 
         user.logged_at = datetime.now(timezone.utc)
         db.session.commit()
@@ -109,17 +113,20 @@ class RegisterAPI(Resource):
     @auth_ns.response(400, "Invalid role")
     def post(self):
 
-        data = register_schema.load(request.get_json())
+        try:
+            data = register_schema.load(request.get_json())
+        except ValidationError as err:
+            auth_ns.abort(400, err.messages)
 
         if data["role"].lower() == "teacher":
-            return {"message": "You cannot register as Teacher"}, 403
+            auth_ns.abort(403, "You cannot register as Teacher")
 
         if User.query.filter_by(email=data["email"]).first():
-            return {"message": "User already exists"}, 409
+            auth_ns.abort(409, "User already exists")
 
         role = Role.query.filter_by(name=data["role"].lower()).first()
         if not role:
-            return {"message": "Invalid role"}, 400
+            auth_ns.abort(400, "Invalid role")
 
         new_user = User(
             name=data["name"],

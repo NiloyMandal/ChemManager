@@ -64,6 +64,7 @@ function QuizView({
   const [submitting, setSubmitting] = useState(false);
   const [totalScore, setTotalScore] = useState(0);
   const answered = useRef(0);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const collectedAnswers = useRef<
     { question_id: number; selected_option_id: number }[]
   >([]);
@@ -99,7 +100,7 @@ function QuizView({
         question_id: question.id,
         selected_option_id: selectedOption,
       });
-      if (data.correct) setTotalScore((s) => s + 1);
+      setTotalScore((s) => s + data.score);
     } catch (error) {
       console.error("Error submitting attempt:", error);
     } finally {
@@ -111,7 +112,7 @@ function QuizView({
     if (isLast) {
       // Submit the full attempt to persist to DB
       try {
-        await fetch("/backend/api/assignments/submit", {
+        const submitRes = await fetch("/backend/api/assignments/submit", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -122,10 +123,18 @@ function QuizView({
             answers: collectedAnswers.current,
           }),
         });
+        if (!submitRes.ok) {
+          const errData = await submitRes.json().catch(() => ({}));
+          setSubmitError(errData.message ?? "Failed to save your attempt. Please try again.");
+          return;
+        }
+        const submitData = await submitRes.json();
+        onDone(submitData.score ?? totalScore, submitData.max_score ?? answered.current);
+        return;
       } catch {
-        // best-effort save
+        setSubmitError("Network error — your attempt could not be saved.");
+        return;
       }
-      onDone(totalScore, answered.current);
     } else {
       setQIndex((i) => i + 1);
       setSelectedOption(null);
@@ -191,6 +200,14 @@ function QuizView({
         </div>
       </div>
 
+      {/* Submit error */}
+      {submitError && (
+        <div className="flex items-center gap-3 p-4 rounded-2xl bg-red-50 border border-red-200">
+          <XCircle className="w-5 h-5 text-red-600 shrink-0" />
+          <p className="font-bold text-red-700">{submitError}</p>
+        </div>
+      )}
+
       {/* Feedback */}
       {result && (
         <div
@@ -202,7 +219,7 @@ function QuizView({
           )}
           <p
             className={`font-bold ${result.correct ? "text-green-700" : "text-red-700"}`}>
-            {result.correct ? "Correct! +1 point" : "Incorrect. Keep going!"}
+            {result.correct ? `Correct! +${result.score} marks` : "Incorrect. Keep going!"}
           </p>
         </div>
       )}
@@ -337,7 +354,7 @@ export default function AssignmentsPage() {
             {pct}%
           </div>
           <p className="text-slate-500 text-sm mb-8">
-            {quizDone.score} / {quizDone.total} correct
+            {quizDone.score} / {quizDone.total} marks
           </p>
           <button
             onClick={() => setQuizDone(null)}

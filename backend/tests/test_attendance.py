@@ -1,0 +1,300 @@
+"""Tests for the /api/attendance/* endpoints."""
+
+import json
+import pytest
+from datetime import datetime, timedelta, timezone
+
+
+def _post_json(client, url, data, token=None):
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    return client.post(url, data=json.dumps(data), headers=headers)
+
+
+def _get(client, url, token):
+    return client.get(url, headers={"Authorization": f"Bearer {token}"})
+
+
+def _put(client, url, token):
+    return client.put(url, headers={"Authorization": f"Bearer {token}"})
+
+
+# ── Create Session Tests ────────────────────────────────────────────
+
+class TestCreateSession:
+
+    def test_create_session_as_teacher(self, client, teacher_token, sample_class):
+        """Teacher can create an attendance session — 201 with qr_token."""
+        token, _ = teacher_token
+        resp = _post_json(client, "/api/attendance/session", {
+            "class_id": sample_class
+        }, token=token)
+        assert resp.status_code == 201
+        body = resp.get_json()
+        assert "session_id" in body
+        assert "qr_token" in body
+
+    def test_create_session_as_student_forbidden(self, client, student_token, sample_class):
+        """Students cannot create attendance sessions — 403."""
+        token, _ = student_token
+        resp = _post_json(client, "/api/attendance/session", {
+            "class_id": sample_class
+        }, token=token)
+        assert resp.status_code == 403
+
+
+# ── Mark Attendance Tests ───────────────────────────────────────────
+
+class TestMarkAttendance:
+
+    def _create_session(self, client, teacher_token, class_id):
+        """Helper: teacher creates a session and returns the response body."""
+        token, _ = teacher_token
+        resp = _post_json(client, "/api/attendance/session", {
+            "class_id": class_id
+        }, token=token)
+        return resp.get_json()
+
+    def test_mark_attendance_success(self, client, teacher_token, student_token, sample_class):
+        """Student marks attendance with a valid QR token — 200."""
+        session_data = self._create_session(client, teacher_token, sample_class)
+        s_token, _ = student_token
+        resp = _post_json(client, "/api/attendance/mark", {
+            "qr_token": session_data["qr_token"]
+        }, token=s_token)
+        assert resp.status_code == 200
+
+    def test_mark_attendance_duplicate(self, client, teacher_token, student_token, sample_class):
+        """Marking twice for the same session returns 409."""
+        session_data = self._create_session(client, teacher_token, sample_class)
+        s_token, _ = student_token
+
+        # First mark succeeds
+        _post_json(client, "/api/attendance/mark", {
+            "qr_token": session_data["qr_token"]
+        }, token=s_token)
+
+        # Second mark should conflict
+        resp = _post_json(client, "/api/attendance/mark", {
+            "qr_token": session_data["qr_token"]
+        }, token=s_token)
+        assert resp.status_code == 409
+
+    def test_mark_attendance_invalid_token(self, client, student_token):
+        """Random QR token returns 404."""
+        s_token, _ = student_token
+        resp = _post_json(client, "/api/attendance/mark", {
+            "qr_token": "totally-bogus-token"
+        }, token=s_token)
+        assert resp.status_code == 404
+
+    def test_mark_attendance_expired_session(self, app, client, teacher_token, student_token, sample_class):
+        """Expired session returns 400."""
+        session_data = self._create_session(client, teacher_token, sample_class)
+
+        # Manually expire the session in the DB
+        from models import AttendanceSession
+        with app.app_context():
+            sess = AttendanceSession.query.get(session_data["session_id"])
+            sess.expiry_time = datetime.now(timezone.utc) - timedelta(minutes=1)
+            from extensions import db
+            db.session.commit()
+
+        s_token, _ = student_token
+        resp = _post_json(client, "/api/attendance/mark", {
+            "qr_token": session_data["qr_token"]
+        }, token=s_token)
+        assert resp.status_code == 400
+
+
+# ── Close Session Tests ─────────────────────────────────────────────
+
+class TestCloseSession:
+
+    def test_close_session(self, client, teacher_token, sample_class):
+        """Teacher can close an active session — 200."""
+        token, _ = teacher_token
+        create_resp = _post_json(client, "/api/attendance/session", {
+            "class_id": sample_class
+        }, token=token)
+        sid = create_resp.get_json()["session_id"]
+
+        resp = _put(client, f"/api/attendance/session/{sid}/close", token)
+        assert resp.status_code == 200
+
+    def test_close_nonexistent_session(self, client, teacher_token):
+        """Closing a session that doesn't exist returns 404."""
+        token, _ = teacher_token
+        resp = _put(client, "/api/attendance/session/999999/close", token)
+        assert resp.status_code == 404
+
+
+# ── View Attendance & Stats Tests ───────────────────────────────────
+
+class TestViewAttendance:
+
+    def test_view_attendance(self, client, teacher_token, student_token, sample_class):
+        """Teacher can view attendance records for a session."""
+        t_token, _ = teacher_token
+        s_token, _ = student_token
+
+        # Create session
+        create_resp = _post_json(client, "/api/attendance/session", {
+            "class_id": sample_class
+        }, token=t_token)
+        body = create_resp.get_json()
+        sid = body["session_id"]
+        qr = body["qr_token"]
+
+        # Student marks attendance
+        _post_json(client, "/api/attendance/mark", {"qr_token": qr}, token=s_token)
+
+        # Teacher views
+        resp = _get(client, f"/api/attendance/session/{sid}", t_token)
+        assert resp.status_code == 200
+        data = resp.get_json()
+        assert "attendance" in data
+        assert len(data["attendance"]) == 1
+        assert data["attendance"][0]["status"] == "present"
+
+    def test_attendance_stats(self, client, teacher_token):
+        """Teacher can get attendance statistics."""
+        token, _ = teacher_token
+        resp = _get(client, "/api/attendance/stats", token)
+        assert resp.status_code == 200
+        data = resp.get_json()
+        assert "average_attendance_percent" in data
+        assert "total_sessions" in data
+
+
+# ── Calendar View Tests ────────────────────────────────────────────
+
+class TestTeacherCalendar:
+
+    def _create_and_mark(self, client, teacher_token, student_token, class_id):
+        """Helper: create session and mark student present, return session date."""
+        t_token, _ = teacher_token
+        s_token, _ = student_token
+        resp = _post_json(client, "/api/attendance/session", {"class_id": class_id}, token=t_token)
+        body = resp.get_json()
+        _post_json(client, "/api/attendance/mark", {"qr_token": body["qr_token"]}, token=s_token)
+        return body
+
+    def test_teacher_calendar_success(self, client, teacher_token, student_token, sample_class):
+        """Teacher can view monthly calendar with session data."""
+        self._create_and_mark(client, teacher_token, student_token, sample_class)
+        t_token, _ = teacher_token
+        now = datetime.now(timezone.utc)
+        resp = _get(client, f"/api/attendance/calendar?class_id={sample_class}&month={now.month}&year={now.year}", t_token)
+        assert resp.status_code == 200
+        data = resp.get_json()
+        assert data["class_id"] == sample_class
+        assert data["month"] == now.month
+        assert data["year"] == now.year
+        assert "days" in data
+        # Should have one day with has_session=True
+        session_days = [d for d in data["days"] if d.get("has_session")]
+        assert len(session_days) >= 1
+        assert session_days[0]["present_count"] == 1
+
+    def test_teacher_calendar_empty_month(self, client, teacher_token, sample_class):
+        """Calendar for a month with no sessions returns all no-session days."""
+        t_token, _ = teacher_token
+        resp = _get(client, f"/api/attendance/calendar?class_id={sample_class}&month=1&year=2000", t_token)
+        assert resp.status_code == 200
+        data = resp.get_json()
+        assert all(not d.get("has_session") for d in data["days"])
+
+    def test_teacher_calendar_invalid_month(self, client, teacher_token, sample_class):
+        """Invalid month returns 400."""
+        t_token, _ = teacher_token
+        resp = _get(client, f"/api/attendance/calendar?class_id={sample_class}&month=13&year=2026", t_token)
+        assert resp.status_code == 400
+
+    def test_teacher_calendar_missing_params(self, client, teacher_token):
+        """Missing required params returns 400."""
+        t_token, _ = teacher_token
+        resp = _get(client, "/api/attendance/calendar?month=3&year=2026", t_token)
+        assert resp.status_code == 400
+
+    def test_teacher_calendar_student_forbidden(self, client, student_token, sample_class):
+        """Student cannot access teacher calendar."""
+        s_token, _ = student_token
+        resp = _get(client, f"/api/attendance/calendar?class_id={sample_class}&month=3&year=2026", s_token)
+        assert resp.status_code == 403
+
+    def test_teacher_calendar_nonexistent_class(self, client, teacher_token):
+        """Calendar for nonexistent class returns 404."""
+        t_token, _ = teacher_token
+        resp = _get(client, "/api/attendance/calendar?class_id=999999&month=3&year=2026", t_token)
+        assert resp.status_code == 404
+
+
+class TestStudentCalendar:
+
+    def _create_and_mark(self, client, teacher_token, student_token, class_id):
+        t_token, _ = teacher_token
+        s_token, _ = student_token
+        resp = _post_json(client, "/api/attendance/session", {"class_id": class_id}, token=t_token)
+        body = resp.get_json()
+        _post_json(client, "/api/attendance/mark", {"qr_token": body["qr_token"]}, token=s_token)
+        return body
+
+    def test_student_calendar_success(self, client, teacher_token, student_token, sample_class):
+        """Student can view own monthly calendar."""
+        self._create_and_mark(client, teacher_token, student_token, sample_class)
+        s_token, _ = student_token
+        now = datetime.now(timezone.utc)
+        resp = _get(client, f"/api/attendance/my-calendar?month={now.month}&year={now.year}", s_token)
+        assert resp.status_code == 200
+        data = resp.get_json()
+        assert data["month"] == now.month
+        assert data["year"] == now.year
+        assert "days" in data
+        assert "summary" in data
+        assert data["summary"]["present"] == 1
+        assert data["summary"]["percentage"] == 100
+
+    def test_student_calendar_with_class_filter(self, client, teacher_token, student_token, sample_class):
+        """Student can filter calendar by class_id."""
+        self._create_and_mark(client, teacher_token, student_token, sample_class)
+        s_token, _ = student_token
+        now = datetime.now(timezone.utc)
+        resp = _get(client, f"/api/attendance/my-calendar?class_id={sample_class}&month={now.month}&year={now.year}", s_token)
+        assert resp.status_code == 200
+        data = resp.get_json()
+        assert data["class_id"] == sample_class
+
+    def test_student_calendar_absent_status(self, client, teacher_token, student_token, sample_class):
+        """Session exists but student didn't mark → absent."""
+        t_token, _ = teacher_token
+        _post_json(client, "/api/attendance/session", {"class_id": sample_class}, token=t_token)
+        s_token, _ = student_token
+        now = datetime.now(timezone.utc)
+        resp = _get(client, f"/api/attendance/my-calendar?month={now.month}&year={now.year}", s_token)
+        assert resp.status_code == 200
+        data = resp.get_json()
+        assert data["summary"]["absent"] == 1
+        assert data["summary"]["present"] == 0
+
+    def test_student_calendar_empty_month(self, client, student_token):
+        """Month with no sessions returns all no_session days."""
+        s_token, _ = student_token
+        resp = _get(client, "/api/attendance/my-calendar?month=1&year=2000", s_token)
+        assert resp.status_code == 200
+        data = resp.get_json()
+        assert all(d["status"] == "no_session" for d in data["days"])
+        assert data["summary"]["total_sessions"] == 0
+
+    def test_student_calendar_teacher_forbidden(self, client, teacher_token):
+        """Teacher cannot access student calendar."""
+        t_token, _ = teacher_token
+        resp = _get(client, "/api/attendance/my-calendar?month=3&year=2026", t_token)
+        assert resp.status_code == 403
+
+    def test_student_calendar_invalid_month(self, client, student_token):
+        """Invalid month returns 400."""
+        s_token, _ = student_token
+        resp = _get(client, "/api/attendance/my-calendar?month=0&year=2026", s_token)
+        assert resp.status_code == 400
