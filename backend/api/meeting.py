@@ -2,10 +2,18 @@ from flask import request
 from flask_restx import Namespace, Resource, fields
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 from sqlalchemy import or_
+from datetime import datetime, timedelta, timezone
 
 from extensions import db
-from models import Meeting
+from models import Meeting, User
 from models.meeting import TutorAvailability
+
+
+def _parse_dt(value):
+    """Parse an ISO-format string into a datetime object."""
+    if isinstance(value, datetime):
+        return value
+    return datetime.fromisoformat(str(value))
 from schemas.meeting_schema import (
     CreateMeetingSchema,
     MeetingSchema,
@@ -21,6 +29,7 @@ meeting_ns = Namespace("meetings", description="Meeting Scheduling APIs")
 availability_model = meeting_ns.model("Availability", {
     "id": fields.Integer,
     "tutor_id": fields.Integer,
+    "tutor_name": fields.String,
     "available_from": fields.DateTime,
     "available_to": fields.DateTime
 })
@@ -54,7 +63,10 @@ meeting_model = meeting_ns.model("Meeting", {
     "scheduled_at": fields.DateTime,
     "duration_minutes": fields.Integer,
     "status": fields.String,
-    "meeting_link": fields.String
+    "meeting_link": fields.String,
+    "notes": fields.String,
+    "organizer_name": fields.String,
+    "participant_name": fields.String,
 })
 
 meeting_list_response_model = meeting_ns.model("MeetingListResponse", {
@@ -72,6 +84,27 @@ message_response_model = meeting_ns.model("MessageResponse", {
 create_meeting_schema = CreateMeetingSchema()
 meeting_schema = MeetingSchema()
 meeting_collection_schema = MeetingCollectionSchema()
+
+# =====================================================
+# Helper: auto-complete past meetings
+# =====================================================
+
+def _auto_complete_past_meetings():
+    """Mark meetings as completed if their scheduled_at + duration has passed."""
+    now = datetime.now(timezone.utc)
+    scheduled = Meeting.query.filter_by(status="scheduled").all()
+    changed = False
+    for m in scheduled:
+        end_time = m.scheduled_at
+        if end_time.tzinfo is None:
+            end_time = end_time.replace(tzinfo=timezone.utc)
+        end_time = end_time + timedelta(minutes=m.duration_minutes or 15)
+        if end_time < now:
+            m.status = "completed"
+            changed = True
+    if changed:
+        db.session.commit()
+
 
 # =====================================================
 # Create Tutor Availability Slot (Teacher Only)
@@ -100,8 +133,8 @@ class CreateAvailabilityAPI(Resource):
 
         slot = TutorAvailability(
             tutor_id=int(get_jwt_identity()),
-            available_from=available_from,
-            available_to=available_to
+            available_from=_parse_dt(available_from),
+            available_to=_parse_dt(available_to)
         )
 
         db.session.add(slot)
@@ -117,7 +150,6 @@ class CreateAvailabilityAPI(Resource):
 @meeting_ns.route("/availability/list")
 class ListAvailabilityAPI(Resource):
 
-    @meeting_ns.marshal_with(availability_list_response_model)
     @jwt_required()
     def get(self):
 
@@ -128,8 +160,9 @@ class ListAvailabilityAPI(Resource):
             result.append({
                 "id": s.id,
                 "tutor_id": s.tutor_id,
-                "available_from": s.available_from,
-                "available_to": s.available_to
+                "tutor_name": s.tutor.name if s.tutor else "Unknown",
+                "available_from": s.available_from.isoformat() if s.available_from else None,
+                "available_to": s.available_to.isoformat() if s.available_to else None
             })
 
         return {"available_slots": result}, 200
@@ -161,10 +194,17 @@ class BookMeetingAPI(Resource):
         if not slot or slot.is_booked:
             return {"message": "Invalid or already booked slot"}, 400
 
+        # Calculate duration from slot range
+        duration = 15
+        if slot.available_from and slot.available_to:
+            diff = (slot.available_to - slot.available_from).total_seconds() / 60
+            if diff > 0:
+                duration = int(diff)
+
         meeting = Meeting(
             meeting_name=meeting_name,
             scheduled_at=slot.available_from,
-            duration_minutes=15,
+            duration_minutes=duration,
             meeting_link=meeting_link,
             organizer_id=int(get_jwt_identity()),
             participant_id=slot.tutor_id,
@@ -207,9 +247,14 @@ class CreateMeetingAPI(Resource):
         if not meeting_name or not scheduled_at or not participant_id:
             return {"message": "Required fields missing"}, 400
 
+        # Validate participant exists
+        participant = User.query.get(participant_id)
+        if not participant:
+            return {"message": "Participant not found"}, 404
+
         meeting = Meeting(
             meeting_name=meeting_name,
-            scheduled_at=scheduled_at,
+            scheduled_at=_parse_dt(scheduled_at),
             duration_minutes=duration,
             meeting_link=meeting_link,
             organizer_id=int(get_jwt_identity()),
@@ -230,28 +275,32 @@ class CreateMeetingAPI(Resource):
 @meeting_ns.route("/my")
 class MyMeetingsAPI(Resource):
 
-    @meeting_ns.marshal_with(meeting_list_response_model)
     @jwt_required()
     def get(self):
 
         user_id = int(get_jwt_identity())
+
+        _auto_complete_past_meetings()
 
         meetings = Meeting.query.filter(
             or_(
                 Meeting.organizer_id == user_id,
                 Meeting.participant_id == user_id
             )
-        ).all()
+        ).order_by(Meeting.scheduled_at.desc()).all()
 
         result = []
         for m in meetings:
             result.append({
                 "id": m.id,
                 "meeting_name": m.meeting_name,
-                "scheduled_at": m.scheduled_at,
+                "scheduled_at": m.scheduled_at.isoformat() if m.scheduled_at else None,
                 "duration_minutes": m.duration_minutes,
                 "status": m.status,
-                "meeting_link": m.meeting_link
+                "meeting_link": m.meeting_link,
+                "notes": m.notes or "",
+                "organizer_name": m.organizer.name if m.organizer else "Unknown",
+                "participant_name": m.participant.name if m.participant else "Unknown",
             })
 
         return {"meetings": result}, 200
@@ -284,4 +333,105 @@ class CancelMeetingAPI(Resource):
         db.session.commit()
 
         return {"message": "Meeting cancelled successfully"}, 200
+
+
+# =====================================================
+# Mark Meeting Complete (Teacher Only)
+# =====================================================
+
+@meeting_ns.route("/<int:meeting_id>/complete")
+class CompleteMeetingAPI(Resource):
+
+    @meeting_ns.marshal_with(message_response_model)
+    @meeting_ns.response(404, "Meeting not found")
+    @meeting_ns.response(403, "Unauthorized")
+    @jwt_required()
+    def put(self, meeting_id):
+
+        if get_jwt().get("role") != "teacher":
+            return {"message": "Only tutor can mark meetings complete"}, 403
+
+        meeting = Meeting.query.get(meeting_id)
+
+        if not meeting:
+            return {"message": "Meeting not found"}, 404
+
+        if meeting.status != "scheduled":
+            return {"message": "Only scheduled meetings can be completed"}, 400
+
+        meeting.status = "completed"
+        db.session.commit()
+
+        return {"message": "Meeting marked as completed"}, 200
+
+
+# =====================================================
+# Reschedule Meeting (Teacher Only)
+# =====================================================
+
+@meeting_ns.route("/<int:meeting_id>/reschedule")
+class RescheduleMeetingAPI(Resource):
+
+    @meeting_ns.response(404, "Meeting not found")
+    @meeting_ns.response(403, "Unauthorized")
+    @jwt_required()
+    def put(self, meeting_id):
+
+        if get_jwt().get("role") != "teacher":
+            return {"message": "Only tutor can reschedule meetings"}, 403
+
+        meeting = Meeting.query.get(meeting_id)
+
+        if not meeting:
+            return {"message": "Meeting not found"}, 404
+
+        if meeting.status != "scheduled":
+            return {"message": "Only scheduled meetings can be rescheduled"}, 400
+
+        data = request.get_json()
+
+        new_time = data.get("scheduled_at")
+        if not new_time:
+            return {"message": "scheduled_at is required"}, 400
+
+        meeting.scheduled_at = _parse_dt(new_time)
+
+        new_duration = data.get("duration_minutes")
+        if new_duration:
+            meeting.duration_minutes = new_duration
+
+        db.session.commit()
+
+        return {"message": "Meeting rescheduled successfully"}, 200
+
+
+# =====================================================
+# Add / Update Meeting Notes
+# =====================================================
+
+@meeting_ns.route("/<int:meeting_id>/notes")
+class MeetingNotesAPI(Resource):
+
+    @meeting_ns.response(404, "Meeting not found")
+    @meeting_ns.response(403, "Unauthorized")
+    @jwt_required()
+    def put(self, meeting_id):
+
+        meeting = Meeting.query.get(meeting_id)
+
+        if not meeting:
+            return {"message": "Meeting not found"}, 404
+
+        user_id = int(get_jwt_identity())
+
+        if user_id not in [meeting.organizer_id, meeting.participant_id]:
+            return {"message": "Unauthorized"}, 403
+
+        data = request.get_json()
+        notes = data.get("notes", "")
+
+        meeting.notes = notes
+        db.session.commit()
+
+        return {"message": "Notes updated", "notes": notes}, 200
 

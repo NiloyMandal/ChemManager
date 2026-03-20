@@ -394,9 +394,9 @@ export default function AdminDashboard() {
                     batches={batches}
                   />
                 )}
-                {activeTab === "Attendance" && (
+                <div style={{ display: activeTab === "Attendance" ? "block" : "none" }}>
                   <AttendanceModule showToast={showToast} />
-                )}
+                </div>
                 {activeTab === "Fee Manager" && (
                   <FeeManager
                     fees={fees}

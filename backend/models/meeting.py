@@ -22,6 +22,7 @@ class Meeting(db.Model):
     )
 
     meeting_link = db.Column(db.String(255))
+    notes = db.Column(db.Text, default="")
 
     created_at = db.Column(
         db.DateTime,
