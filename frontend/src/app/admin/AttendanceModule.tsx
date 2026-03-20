@@ -76,6 +76,16 @@ export function AttendanceModule({
     [token],
   );
 
+  // Auto-poll roster every 5 seconds while a session is active
+  useEffect(() => {
+    if (!activeSession) return;
+    fetchRoster(activeSession.session_id);
+    const interval = setInterval(() => {
+      fetchRoster(activeSession.session_id);
+    }, 5000);
+    return () => clearInterval(interval);
+  }, [activeSession, fetchRoster]);
+
   const startSession = async () => {
     if (!selectedClass || !token) return;
     setLoading(true);

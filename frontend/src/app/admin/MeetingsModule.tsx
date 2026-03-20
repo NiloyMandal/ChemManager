@@ -11,6 +11,10 @@ import {
   Loader2,
   Users,
   VideoIcon,
+  RefreshCw,
+  MessageSquare,
+  Filter,
+  CalendarClock,
 } from "lucide-react";
 import { Modal } from "@/components/admin/Modals";
 
@@ -21,11 +25,15 @@ type Meeting = {
   duration_minutes: number;
   status: string;
   meeting_link: string | null;
+  notes: string;
+  organizer_name: string;
+  participant_name: string;
 };
 
 type AvailabilitySlot = {
   id: number;
   tutor_id: number;
+  tutor_name: string;
   available_from: string;
   available_to: string;
 };
@@ -51,6 +59,19 @@ export function MeetingsModule({
   const [meetingLink, setMeetingLink] = useState("");
   const [duration, setDuration] = useState(15);
   const [saving, setSaving] = useState(false);
+
+  // Filters
+  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [searchQuery, setSearchQuery] = useState("");
+
+  // Reschedule
+  const [rescheduleId, setRescheduleId] = useState<number | null>(null);
+  const [rescheduleAt, setRescheduleAt] = useState("");
+  const [rescheduleDuration, setRescheduleDuration] = useState(15);
+
+  // Notes
+  const [notesId, setNotesId] = useState<number | null>(null);
+  const [notesText, setNotesText] = useState("");
 
   const headers = useMemo(
     () => (token ? { Authorization: `Bearer ${token}` } : {}),
@@ -96,10 +117,10 @@ export function MeetingsModule({
       setSlotModalOpen(false);
       setSlotFrom("");
       setSlotTo("");
-      showToast("✅ Availability slot added");
+      showToast("Availability slot added");
       fetchData();
     } catch {
-      showToast("❌ Failed to add slot");
+      showToast("Failed to add slot");
     } finally {
       setSaving(false);
     }
@@ -120,46 +141,130 @@ export function MeetingsModule({
           duration_minutes: duration,
         }),
       });
-      if (!res.ok) throw new Error("Failed to create meeting");
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message ?? "Failed");
+      }
       setMeetingModalOpen(false);
       setMeetingName("");
       setScheduledAt("");
       setParticipantId("");
       setMeetingLink("");
-      showToast("✅ Meeting created");
+      showToast("Meeting created");
       fetchData();
-    } catch {
-      showToast("❌ Failed to create meeting");
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to create meeting");
     } finally {
       setSaving(false);
     }
   };
 
   const handleCancel = async (id: number) => {
-    if (!window.confirm("Are you sure you want to cancel this meeting?"))
-      return;
+    if (!window.confirm("Cancel this meeting?")) return;
     try {
       const res = await fetch(`/backend/api/meetings/${id}/cancel`, {
         method: "PUT",
         headers,
       });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.message ?? `Failed with ${res.status}`);
-      }
+      if (!res.ok) throw new Error("Failed");
       setMeetings((prev) =>
         prev.map((m) => (m.id === id ? { ...m, status: "cancelled" } : m)),
       );
       showToast("Meeting cancelled");
     } catch {
-      showToast("❌ Failed to cancel");
+      showToast("Failed to cancel");
     }
   };
+
+  const handleComplete = async (id: number) => {
+    try {
+      const res = await fetch(`/backend/api/meetings/${id}/complete`, {
+        method: "PUT",
+        headers,
+      });
+      if (!res.ok) throw new Error("Failed");
+      setMeetings((prev) =>
+        prev.map((m) => (m.id === id ? { ...m, status: "completed" } : m)),
+      );
+      showToast("Meeting marked as completed");
+    } catch {
+      showToast("Failed to mark complete");
+    }
+  };
+
+  const handleReschedule = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!rescheduleId || !rescheduleAt) return;
+    setSaving(true);
+    try {
+      const res = await fetch(`/backend/api/meetings/${rescheduleId}/reschedule`, {
+        method: "PUT",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          scheduled_at: rescheduleAt,
+          duration_minutes: rescheduleDuration,
+        }),
+      });
+      if (!res.ok) throw new Error("Failed");
+      setRescheduleId(null);
+      setRescheduleAt("");
+      showToast("Meeting rescheduled");
+      fetchData();
+    } catch {
+      showToast("Failed to reschedule");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSaveNotes = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!notesId) return;
+    setSaving(true);
+    try {
+      const res = await fetch(`/backend/api/meetings/${notesId}/notes`, {
+        method: "PUT",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify({ notes: notesText }),
+      });
+      if (!res.ok) throw new Error("Failed");
+      setMeetings((prev) =>
+        prev.map((m) => (m.id === notesId ? { ...m, notes: notesText } : m)),
+      );
+      setNotesId(null);
+      setNotesText("");
+      showToast("Notes saved");
+    } catch {
+      showToast("Failed to save notes");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // Filtered meetings
+  const filteredMeetings = meetings.filter((m) => {
+    if (statusFilter !== "all" && m.status !== statusFilter) return false;
+    if (searchQuery) {
+      const q = searchQuery.toLowerCase();
+      return (
+        m.meeting_name.toLowerCase().includes(q) ||
+        m.participant_name.toLowerCase().includes(q)
+      );
+    }
+    return true;
+  });
 
   const statusColor: Record<string, string> = {
     scheduled: "bg-blue-100 text-blue-700",
     cancelled: "bg-red-100 text-red-600",
     completed: "bg-green-100 text-green-700",
+  };
+
+  const counts = {
+    all: meetings.length,
+    scheduled: meetings.filter((m) => m.status === "scheduled").length,
+    completed: meetings.filter((m) => m.status === "completed").length,
+    cancelled: meetings.filter((m) => m.status === "cancelled").length,
   };
 
   return (
@@ -232,13 +337,42 @@ export function MeetingsModule({
             </div>
           )}
 
+          {/* Filters */}
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-1 text-sm">
+              <Filter className="w-4 h-4 text-slate-400" />
+              {(["all", "scheduled", "completed", "cancelled"] as const).map((s) => (
+                <button
+                  key={s}
+                  onClick={() => setStatusFilter(s)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                    statusFilter === s
+                      ? "bg-indigo-600 text-white"
+                      : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                  }`}>
+                  {s.charAt(0).toUpperCase() + s.slice(1)} ({counts[s]})
+                </button>
+              ))}
+            </div>
+            <input
+              placeholder="Search by name or participant…"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="ml-auto px-3 py-1.5 border rounded-lg text-sm w-56 focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+            />
+          </div>
+
           {/* Meetings table */}
-          {meetings.length === 0 ? (
+          {filteredMeetings.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16 text-slate-400 bg-white rounded-2xl border">
               <Users className="w-10 h-10 mb-3 opacity-40" />
-              <p className="font-medium text-slate-700">No meetings yet</p>
+              <p className="font-medium text-slate-700">
+                {meetings.length === 0 ? "No meetings yet" : "No meetings match filters"}
+              </p>
               <p className="text-sm mt-1">
-                Create a meeting or a student will book a slot.
+                {meetings.length === 0
+                  ? "Create a meeting or a student will book a slot."
+                  : "Try changing your filter or search."}
               </p>
             </div>
           ) : (
@@ -247,6 +381,7 @@ export function MeetingsModule({
                 <thead className="bg-slate-50 text-slate-500 border-b text-xs uppercase">
                   <tr>
                     <th className="px-5 py-3">Meeting</th>
+                    <th className="px-5 py-3">Participant</th>
                     <th className="px-5 py-3">Scheduled</th>
                     <th className="px-5 py-3">Duration</th>
                     <th className="px-5 py-3">Status</th>
@@ -254,7 +389,7 @@ export function MeetingsModule({
                   </tr>
                 </thead>
                 <tbody className="divide-y">
-                  {meetings.map((m) => (
+                  {filteredMeetings.map((m) => (
                     <tr key={m.id} className="hover:bg-slate-50/50 transition">
                       <td className="px-5 py-4">
                         <p className="font-bold text-slate-800">
@@ -269,6 +404,15 @@ export function MeetingsModule({
                             <VideoIcon className="w-3 h-3" /> Join Link
                           </a>
                         )}
+                        {m.notes && (
+                          <p className="text-xs text-slate-400 mt-1 truncate max-w-[200px]" title={m.notes}>
+                            <MessageSquare className="w-3 h-3 inline mr-1" />
+                            {m.notes}
+                          </p>
+                        )}
+                      </td>
+                      <td className="px-5 py-4 text-slate-600 text-sm">
+                        {m.participant_name}
                       </td>
                       <td className="px-5 py-4 text-slate-600">
                         {new Date(m.scheduled_at).toLocaleDateString("en-IN", {
@@ -294,17 +438,43 @@ export function MeetingsModule({
                         </span>
                       </td>
                       <td className="px-5 py-4">
-                        {m.status === "scheduled" && (
+                        <div className="flex items-center gap-1">
+                          {m.status === "scheduled" && (
+                            <>
+                              <button
+                                onClick={() => handleComplete(m.id)}
+                                title="Mark complete"
+                                className="p-1.5 text-green-500 hover:text-green-700 hover:bg-green-50 rounded-lg transition">
+                                <CheckCircle2 className="w-4 h-4" />
+                              </button>
+                              <button
+                                onClick={() => {
+                                  setRescheduleId(m.id);
+                                  setRescheduleAt("");
+                                  setRescheduleDuration(m.duration_minutes);
+                                }}
+                                title="Reschedule"
+                                className="p-1.5 text-amber-500 hover:text-amber-700 hover:bg-amber-50 rounded-lg transition">
+                                <CalendarClock className="w-4 h-4" />
+                              </button>
+                              <button
+                                onClick={() => handleCancel(m.id)}
+                                title="Cancel"
+                                className="p-1.5 text-red-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition">
+                                <XCircle className="w-4 h-4" />
+                              </button>
+                            </>
+                          )}
                           <button
-                            onClick={() => handleCancel(m.id)}
-                            aria-label="Cancel meeting"
-                            className="p-1.5 text-red-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition">
-                            <XCircle className="w-4 h-4" />
+                            onClick={() => {
+                              setNotesId(m.id);
+                              setNotesText(m.notes || "");
+                            }}
+                            title="Add/Edit notes"
+                            className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition">
+                            <MessageSquare className="w-4 h-4" />
                           </button>
-                        )}
-                        {m.status === "completed" && (
-                          <CheckCircle2 className="w-4 h-4 text-green-500" />
-                        )}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -444,6 +614,93 @@ export function MeetingsModule({
               className="flex-1 px-4 py-2 bg-indigo-600 text-white rounded-lg font-bold text-sm hover:bg-indigo-700 disabled:opacity-60 flex items-center justify-center gap-2">
               {saving && <Loader2 className="w-4 h-4 animate-spin" />}
               Schedule
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Reschedule Modal */}
+      <Modal
+        isOpen={rescheduleId !== null}
+        onClose={() => setRescheduleId(null)}
+        title="Reschedule Meeting">
+        <form onSubmit={handleReschedule} className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">
+              New Date & Time
+            </label>
+            <input
+              type="datetime-local"
+              required
+              value={rescheduleAt}
+              onChange={(e) => setRescheduleAt(e.target.value)}
+              className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">
+              Duration (minutes)
+            </label>
+            <select
+              value={rescheduleDuration}
+              onChange={(e) => setRescheduleDuration(Number(e.target.value))}
+              className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+              {[15, 30, 45, 60].map((d) => (
+                <option key={d} value={d}>
+                  {d} min
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => setRescheduleId(null)}
+              className="flex-1 px-4 py-2 border rounded-lg text-sm text-slate-600">
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="flex-1 px-4 py-2 bg-amber-500 text-white rounded-lg font-bold text-sm hover:bg-amber-600 disabled:opacity-60 flex items-center justify-center gap-2">
+              {saving && <Loader2 className="w-4 h-4 animate-spin" />}
+              Reschedule
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Notes Modal */}
+      <Modal
+        isOpen={notesId !== null}
+        onClose={() => setNotesId(null)}
+        title="Meeting Notes">
+        <form onSubmit={handleSaveNotes} className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">
+              Notes / Summary
+            </label>
+            <textarea
+              rows={5}
+              value={notesText}
+              onChange={(e) => setNotesText(e.target.value)}
+              placeholder="e.g. Discussed organic chemistry doubts, assigned extra practice problems…"
+              className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none resize-none"
+            />
+          </div>
+          <div className="flex gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => setNotesId(null)}
+              className="flex-1 px-4 py-2 border rounded-lg text-sm text-slate-600">
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="flex-1 px-4 py-2 bg-indigo-600 text-white rounded-lg font-bold text-sm hover:bg-indigo-700 disabled:opacity-60 flex items-center justify-center gap-2">
+              {saving && <Loader2 className="w-4 h-4 animate-spin" />}
+              Save Notes
             </button>
           </div>
         </form>

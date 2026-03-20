@@ -123,7 +123,11 @@ class MarkAttendanceAPI(Resource):
         if not session:
             return {"message": "Invalid or expired session"}, 404
 
-        if session.expiry_time < datetime.now(timezone.utc):
+        now = datetime.now(timezone.utc)
+        expiry = session.expiry_time
+        if expiry.tzinfo is None:
+            expiry = expiry.replace(tzinfo=timezone.utc)
+        if expiry < now:
             return {"message": "Session expired"}, 400
 
         existing = Attendance.query.filter_by(

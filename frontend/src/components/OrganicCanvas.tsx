@@ -522,8 +522,6 @@ export default function OrganicCanvas() {
   };
 
   const handleWheel = useCallback((e: WheelEvent) => {
-    // Only zoom if ctrlKey or metaKey is pressed to allow page scrolling
-    // if (e.ctrlKey || e.metaKey) {
     e.preventDefault();
     const svg = svgRef.current;
     if (!svg) return;

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FlaskConical, Hexagon, MessageSquare, BookOpen, PieChart, Video } from "lucide-react";
+import { PieChart, Video, Clock } from "lucide-react";
 import { motion } from "framer-motion";
 import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
@@ -9,7 +9,6 @@ import UpcomingEvents from "@/components/dashboard/UpcomingEvents";
 import StatsRow from "@/components/student/dashboard/StatsRow";
 import PerformanceChartCard from "@/components/student/dashboard/PerformanceChartCard";
 import AttendanceChartCard from "@/components/student/dashboard/AttendanceChartCard";
-import ToolCard from "@/components/student/dashboard/ToolCard";
 
 // Animation variants
 const fadeInUp = {
@@ -47,6 +46,15 @@ interface FeeRecord {
   status: string;
 }
 
+interface UpcomingMeeting {
+  id: number;
+  meeting_name: string;
+  scheduled_at: string;
+  duration_minutes: number;
+  organizer_name: string;
+  meeting_link: string | null;
+}
+
 // ============================================
 // MAIN COMPONENT
 // ============================================
@@ -59,6 +67,8 @@ export default function StudentDashboard() {
   const [fees, setFees] = useState<FeeRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [perfError, setPerfError] = useState<string | null>(null);
+  const [nextMeeting, setNextMeeting] = useState<UpcomingMeeting | null>(null);
+  const [countdown, setCountdown] = useState("");
 
   useEffect(() => {
     // Still waiting for session to resolve
@@ -73,9 +83,10 @@ export default function StudentDashboard() {
     async function fetchDashboardData() {
       setLoading(true);
       const headers = { Authorization: `Bearer ${token}` };
-      const [perfRes, feesRes] = await Promise.allSettled([
+      const [perfRes, feesRes, meetRes] = await Promise.allSettled([
         fetch("/backend/api/performance", { headers }),
         fetch("/backend/api/fees/my", { headers }),
+        fetch("/backend/api/meetings/my", { headers }),
       ]);
       if (perfRes.status === "fulfilled" && perfRes.value.ok) {
         setPerformance(await perfRes.value.json());
@@ -86,18 +97,39 @@ export default function StudentDashboard() {
         const data = await feesRes.value.json();
         setFees(Array.isArray(data) ? data : []);
       }
+      if (meetRes.status === "fulfilled" && meetRes.value.ok) {
+        const data = await meetRes.value.json();
+        const scheduled = (data.meetings ?? [])
+          .filter((m: UpcomingMeeting & { status: string }) => m.status === "scheduled" && new Date(m.scheduled_at) > new Date())
+          .sort((a: UpcomingMeeting, b: UpcomingMeeting) => new Date(a.scheduled_at).getTime() - new Date(b.scheduled_at).getTime());
+        setNextMeeting(scheduled[0] ?? null);
+      }
       setLoading(false);
     }
     fetchDashboardData();
   }, [token, status]);
+
+  // Countdown timer for next meeting
+  useEffect(() => {
+    if (!nextMeeting) { setCountdown(""); return; }
+    const tick = () => {
+      const diff = new Date(nextMeeting.scheduled_at).getTime() - Date.now();
+      if (diff <= 0) { setCountdown("Starting now!"); return; }
+      const h = Math.floor(diff / 3_600_000);
+      const m = Math.floor((diff % 3_600_000) / 60_000);
+      const s = Math.floor((diff % 60_000) / 1_000);
+      setCountdown(h > 0 ? `${h}h ${m}m ${s}s` : `${m}m ${s}s`);
+    };
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [nextMeeting]);
 
   const feesDue = fees.reduce(
     (sum, f) => sum + (f.total_amount - f.paid_amount),
     0,
   );
   const feesOverdue = fees.some((f) => f.status === "overdue");
-  const assignAvg = performance?.assignment_average ?? 0;
-  const expAvg = performance?.experiment_average ?? 0;
 
   return (
     <>
@@ -133,6 +165,53 @@ export default function StudentDashboard() {
           feesOverdue={feesOverdue}
           loading={loading}
         />
+
+        {/* Upcoming Meeting Countdown */}
+        {nextMeeting && (
+          <motion.div
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="mb-6 rounded-2xl border border-blue-200 dark:border-blue-700 bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-900/30 dark:to-indigo-900/30 p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-blue-500 flex items-center justify-center shrink-0">
+                <Video className="w-5 h-5 text-white" />
+              </div>
+              <div>
+                <p className="text-sm font-bold text-slate-800 dark:text-slate-100">
+                  Upcoming: {nextMeeting.meeting_name}
+                </p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  with {nextMeeting.organizer_name} &middot;{" "}
+                  {new Date(nextMeeting.scheduled_at).toLocaleString("en-IN", {
+                    day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
+                  })}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-3">
+              <div className="flex items-center gap-1.5 px-3 py-1.5 bg-white dark:bg-slate-800 border border-blue-200 dark:border-blue-600 rounded-lg">
+                <Clock className="w-3.5 h-3.5 text-blue-500" />
+                <span className="text-sm font-mono font-bold text-blue-700 dark:text-blue-300">
+                  {countdown}
+                </span>
+              </div>
+              {nextMeeting.meeting_link && (
+                <a
+                  href={nextMeeting.meeting_link}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-4 py-1.5 bg-blue-600 text-white text-sm font-bold rounded-lg hover:bg-blue-700 transition">
+                  Join
+                </a>
+              )}
+              <Link
+                href="/student/meetings"
+                className="px-4 py-1.5 border border-blue-300 text-blue-700 dark:text-blue-300 text-sm font-bold rounded-lg hover:bg-blue-100 dark:hover:bg-blue-800/40 transition">
+                View All
+              </Link>
+            </div>
+          </motion.div>
+        )}
 
         {/* Continue Learning Banner */}
         <motion.div
@@ -210,62 +289,7 @@ export default function StudentDashboard() {
                 </div>
               </section>
 
-              {/* Interactive Tools */}
-              {/* <section>
-                <h2 className="text-xl font-bold text-slate-800 dark:text-slate-100 mb-4 flex items-center gap-2">
-                  <Hexagon
-                    className="w-5 h-5 text-indigo-500"
-                    aria-hidden="true"
-                  />
-                  Interactive Tools
-                </h2>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {[
-                    {
-                      id: "scored-experiments",
-                      title: "Scored Experiments",
-                      desc: expAvg > 0 ? `Avg: ${expAvg.toFixed(1)}% — Keep experimenting!` : "Start and submit graded lab attempts.",
-                      href: "/student/experiments",
-                      icon: <FlaskConical className="w-6 h-6 text-white" />,
-                      gradient: "from-emerald-500 to-emerald-600",
-                      glow: "hover:shadow-emerald-500/20",
-                      hoverColor: "group-hover:text-emerald-600",
-                    },
-                    {
-                      id: "doubt-forum",
-                      title: "Doubt Forum",
-                      desc: "Ask questions, get expert answers.",
-                      href: "/student/forum",
-                      icon: <MessageSquare className="w-6 h-6 text-white" />,
-                      gradient: "from-purple-500 to-purple-600",
-                      glow: "hover:shadow-purple-500/20",
-                      hoverColor: "group-hover:text-purple-600",
-                    },
-                    {
-                      id: "assignments",
-                      title: "Assignments",
-                      desc: assignAvg > 0 ? `Avg: ${assignAvg.toFixed(1)}% — Take more quizzes!` : "Take quizzes and earn points.",
-                      href: "/student/assignments",
-                      icon: <BookOpen className="w-6 h-6 text-white" />,
-                      gradient: "from-amber-500 to-amber-600",
-                      glow: "hover:shadow-amber-500/20",
-                      hoverColor: "group-hover:text-amber-600",
-                    },
-                    {
-                      id: "meetings",
-                      title: "My Meetings",
-                      desc: "Schedule and join 1-on-1 sessions.",
-                      href: "/student/meetings",
-                      icon: <Video className="w-6 h-6 text-white" />,
-                      gradient: "from-blue-500 to-blue-600",
-                      glow: "hover:shadow-blue-500/20",
-                      hoverColor: "group-hover:text-blue-600",
-                    },
-                  ].map((tool) => (
-                    <ToolCard key={tool.id} {...tool} />
-                  ))}
-                </div>
-              </section> */}
+
             </motion.div>
           </div>
 
