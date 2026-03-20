@@ -4,12 +4,12 @@ from marshmallow import Schema, fields
 class WeeklyScheduleCreateSchema(Schema):
     day = fields.String(required=True)
     time_start = fields.String(required=True)
-    time_end = fields.String(load_default=None)
+    time_end = fields.String(load_default=None, allow_none=True)
     subject = fields.String(required=True)
-    batch = fields.String(load_default=None)
-    teacher = fields.String(load_default=None)
-    room = fields.String(load_default=None)
-    meeting_link = fields.String(load_default=None)
+    batch = fields.String(load_default=None, allow_none=True)
+    teacher = fields.String(load_default=None, allow_none=True)
+    room = fields.String(load_default=None, allow_none=True)
+    meeting_link = fields.String(load_default=None, allow_none=True)
 
 
 class WeeklyScheduleResponseSchema(Schema):
