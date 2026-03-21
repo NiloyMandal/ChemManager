@@ -24,7 +24,7 @@ def _extract_json_block(text: str) -> Dict[str, Any]:
 
 
 def generate_weekly_plan(payload: Dict[str, Any]) -> Dict[str, Any]:
-    api_key = os.getenv("GENAI_API_KEY","AIzaSyAOVX0oST_8giWx80MwGhmpIBgq2IBJdoI")
+    api_key = os.getenv("GENAI_API_KEY")
     model = os.getenv("GENAI_MODEL", "gemini-2.0-flash")
 
     if not api_key:
