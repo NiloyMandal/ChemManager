@@ -240,22 +240,43 @@ class AttendanceStatsAPI(Resource):
         from sqlalchemy import func
 
         # Total attendance sessions held
-        total_sessions = AttendanceSession.query.count()
+        all_sessions = AttendanceSession.query.all()
+        total_sessions = len(all_sessions)
         if total_sessions == 0:
             return {"average_attendance_percent": 0, "total_sessions": 0}, 200
 
-        # Count total students
-        student_role = Role.query.filter_by(name="student").first()
-        total_students = User.query.filter_by(role_id=student_role.id).count() if student_role else 0
+        # Batch query: enrolled students per class
+        enrollment_counts = dict(
+            db.session.query(
+                User.class_id,
+                func.count(User.id)
+            ).filter(
+                User.class_id.isnot(None)
+            ).group_by(User.class_id).all()
+        )
 
-        if total_students == 0:
-            return {"average_attendance_percent": 0, "total_sessions": total_sessions}, 200
+        # Batch query: present count per session
+        session_ids = [s.id for s in all_sessions]
+        present_counts = dict(
+            db.session.query(
+                Attendance.session_id,
+                func.count(Attendance.id)
+            ).filter(
+                Attendance.session_id.in_(session_ids),
+                Attendance.status == "present"
+            ).group_by(Attendance.session_id).all()
+        )
 
-        # Total "present" marks across all sessions
-        total_present = Attendance.query.filter_by(status="present").count()
+        # Per-session attendance %, then average across sessions
+        percentages = []
+        for s in all_sessions:
+            enrolled = enrollment_counts.get(s.class_id, 0)
+            if enrolled == 0:
+                continue
+            present = present_counts.get(s.id, 0)
+            percentages.append((present / enrolled) * 100)
 
-        # Average = total_present / (total_sessions * total_students) * 100
-        avg_percent = round((total_present / (total_sessions * total_students)) * 100)
+        avg_percent = round(sum(percentages) / len(percentages)) if percentages else 0
 
         return {
             "average_attendance_percent": avg_percent,
@@ -313,12 +334,22 @@ class TeacherCalendarAPI(Resource):
 
         total_enrolled = User.query.filter_by(class_id=class_id).count()
 
+        # Batch query: present counts per session (avoids N+1)
+        from sqlalchemy import func as sa_func
+        attendance_counts = dict(
+            db.session.query(
+                Attendance.session_id,
+                sa_func.count(Attendance.id)
+            ).filter(
+                Attendance.session_id.in_([s.id for s in sessions]),
+                Attendance.status == "present"
+            ).group_by(Attendance.session_id).all()
+        )
+
         session_map = {}
         for s in sessions:
             d = s.session_date.isoformat()
-            present_count = Attendance.query.filter_by(
-                session_id=s.id, status="present"
-            ).count()
+            present_count = attendance_counts.get(s.id, 0)
             session_map[d] = {
                 "date": d,
                 "has_session": True,
@@ -381,6 +412,9 @@ class StudentCalendarAPI(Resource):
 
         if not class_id:
             return {"message": "No class assigned"}, 400
+
+        if class_id != student.class_id:
+            return {"message": "Access denied: class does not belong to you"}, 403
 
         from datetime import date
         first_day = date(year, month, 1)

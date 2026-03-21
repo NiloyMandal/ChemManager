@@ -69,7 +69,7 @@ class LoginAPI(Resource):
         try:
             data = login_schema.load(request.get_json())
         except ValidationError as err:
-            auth_ns.abort(400, err.messages)
+            auth_ns.abort(400, message="Validation error", errors=err.messages)
 
         user = User.query.filter_by(email=data["email"]).first()
         if not user:
@@ -116,7 +116,7 @@ class RegisterAPI(Resource):
         try:
             data = register_schema.load(request.get_json())
         except ValidationError as err:
-            auth_ns.abort(400, err.messages)
+            auth_ns.abort(400, message="Validation error", errors=err.messages)
 
         if data["role"].lower() == "teacher":
             auth_ns.abort(403, "You cannot register as Teacher")

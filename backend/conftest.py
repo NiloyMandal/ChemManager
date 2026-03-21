@@ -11,6 +11,7 @@ import pytest
 import uuid
 from datetime import datetime, timezone
 
+from sqlalchemy.pool import StaticPool
 from werkzeug.security import generate_password_hash
 
 from app import create_app
@@ -23,6 +24,10 @@ from extensions import db as _db
 class TestConfig(Config):
     TESTING = True
     SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
+    SQLALCHEMY_ENGINE_OPTIONS = {
+        "poolclass": StaticPool,
+        "connect_args": {"check_same_thread": False},
+    }
     JWT_SECRET_KEY = "test-jwt-secret"
     SECRET_KEY = "test-secret"
     WTF_CSRF_ENABLED = False

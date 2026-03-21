@@ -298,3 +298,24 @@ class TestStudentCalendar:
         s_token, _ = student_token
         resp = _get(client, "/api/attendance/my-calendar?month=0&year=2026", s_token)
         assert resp.status_code == 400
+
+    def test_student_calendar_wrong_class_forbidden(self, app, client, student_token):
+        """Student cannot access calendar for a class they are not enrolled in — 403."""
+        from extensions import db as _db
+        from models import CoachingClass
+
+        with app.app_context():
+            other_class = CoachingClass(class_name="Other Class")
+            _db.session.add(other_class)
+            _db.session.commit()
+            other_class_id = other_class.id
+
+        s_token, _ = student_token
+        resp = _get(
+            client,
+            f"/api/attendance/my-calendar?class_id={other_class_id}&month=3&year=2026",
+            s_token,
+        )
+        assert resp.status_code == 403
+        data = resp.get_json()
+        assert "Access denied" in data["message"]
