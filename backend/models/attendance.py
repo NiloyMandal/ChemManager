@@ -16,7 +16,7 @@ class AttendanceSession(db.Model):
     start_time = db.Column(db.DateTime)
     expiry_time = db.Column(db.DateTime)
 
-    qr_token = db.Column(db.String(255), unique=True, nullable=False)
+    OTP = db.Column(db.Integer(6), unique=True, nullable=False)
 
     is_active = db.Column(db.Boolean, default=True)
 

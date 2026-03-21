@@ -8,7 +8,7 @@ class CreateSessionSchema(Schema):
 
 
 class MarkAttendanceSchema(Schema):
-    qr_token = fields.String(required=True)
+    OTP = fields.Integer(required=True)
 
 
 # ----------- RESPONSE SCHEMAS -----------

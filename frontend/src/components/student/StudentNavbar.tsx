@@ -14,6 +14,7 @@ import {
   TestTube,
   User,
   BookOpen,
+  CalendarDays,
   MessageSquare,
   Video,
   Bell,
@@ -78,6 +79,11 @@ const LEARNING_MODULES = [
     icon: <Video className="w-4 h-4" />,
     label: "Meetings",
     href: "/student/meetings",
+  },
+  {
+    icon: <CalendarDays className="w-4 h-4" />,
+    label: "Study Planner",
+    href: "/student/study-planner",
   },
 ];
 
@@ -235,7 +241,8 @@ export default function StudentNavbar({ userName }: { userName: string }) {
                     pathname.startsWith("/student/assignments") ||
                     pathname.startsWith("/student/experiments") ||
                     pathname.startsWith("/student/forum") ||
-                    pathname.startsWith("/student/meetings")
+                    pathname.startsWith("/student/meetings") ||
+                    pathname.startsWith("/student/study-planner")
                       ? "bg-indigo-500/10 text-indigo-400"
                       : "text-slate-300 hover:bg-slate-800 hover:text-white"
                   }`}>

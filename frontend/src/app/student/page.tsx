@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { PieChart, Video, Clock } from "lucide-react";
+import { PieChart, Video, Clock, CalendarDays } from "lucide-react";
 import { motion } from "framer-motion";
 import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
@@ -262,6 +262,34 @@ export default function StudentDashboard() {
                 </Link>
             </div>
           </div>
+        </motion.div>
+
+        {/* Study Planner Quick Access */}
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.35 }}
+          className="mb-6 rounded-2xl border border-indigo-200 dark:border-indigo-700 bg-gradient-to-r from-indigo-50 to-violet-50 dark:from-indigo-900/25 dark:to-violet-900/25 p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
+        >
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center shrink-0">
+              <CalendarDays className="w-5 h-5 text-white" />
+            </div>
+            <div>
+              <p className="text-sm font-bold text-slate-800 dark:text-slate-100">
+                Weekly Study Planner
+              </p>
+              <p className="text-xs text-slate-600 dark:text-slate-300">
+                Generate an AI weekly plan based on priorities, workload, and available time.
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/student/study-planner"
+            className="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-bold hover:bg-indigo-700 transition-colors"
+          >
+            Open Planner
+          </Link>
         </motion.div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
