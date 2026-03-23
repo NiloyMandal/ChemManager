@@ -1,4 +1,5 @@
 import json
+import logging
 from datetime import date, datetime, time, timedelta, timezone
 
 from flask import request
@@ -151,7 +152,8 @@ class WeeklyPlanAPI(Resource):
         try:
             ai_result = generate_weekly_plan(genai_input)
         except Exception as exc:
-            task_ns.abort(500, f"Failed to generate plan: {str(exc)}")
+            logging.getLogger(__name__).exception("AI plan generation failed")
+            task_ns.abort(500, "Failed to generate study plan. Please try again later.")
 
         weekly_plan = ai_result.get("weekly_plan", {})
         raw_text = ai_result.get("raw_text")

@@ -23,6 +23,9 @@ __pycache__/
 .env.*.local
 .env.production.local
 
+# ========== AI Context ==========
+CLAUDE.md
+
 # ========== IDE & Editor ==========
 .vscode/
 .vscode-insiders/

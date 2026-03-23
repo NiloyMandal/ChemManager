@@ -79,7 +79,7 @@ class TestGenerateWeeklyPlan:
         mock_resp.__exit__ = MagicMock(return_value=False)
         return mock_resp
 
-    @patch.dict(os.environ, {"GENAI_API_KEY": "test-key", "GENAI_MODEL": "gemini-2.0-flash"})
+    @patch.dict(os.environ, {"AIPIPE_TOKEN": "test-key", "GENAI_MODEL": "gemini-2.0-flash"})
     @patch("services.genai_service.request.urlopen")
     def test_success(self, mock_urlopen):
         mock_urlopen.return_value = self._mock_urlopen(self.VALID_RESPONSE)
@@ -90,12 +90,12 @@ class TestGenerateWeeklyPlan:
 
     @patch.dict(os.environ, {}, clear=True)
     def test_missing_api_key(self):
-        # Ensure GENAI_API_KEY is not set
-        os.environ.pop("GENAI_API_KEY", None)
-        with pytest.raises(RuntimeError, match="GENAI_API_KEY is not configured"):
+        # Ensure AIPIPE_TOKEN is not set
+        os.environ.pop("AIPIPE_TOKEN", None)
+        with pytest.raises(RuntimeError, match="AIPIPE_TOKEN is not configured"):
             generate_weekly_plan(self.SAMPLE_PAYLOAD)
 
-    @patch.dict(os.environ, {"GENAI_API_KEY": "test-key"})
+    @patch.dict(os.environ, {"AIPIPE_TOKEN": "test-key"})
     @patch("services.genai_service.request.urlopen")
     def test_http_error(self, mock_urlopen):
         from urllib.error import HTTPError
@@ -106,7 +106,7 @@ class TestGenerateWeeklyPlan:
         with pytest.raises(RuntimeError, match="Gemini HTTP error: 429"):
             generate_weekly_plan(self.SAMPLE_PAYLOAD)
 
-    @patch.dict(os.environ, {"GENAI_API_KEY": "test-key"})
+    @patch.dict(os.environ, {"AIPIPE_TOKEN": "test-key"})
     @patch("services.genai_service.request.urlopen")
     def test_connection_error(self, mock_urlopen):
         from urllib.error import URLError
@@ -114,7 +114,7 @@ class TestGenerateWeeklyPlan:
         with pytest.raises(RuntimeError, match="Gemini connection error"):
             generate_weekly_plan(self.SAMPLE_PAYLOAD)
 
-    @patch.dict(os.environ, {"GENAI_API_KEY": "test-key"})
+    @patch.dict(os.environ, {"AIPIPE_TOKEN": "test-key"})
     @patch("services.genai_service.request.urlopen")
     def test_invalid_response_format(self, mock_urlopen):
         bad_response = {"candidates": [{"content": {}}]}
@@ -122,7 +122,7 @@ class TestGenerateWeeklyPlan:
         with pytest.raises(RuntimeError, match="Invalid Gemini response format"):
             generate_weekly_plan(self.SAMPLE_PAYLOAD)
 
-    @patch.dict(os.environ, {"GENAI_API_KEY": "test-key"})
+    @patch.dict(os.environ, {"AIPIPE_TOKEN": "test-key"})
     @patch("services.genai_service.request.urlopen")
     def test_missing_weekly_plan_key(self, mock_urlopen):
         response = {
@@ -136,7 +136,7 @@ class TestGenerateWeeklyPlan:
         with pytest.raises(RuntimeError, match="Gemini response missing weekly_plan"):
             generate_weekly_plan(self.SAMPLE_PAYLOAD)
 
-    @patch.dict(os.environ, {"GENAI_API_KEY": "test-key"})
+    @patch.dict(os.environ, {"AIPIPE_TOKEN": "test-key"})
     @patch("services.genai_service.request.urlopen")
     def test_markdown_fenced_response(self, mock_urlopen):
         """GenAI returns JSON wrapped in markdown code block."""

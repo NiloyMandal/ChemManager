@@ -117,7 +117,12 @@ class MarkAttendanceAPI(Resource):
             return {"message": "Only students can mark attendance"}, 403
 
         student_id = int(get_jwt_identity())
-        data = mark_attendance_schema.load(request.get_json())
+
+        from marshmallow import ValidationError as MarshmallowValidationError
+        try:
+            data = mark_attendance_schema.load(request.get_json())
+        except MarshmallowValidationError as err:
+            return {"message": "Validation error", "errors": err.messages}, 400
 
         session = AttendanceSession.query.filter_by(
             otp=data["otp"],

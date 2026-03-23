@@ -14,7 +14,8 @@ def create_app(config_class=None):
     app = Flask(__name__)
     app.config.from_object(config_class or Config)
 
-    app.config["PROPAGATE_EXCEPTIONS"] = True
+    if app.config.get("DEBUG") or app.config.get("TESTING"):
+        app.config["PROPAGATE_EXCEPTIONS"] = True
 
     db.init_app(app)
     jwt.init_app(app)

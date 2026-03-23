@@ -173,7 +173,7 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 | ------- | ----------------- | --------------- |
 | Student | sonu@study.com    | 11032003        |
 | Admin   | teacher@study.com | TeacherPassword |
-| Parent  | parent@study.com  | pass            |
+| Parent  | parent@study.com  | password        |
 
 Each role redirects to its own dashboard (`/student`, `/admin`, `/parent`).
 
