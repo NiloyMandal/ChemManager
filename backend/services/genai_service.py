@@ -11,7 +11,7 @@ def _extract_json_block(text: str) -> Dict[str, Any]:
     if text.startswith("{") and text.endswith("}"):
         return json.loads(text)
 
-    fenced = re.search(r"```(?:json)?\s*(\{.*\})\s*```", text, flags=re.DOTALL)
+    fenced = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, flags=re.DOTALL)
     if fenced:
         return json.loads(fenced.group(1))
 

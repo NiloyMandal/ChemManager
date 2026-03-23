@@ -168,6 +168,23 @@ Each role redirects to its own dashboard (`/student`, `/admin`, `/parent`).
 | `REDIS_HOST`     | Redis host       | `localhost`                                            |
 | `REDIS_PORT`     | Redis port       | `6379`                                                 |
 
+### GenAI Provider (Google Gemini) - Setup
+
+This feature uses the Google Gemini API (`gemini-1.5-flash` / `gemini-2.0-flash`).
+
+1. Get an API key from Google AI Studio: https://makersuite.google.com/app/apikey
+2. Create a `.env` file in the `backend/` directory.
+3. Add the following variables:
+
+```bash
+GENAI_API_KEY=your_gemini_api_key_here
+GENAI_MODEL=gemini-1.5-flash
+```
+
+4. Ensure `backend/.env` is listed in `.gitignore` (do NOT commit API keys).
+5. Restart the backend server.
+
+
 ---
 
 ## API Documentation

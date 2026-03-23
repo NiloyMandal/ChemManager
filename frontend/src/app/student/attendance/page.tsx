@@ -96,7 +96,7 @@ export default function StudentAttendancePage() {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ OTP: Number(otp.trim()) }),
+        body: JSON.stringify({ otp: Number(otp.trim()) }),
       });
 
       const data = await res.json().catch(() => ({}));
@@ -124,7 +124,7 @@ export default function StudentAttendancePage() {
               Mark Attendance
             </h1>
             <p className="text-sm text-slate-500 mt-1">
-              Enter the OTP shared by your teacher.
+              Enter the otp shared by your teacher.
             </p>
           </div>
 
@@ -144,7 +144,7 @@ export default function StudentAttendancePage() {
 
           <form onSubmit={markAttendance} className="space-y-3">
             <label className="text-sm font-medium text-slate-700 block">
-              OTP
+              otp
             </label>
             <div className="relative">
               <KeyRound className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -152,7 +152,7 @@ export default function StudentAttendancePage() {
                 required
                 value={otp}
                 onChange={(e) => setOtp(e.target.value)}
-                placeholder="Enter 6-digit OTP"
+                placeholder="Enter 6-digit otp"
                 inputMode="numeric"
                 pattern="[0-9]{6}"
                 maxLength={6}

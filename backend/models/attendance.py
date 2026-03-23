@@ -16,7 +16,7 @@ class AttendanceSession(db.Model):
     start_time = db.Column(db.DateTime)
     expiry_time = db.Column(db.DateTime)
 
-    OTP = db.Column(db.Integer, unique=True, nullable=False)
+    otp = db.Column(db.Integer, nullable=False)
 
     is_active = db.Column(db.Boolean, default=True)
 

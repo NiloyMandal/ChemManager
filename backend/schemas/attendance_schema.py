@@ -9,7 +9,12 @@ class CreateSessionSchema(Schema):
 
 
 class MarkAttendanceSchema(Schema):
-    OTP = fields.Integer(required=True)
+
+    otp = fields.Integer(
+        required=True,
+        validate=validate.Range(min=100000, max=999999)
+    )
+
 
 
 class CalendarQuerySchema(Schema):

@@ -158,8 +158,8 @@ class WeeklyPlanAPI(Resource):
         existing = (
             Task.query.filter(
                 Task.student_id == student_id,
-                func.date(Task.start_datetime) == week_start.isoformat(),
-                func.date(Task.end_datetime) == week_end.isoformat(),
+                func.date(Task.start_datetime) == week_start,
+                func.date(Task.end_datetime) == week_end,
             )
             .order_by(Task.id.desc())
             .first()

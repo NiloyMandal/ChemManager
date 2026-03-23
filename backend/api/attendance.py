@@ -29,12 +29,12 @@ create_session_model = attendance_ns.model("CreateSession", {
 create_session_response_model = attendance_ns.model("CreateSessionResponse", {
     "message": fields.String,
     "session_id": fields.Integer,
-    "OTP": fields.Integer,
+    "otp": fields.Integer,
     "expiry_time": fields.DateTime
 })
 
 mark_attendance_model = attendance_ns.model("MarkAttendance", {
-    "OTP": fields.Integer(required=True)
+    "otp": fields.Integer(required=True)
 })
 
 attendance_record_model = attendance_ns.model("AttendanceRecord", {
@@ -82,7 +82,7 @@ class CreateSessionAPI(Resource):
             session_date=now.date(),
             start_time=now,
             expiry_time=now + timedelta(minutes=10),
-            OTP=secrets.randbelow(900000) + 100000,
+            otp=secrets.randbelow(900000) + 100000,
             is_active=True
         )
 
@@ -92,7 +92,7 @@ class CreateSessionAPI(Resource):
         return {
             "message": "Session created",
             "session_id": session.id,
-            "OTP": session.OTP,
+            "otp": session.otp,
             "expiry_time": session.expiry_time
         }, 201
 
@@ -119,7 +119,7 @@ class MarkAttendanceAPI(Resource):
         data = mark_attendance_schema.load(request.get_json())
 
         session = AttendanceSession.query.filter_by(
-            OTP=data["OTP"],
+            otp=data["otp"],
             is_active=True
         ).first()
 
