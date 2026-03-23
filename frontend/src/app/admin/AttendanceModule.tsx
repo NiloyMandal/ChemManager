@@ -10,8 +10,13 @@ import {
   CheckCircle2,
   Clock,
   ChevronDown,
+  CalendarDays,
 } from "lucide-react";
 import { useSession } from "next-auth/react";
+import {
+  AttendanceCalendar,
+  type TeacherCalendarDay,
+} from "@/components/dashboard/AttendanceCalendar";
 
 type Batch = {
   id: number;
@@ -48,6 +53,14 @@ export function AttendanceModule({
   const [loading, setLoading] = useState(false);
   const [rosterLoading, setRosterLoading] = useState(false);
 
+  // Calendar state
+  const now = new Date();
+  const [calMonth, setCalMonth] = useState(now.getMonth() + 1);
+  const [calYear, setCalYear] = useState(now.getFullYear());
+  const [calClass, setCalClass] = useState<number | null>(null);
+  const [calDays, setCalDays] = useState<TeacherCalendarDay[]>([]);
+  const [calLoading, setCalLoading] = useState(false);
+
   // Fetch coaching classes on mount
   useEffect(() => {
     if (!token) return;
@@ -58,6 +71,28 @@ export function AttendanceModule({
       .then((d) => setClasses(d.sessions ?? []))
       .catch(() => setClasses([]));
   }, [token]);
+
+  // Fetch calendar data whenever calClass/calMonth/calYear change
+  const fetchCalendar = useCallback(async () => {
+    if (!token || !calClass) return;
+    setCalLoading(true);
+    try {
+      const r = await fetch(
+        `/backend/api/attendance/calendar?class_id=${calClass}&month=${calMonth}&year=${calYear}`,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      if (r.ok) {
+        const d = await r.json();
+        setCalDays(d.days ?? []);
+      }
+    } finally {
+      setCalLoading(false);
+    }
+  }, [token, calClass, calMonth, calYear]);
+
+  useEffect(() => {
+    fetchCalendar();
+  }, [fetchCalendar]);
 
   const fetchRoster = useCallback(
     async (sessionId: number) => {
@@ -277,6 +312,54 @@ export function AttendanceModule({
           </ul>
         </div>
       )}
+
+      {/* ── Calendar View ── */}
+      <div className="space-y-4">
+        <h3 className="text-lg font-bold text-slate-700 flex items-center gap-2">
+          <CalendarDays className="w-5 h-5 text-indigo-500" />
+          Attendance Calendar
+        </h3>
+
+        {/* Class selector for calendar (independent of QR session selector) */}
+        <div className="relative max-w-xs">
+          <select
+            value={calClass ?? ""}
+            onChange={(e) =>
+              setCalClass(e.target.value ? Number(e.target.value) : null)
+            }
+            className="w-full appearance-none px-4 py-2.5 border rounded-xl text-sm bg-slate-50 focus:ring-2 focus:ring-indigo-500 cursor-pointer pr-10"
+          >
+            <option value="">— Select class for calendar —</option>
+            {classes.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.class_name}
+              </option>
+            ))}
+          </select>
+          <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+        </div>
+
+        {calClass ? (
+          calLoading ? (
+            <p className="text-sm text-slate-400">Loading calendar…</p>
+          ) : (
+            <AttendanceCalendar
+              role="teacher"
+              month={calMonth}
+              year={calYear}
+              days={calDays}
+              onMonthChange={(m, y) => {
+                setCalMonth(m);
+                setCalYear(y);
+              }}
+            />
+          )
+        ) : (
+          <p className="text-sm text-slate-400 italic">
+            Select a class above to view the attendance calendar.
+          </p>
+        )}
+      </div>
     </div>
   );
 }

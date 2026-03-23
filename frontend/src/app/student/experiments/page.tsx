@@ -68,6 +68,9 @@ export default function StudentExperimentsPage() {
 
   const startAttempt = async (exp: Experiment) => {
     if (!token) return;
+    if (attempt && !window.confirm(
+      "You have an active experiment in progress. Starting a new one will abandon it. Continue?"
+    )) return;
     setError(null);
     setMessage(null);
     setSubmitting(true);

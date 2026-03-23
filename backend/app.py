@@ -5,9 +5,9 @@ from api import register_namespaces
 import models
 
 
-def create_app():
+def create_app(config_class=None):
     app = Flask(__name__)
-    app.config.from_object(Config)
+    app.config.from_object(config_class or Config)
 
     db.init_app(app)
     jwt.init_app(app)
