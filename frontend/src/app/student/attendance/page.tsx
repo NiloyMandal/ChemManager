@@ -32,6 +32,7 @@ export default function StudentAttendancePage() {
   const token = session?.user?.token;
 
   const [otp, setOtp] = useState("");
+  const [markClassId, setMarkClassId] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -83,7 +84,7 @@ export default function StudentAttendancePage() {
 
   const markAttendance = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!token || !otp.trim()) return;
+    if (!token || !otp.trim() || !markClassId) return;
 
     setLoading(true);
     setError(null);
@@ -96,7 +97,7 @@ export default function StudentAttendancePage() {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ otp: Number(otp.trim()) }),
+        body: JSON.stringify({ otp: Number(otp.trim()), class_id: markClassId }),
       });
 
       const data = await res.json().catch(() => ({}));
@@ -124,7 +125,7 @@ export default function StudentAttendancePage() {
               Mark Attendance
             </h1>
             <p className="text-sm text-slate-500 mt-1">
-              Enter the otp shared by your teacher.
+              Enter the OTP shared by your teacher.
             </p>
           </div>
 
@@ -144,7 +145,26 @@ export default function StudentAttendancePage() {
 
           <form onSubmit={markAttendance} className="space-y-3">
             <label className="text-sm font-medium text-slate-700 block">
-              otp
+              Class
+            </label>
+            <select
+              required
+              value={markClassId ?? ""}
+              onChange={(e) =>
+                setMarkClassId(e.target.value ? Number(e.target.value) : null)
+              }
+              className="w-full px-3 py-2.5 border rounded-lg text-sm bg-slate-50"
+            >
+              <option value="">— Select your class —</option>
+              {classes.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.class_name}
+                </option>
+              ))}
+            </select>
+
+            <label className="text-sm font-medium text-slate-700 block">
+              OTP
             </label>
             <div className="relative">
               <KeyRound className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -152,7 +172,7 @@ export default function StudentAttendancePage() {
                 required
                 value={otp}
                 onChange={(e) => setOtp(e.target.value)}
-                placeholder="Enter 6-digit otp"
+                placeholder="Enter 6-digit OTP"
                 inputMode="numeric"
                 pattern="[0-9]{6}"
                 maxLength={6}
@@ -161,7 +181,7 @@ export default function StudentAttendancePage() {
             </div>
             <button
               type="submit"
-              disabled={loading || !otp.trim()}
+              disabled={loading || !otp.trim() || !markClassId}
               className="px-4 py-2.5 bg-indigo-600 text-white rounded-lg text-sm font-bold hover:bg-indigo-700 disabled:opacity-60 inline-flex items-center gap-2"
             >
               {loading && <Loader2 className="w-4 h-4 animate-spin" />}

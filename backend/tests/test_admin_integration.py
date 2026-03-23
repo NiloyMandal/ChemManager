@@ -480,12 +480,13 @@ class TestAttendanceBatchWorkflow:
         assert resp.status_code == 201
         body = resp.get_json()
         session_id = body["session_id"]
-        qr_token = body["qr_token"]
-        assert qr_token is not None
+        otp = body["otp"]
+        assert otp is not None
 
-        # 2. Student marks attendance using QR token
+        # 2. Student marks attendance using OTP
         resp = _post_json(client, "/api/attendance/mark", {
-            "qr_token": qr_token,
+            "otp": otp,
+            "class_id": sample_class,
         }, s_tok)
         assert resp.status_code == 200
 
@@ -514,14 +515,14 @@ class TestAttendanceBatchWorkflow:
         resp = _post_json(client, "/api/attendance/session", {
             "class_id": sample_class,
         }, t_tok)
-        qr_token = resp.get_json()["qr_token"]
+        otp = resp.get_json()["otp"]
 
         # First mark — OK
-        resp = _post_json(client, "/api/attendance/mark", {"qr_token": qr_token}, s_tok)
+        resp = _post_json(client, "/api/attendance/mark", {"otp": otp, "class_id": sample_class}, s_tok)
         assert resp.status_code == 200
 
         # Second mark — 409 Conflict
-        resp = _post_json(client, "/api/attendance/mark", {"qr_token": qr_token}, s_tok)
+        resp = _post_json(client, "/api/attendance/mark", {"otp": otp, "class_id": sample_class}, s_tok)
         assert resp.status_code == 409
 
     def test_teacher_cannot_mark_attendance(
@@ -533,9 +534,9 @@ class TestAttendanceBatchWorkflow:
         resp = _post_json(client, "/api/attendance/session", {
             "class_id": sample_class,
         }, t_tok)
-        qr_token = resp.get_json()["qr_token"]
+        otp = resp.get_json()["otp"]
 
-        resp = _post_json(client, "/api/attendance/mark", {"qr_token": qr_token}, t_tok)
+        resp = _post_json(client, "/api/attendance/mark", {"otp": otp, "class_id": sample_class}, t_tok)
         assert resp.status_code == 403
 
     def test_attendance_stats(
@@ -549,8 +550,8 @@ class TestAttendanceBatchWorkflow:
         resp = _post_json(client, "/api/attendance/session", {
             "class_id": sample_class,
         }, t_tok)
-        qr_token = resp.get_json()["qr_token"]
-        _post_json(client, "/api/attendance/mark", {"qr_token": qr_token}, s_tok)
+        otp = resp.get_json()["otp"]
+        _post_json(client, "/api/attendance/mark", {"otp": otp, "class_id": sample_class}, s_tok)
 
         resp = _get(client, "/api/attendance/stats", t_tok)
         assert resp.status_code == 200
@@ -805,9 +806,9 @@ class TestStudentReassignmentImpact:
             "class_id": old_batch_id,
         }, t_tok)
         session_id = resp.get_json()["session_id"]
-        qr_token = resp.get_json()["qr_token"]
+        otp = resp.get_json()["otp"]
 
-        _post_json(client, "/api/attendance/mark", {"qr_token": qr_token}, s_tok)
+        _post_json(client, "/api/attendance/mark", {"otp": otp, "class_id": old_batch_id}, s_tok)
 
         # Reassign student to new batch
         _put_json(client, f"/api/students/{s_id}", {"class_id": new_batch_id}, t_tok)

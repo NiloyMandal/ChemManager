@@ -34,7 +34,8 @@ create_session_response_model = attendance_ns.model("CreateSessionResponse", {
 })
 
 mark_attendance_model = attendance_ns.model("MarkAttendance", {
-    "otp": fields.Integer(required=True)
+    "otp": fields.Integer(required=True),
+    "class_id": fields.Integer(required=True)
 })
 
 attendance_record_model = attendance_ns.model("AttendanceRecord", {
@@ -120,6 +121,7 @@ class MarkAttendanceAPI(Resource):
 
         session = AttendanceSession.query.filter_by(
             otp=data["otp"],
+            class_id=data["class_id"],
             is_active=True
         ).first()
 

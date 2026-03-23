@@ -1,19 +1,41 @@
 # ChemManager
 
-A full-stack chemistry learning platform built with **Next.js** (frontend) and **Flask** (backend).
+A full-stack chemistry learning platform built with **Next.js** (frontend) and **Flask** (backend), featuring an **AI-powered study planner** using Google Gemini via AI Pipe proxy.
+
+---
+
+## Features
+
+- **AI-Powered Weekly Study Planner** — Generates personalized day-wise study plans using Google Gemini, factoring in subject priorities, available hours, weak areas, and upcoming deadlines
+- **Interactive 3D Chemistry Lab** — Molecular structure visualization with Three.js and React Three Fiber
+- **Periodic Table** — Interactive reference tool
+- **Assignment Management** — Track submissions and deadlines
+- **Coaching Class Scheduling** — Manage sessions and timetables
+- **Doubt Forum** — Q&A knowledge base for chemistry questions
+- **Performance Analytics** — Grades, scores, and trend dashboards
+- **Attendance Tracking** — Student participation records
+- **Fee Management** — Financial tracking for coaching classes
+- **Announcement Broadcasting** — Class-wide notifications
+- **Meeting Scheduler** — Coordinate teacher-parent-student sessions
+- **Role-Based Dashboards** — Separate views for Students, Admins/Teachers, and Parents
 
 ---
 
 ## Tech Stack
 
-| Layer    | Technology                                     |
-| -------- | ---------------------------------------------- |
-| Frontend | Next.js 14, React 18, TypeScript, Tailwind CSS |
-| Auth     | NextAuth.js v5 (beta)                          |
-| Backend  | Flask, Flask-RESTX, Flask-JWT-Extended         |
-| Database | PostgreSQL (prod) / SQLite (local dev)         |
-| Cache    | Redis                                          |
-| Queue    | Celery + Redis                                 |
+| Layer      | Technology                                     |
+| ---------- | ---------------------------------------------- |
+| Frontend   | Next.js 14, React 18, TypeScript, Tailwind CSS |
+| 3D/Viz     | Three.js, React Three Fiber, Recharts          |
+| Auth       | NextAuth.js v5 (beta)                          |
+| Backend    | Flask, Flask-RESTX, Flask-JWT-Extended         |
+| Database   | PostgreSQL (prod) / SQLite (local dev)         |
+| ORM        | SQLAlchemy + Flask-Migrate                     |
+| AI/GenAI   | Google Gemini via AI Pipe proxy (`aipipe.org`) |
+| Validation | Marshmallow (backend), Zod (frontend)          |
+| Testing    | Pytest (backend), Vitest (frontend)            |
+| Cache      | Redis (optional)                               |
+| Queue      | Celery + Redis (optional)                      |
 
 ---
 
@@ -22,6 +44,7 @@ A full-stack chemistry learning platform built with **Next.js** (frontend) and *
 - **Node.js** v18+
 - **Python** 3.10+
 - **PostgreSQL** (production) or **SQLite** (local dev)
+- **AI Pipe token** (for the AI study planner) — get one at [aipipe.org](https://aipipe.org)
 - **Redis** (optional, for caching & Celery)
 
 ---
@@ -30,23 +53,48 @@ A full-stack chemistry learning platform built with **Next.js** (frontend) and *
 
 ```
 SE-Project-Jan-2026/
-├── backend/              # Flask REST API
-│   ├── api/              # Route handlers (auth, attendance, fees, etc.)
-│   ├── models/           # SQLAlchemy models
-│   ├── app.py            # App factory
-│   ├── config.py         # Configuration
-│   ├── extensions.py     # Flask extensions (db, jwt)
+├── backend/                    # Flask REST API
+│   ├── api/                    # Route handlers
+│   │   ├── auth.py             # Authentication (login, register)
+│   │   ├── task.py             # AI study planner endpoints
+│   │   ├── assignment.py       # Assignment management
+│   │   ├── attendance.py       # Attendance tracking
+│   │   ├── coaching_class.py   # Coaching class management
+│   │   ├── doubt.py            # Doubt forum
+│   │   ├── experiment.py       # Chemistry experiments
+│   │   ├── fee.py              # Fee management
+│   │   ├── meeting.py          # Meeting scheduler
+│   │   ├── model3d.py          # 3D model metadata
+│   │   ├── performance.py      # Performance analytics
+│   │   ├── profile.py          # User profiles
+│   │   ├── schedule.py         # Timetable management
+│   │   ├── student_mgmt.py     # Student administration
+│   │   └── announcement.py     # Announcements
+│   ├── models/                 # SQLAlchemy models
+│   ├── schemas/                # Marshmallow validation schemas
+│   ├── services/
+│   │   └── genai_service.py    # AI Pipe / Gemini integration
+│   ├── tests/                  # Pytest test suite
+│   ├── app.py                  # App factory + error handlers
+│   ├── config.py               # Configuration
+│   ├── extensions.py           # Flask extensions (db, jwt)
 │   ├── create_initial_data.py  # DB seed script
-│   └── req.txt           # Python dependencies
-├── frontend/             # Next.js application
+│   └── req.txt                 # Python dependencies
+├── frontend/                   # Next.js application
 │   ├── src/
-│   │   ├── app/          # App Router pages (student, admin, parent)
-│   │   ├── components/   # Reusable React components
-│   │   ├── lib/          # Utilities, validation, API helpers
-│   │   └── types/        # TypeScript type definitions
+│   │   ├── app/                # App Router pages
+│   │   │   ├── student/        # Student dashboard & study planner
+│   │   │   ├── admin/          # Admin/teacher dashboard
+│   │   │   └── parent/         # Parent dashboard
+│   │   ├── components/         # React components (3D lab, periodic table)
+│   │   ├── lib/                # Utilities, validation, API helpers
+│   │   └── types/              # TypeScript type definitions
 │   ├── package.json
-│   └── .env.sample       # Environment variable template
-└── API_DOCUMENTATION.md
+│   └── vitest.config.ts
+├── API_DOCUMENTATION.md
+├── ENVIRONMENT_SETUP.md
+├── FILE_STRUCTURE_GUIDE.md
+└── frontend/FRONTEND_DOCUMENTATION.md
 ```
 
 ---
@@ -65,7 +113,6 @@ cd SE-Project-Jan-2026
 ### 2. Backend Setup
 
 ```bash
-# Navigate to the backend directory
 cd backend
 
 # Create and activate a virtual environment
@@ -76,33 +123,37 @@ source venv/bin/activate        # Linux / macOS
 # Install dependencies
 pip install -r req.txt
 
-# (Optional) Set environment variables — defaults work for local dev
-export DATABASE_URL="sqlite:///app.db"
-export SECRET_KEY="dev-secret-key"
-export JWT_SECRET_KEY="jwt-dev-secret"
+# Create .env file with required environment variables
+cat > .env << 'EOF'
+SECRET_KEY=dev-secret-key
+JWT_SECRET_KEY=jwt-dev-secret
+AIPIPE_TOKEN=your_aipipe_token_here
+GENAI_MODEL=gemini-2.0-flash
+EOF
 
-# Seed the database with initial roles & teacher account
+# Seed the database with initial roles & user accounts
 python create_initial_data.py
 
 # Start the Flask server (runs on http://127.0.0.1:5000)
 flask --app app run --debug
 ```
 
-> **Note:** The backend auto-creates tables and seeds a default teacher account (`teacher@study.com` / `pass`) on first request if using a fresh database.
-
 ---
 
 ### 3. Frontend Setup
 
 ```bash
-# Open a new terminal and navigate to the frontend directory
 cd frontend
 
 # Install dependencies
 npm install
 
-# Copy the sample env file and adjust if needed
-cp .env.sample .env.local
+# Create environment file
+cat > .env.local << 'EOF'
+NEXTAUTH_URL=http://localhost:3000
+NEXTAUTH_SECRET=your-secret-key-here
+BACKEND_URL=http://127.0.0.1:5000
+EOF
 
 # Start the dev server (runs on http://localhost:3000)
 npm run dev
@@ -118,13 +169,47 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 
 #### Demo Login Credentials
 
-| Role    | Email             | Password |
-| ------- | ----------------- | -------- |
-| Student | sonu@study.com    | 11032003 |
+| Role    | Email             | Password        |
+| ------- | ----------------- | --------------- |
+| Student | sonu@study.com    | 11032003        |
 | Admin   | teacher@study.com | TeacherPassword |
-| Parent  | parent@study.com  | pass     |
+| Parent  | parent@study.com  | pass            |
 
 Each role redirects to its own dashboard (`/student`, `/admin`, `/parent`).
+
+---
+
+## AI-Powered Study Planner
+
+The study planner uses **Google Gemini** via the **AI Pipe proxy** (`aipipe.org`) to generate personalized weekly study plans.
+
+### How It Works
+
+```
+Student fills form (subjects, priorities, available hours, weak areas)
+  → Frontend POST /backend/api/tasks/weekly-plan
+    → Flask validates input (Marshmallow schema)
+      → genai_service.py sends prompt to AI Pipe proxy
+        → AI Pipe proxies to Google Gemini API
+          → Gemini returns JSON study plan
+        → Response parsed & stored in database
+      → Weekly plan returned to frontend
+    → Study plan displayed day-by-day (Mon–Sun)
+```
+
+### Setup
+
+1. Get a token from [aipipe.org](https://aipipe.org)
+2. Add `AIPIPE_TOKEN=your_token` to `backend/.env`
+3. Restart the backend server
+4. Log in as a student and navigate to **Study Planner**
+
+### Endpoints
+
+| Method | Endpoint                 | Description                     | Auth    |
+| ------ | ------------------------ | ------------------------------- | ------- |
+| POST   | `/api/tasks/weekly-plan` | Generate AI-powered weekly plan | Student |
+| GET    | `/api/tasks/latest`      | Retrieve most recent plan       | Student |
 
 ---
 
@@ -138,6 +223,7 @@ Each role redirects to its own dashboard (`/student`, `/admin`, `/parent`).
 | `npm run build` | Production build       |
 | `npm run start` | Serve production build |
 | `npm run lint`  | Run ESLint             |
+| `npm run test`  | Run Vitest tests       |
 
 ### Backend
 
@@ -145,10 +231,23 @@ Each role redirects to its own dashboard (`/student`, `/admin`, `/parent`).
 | ------------------------------- | -------------------------------- |
 | `flask --app app run --debug`   | Start dev server with hot reload |
 | `python create_initial_data.py` | Seed database with initial data  |
+| `pytest`                        | Run test suite                   |
 
 ---
 
 ## Environment Variables
+
+### Backend (`backend/.env`)
+
+| Variable         | Description                      | Default             |
+| ---------------- | -------------------------------- | ------------------- |
+| `SECRET_KEY`     | Flask secret key                 | `dev-secret-key`    |
+| `JWT_SECRET_KEY` | JWT signing key                  | `jwt-dev-secret`    |
+| `DATABASE_URL`   | Database URI                     | `sqlite:///app.db`  |
+| `AIPIPE_TOKEN`   | AI Pipe proxy token (for Gemini) | _(required for AI)_ |
+| `GENAI_MODEL`    | Gemini model name                | `gemini-2.0-flash`  |
+| `REDIS_HOST`     | Redis host (optional)            | `localhost`         |
+| `REDIS_PORT`     | Redis port (optional)            | `6379`              |
 
 ### Frontend (`frontend/.env.local`)
 
@@ -156,34 +255,9 @@ Each role redirects to its own dashboard (`/student`, `/admin`, `/parent`).
 | ----------------- | ----------------------- | ------------------------- |
 | `NEXTAUTH_URL`    | App base URL            | `http://localhost:3000`   |
 | `NEXTAUTH_SECRET` | NextAuth encryption key | _(set any secure string)_ |
-| `NODE_ENV`        | Environment             | `development`             |
+| `BACKEND_URL`     | Flask backend URL       | `http://127.0.0.1:5000`   |
 
-### Backend (shell environment or `.env`)
-
-| Variable         | Description      | Default                                                |
-| ---------------- | ---------------- | ------------------------------------------------------ |
-| `DATABASE_URL`   | Database URI     | `postgresql://postgres:password@localhost:5432/app_db` |
-| `SECRET_KEY`     | Flask secret key | `dev-secret-key`                                       |
-| `JWT_SECRET_KEY` | JWT signing key  | `jwt-dev-secret`                                       |
-| `REDIS_HOST`     | Redis host       | `localhost`                                            |
-| `REDIS_PORT`     | Redis port       | `6379`                                                 |
-
-### GenAI Provider (Google Gemini) - Setup
-
-This feature uses the Google Gemini API (`gemini-1.5-flash` / `gemini-2.0-flash`).
-
-1. Get an API key from Google AI Studio: https://makersuite.google.com/app/apikey
-2. Create a `.env` file in the `backend/` directory.
-3. Add the following variables:
-
-```bash
-GENAI_API_KEY=your_gemini_api_key_here
-GENAI_MODEL=gemini-1.5-flash
-```
-
-4. Ensure `backend/.env` is listed in `.gitignore` (do NOT commit API keys).
-5. Restart the backend server.
-
+> **Security:** `backend/.env` is listed in `.gitignore` — never commit API tokens.
 
 ---
 
@@ -191,9 +265,10 @@ GENAI_MODEL=gemini-1.5-flash
 
 See [API_DOCUMENTATION.md](./API_DOCUMENTATION.md) for the full list of endpoints and role-based access details.
 
+Interactive Swagger UI is available at `/api/docs` when the backend is running.
+
 ---
 
 ## License
 
 This project is for educational purposes as part of a Software Engineering course.
-

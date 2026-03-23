@@ -25,7 +25,7 @@ def _put(client, url, token):
 class TestCreateSession:
 
     def test_create_session_as_teacher(self, client, teacher_token, sample_class):
-        """Teacher can create an attendance session — 201 with qr_token."""
+        """Teacher can create an attendance session — 201 with otp."""
         token, _ = teacher_token
         resp = _post_json(client, "/api/attendance/session", {
             "class_id": sample_class
@@ -33,7 +33,7 @@ class TestCreateSession:
         assert resp.status_code == 201
         body = resp.get_json()
         assert "session_id" in body
-        assert "qr_token" in body
+        assert "otp" in body
 
     def test_create_session_as_student_forbidden(self, client, student_token, sample_class):
         """Students cannot create attendance sessions — 403."""
@@ -57,11 +57,12 @@ class TestMarkAttendance:
         return resp.get_json()
 
     def test_mark_attendance_success(self, client, teacher_token, student_token, sample_class):
-        """Student marks attendance with a valid QR token — 200."""
+        """Student marks attendance with a valid OTP — 200."""
         session_data = self._create_session(client, teacher_token, sample_class)
         s_token, _ = student_token
         resp = _post_json(client, "/api/attendance/mark", {
-            "qr_token": session_data["qr_token"]
+            "otp": session_data["otp"],
+            "class_id": sample_class
         }, token=s_token)
         assert resp.status_code == 200
 
@@ -72,20 +73,23 @@ class TestMarkAttendance:
 
         # First mark succeeds
         _post_json(client, "/api/attendance/mark", {
-            "qr_token": session_data["qr_token"]
+            "otp": session_data["otp"],
+            "class_id": sample_class
         }, token=s_token)
 
         # Second mark should conflict
         resp = _post_json(client, "/api/attendance/mark", {
-            "qr_token": session_data["qr_token"]
+            "otp": session_data["otp"],
+            "class_id": sample_class
         }, token=s_token)
         assert resp.status_code == 409
 
-    def test_mark_attendance_invalid_token(self, client, student_token):
-        """Random QR token returns 404."""
+    def test_mark_attendance_invalid_token(self, client, student_token, sample_class):
+        """Random OTP returns 404."""
         s_token, _ = student_token
         resp = _post_json(client, "/api/attendance/mark", {
-            "qr_token": "totally-bogus-token"
+            "otp": 999999,
+            "class_id": sample_class
         }, token=s_token)
         assert resp.status_code == 404
 
@@ -103,7 +107,8 @@ class TestMarkAttendance:
 
         s_token, _ = student_token
         resp = _post_json(client, "/api/attendance/mark", {
-            "qr_token": session_data["qr_token"]
+            "otp": session_data["otp"],
+            "class_id": sample_class
         }, token=s_token)
         assert resp.status_code == 400
 
@@ -145,10 +150,10 @@ class TestViewAttendance:
         }, token=t_token)
         body = create_resp.get_json()
         sid = body["session_id"]
-        qr = body["qr_token"]
+        otp = body["otp"]
 
         # Student marks attendance
-        _post_json(client, "/api/attendance/mark", {"qr_token": qr}, token=s_token)
+        _post_json(client, "/api/attendance/mark", {"otp": otp, "class_id": sample_class}, token=s_token)
 
         # Teacher views
         resp = _get(client, f"/api/attendance/session/{sid}", t_token)
@@ -178,7 +183,7 @@ class TestTeacherCalendar:
         s_token, _ = student_token
         resp = _post_json(client, "/api/attendance/session", {"class_id": class_id}, token=t_token)
         body = resp.get_json()
-        _post_json(client, "/api/attendance/mark", {"qr_token": body["qr_token"]}, token=s_token)
+        _post_json(client, "/api/attendance/mark", {"otp": body["otp"], "class_id": class_id}, token=s_token)
         return body
 
     def test_teacher_calendar_success(self, client, teacher_token, student_token, sample_class):
@@ -238,7 +243,7 @@ class TestStudentCalendar:
         s_token, _ = student_token
         resp = _post_json(client, "/api/attendance/session", {"class_id": class_id}, token=t_token)
         body = resp.get_json()
-        _post_json(client, "/api/attendance/mark", {"qr_token": body["qr_token"]}, token=s_token)
+        _post_json(client, "/api/attendance/mark", {"otp": body["otp"], "class_id": class_id}, token=s_token)
         return body
 
     def test_student_calendar_success(self, client, teacher_token, student_token, sample_class):

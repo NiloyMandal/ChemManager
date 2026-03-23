@@ -42,7 +42,7 @@ const MOCK_CLASSES = {
 
 const MOCK_SESSION_RESPONSE = {
   session_id: 42,
-  qr_token: "abc123token",
+  otp: 123456,
   expiry_time: "2099-12-31T23:59:59",
 };
 
@@ -98,9 +98,9 @@ describe("AttendanceModule", () => {
     const startBtn = screen.getByRole("button", { name: /start session/i });
     await user.click(startBtn);
 
-    // Should show the QR token
+    // Should show the OTP
     await waitFor(() => {
-      expect(screen.getByText(/abc123token/)).toBeInTheDocument();
+      expect(screen.getByText(/123456/)).toBeInTheDocument();
     });
   });
 

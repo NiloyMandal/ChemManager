@@ -24,13 +24,13 @@ def _extract_json_block(text: str) -> Dict[str, Any]:
 
 
 def generate_weekly_plan(payload: Dict[str, Any]) -> Dict[str, Any]:
-    api_key = os.getenv("GENAI_API_KEY")
+    token = os.getenv("AIPIPE_TOKEN")
     model = os.getenv("GENAI_MODEL", "gemini-2.0-flash")
 
-    if not api_key:
-        raise RuntimeError("GENAI_API_KEY is not configured")
+    if not token:
+        raise RuntimeError("AIPIPE_TOKEN is not configured")
 
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+    url = f"https://aipipe.org/geminiv1beta/models/{model}:generateContent"
 
     prompt = f"""
 You are an academic planning assistant.
@@ -73,7 +73,11 @@ Student Data:
     req = request.Request(
         url,
         data=json.dumps(body).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {token}",
+            "User-Agent": "ChemMastery/1.0",
+        },
         method="POST",
     )
 
