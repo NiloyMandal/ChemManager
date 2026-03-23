@@ -1,0 +1,103 @@
+import json
+import os
+import re
+from typing import Any, Dict
+from urllib import request, error
+
+
+def _extract_json_block(text: str) -> Dict[str, Any]:
+    text = text.strip()
+
+    if text.startswith("{") and text.endswith("}"):
+        return json.loads(text)
+
+    fenced = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, flags=re.DOTALL)
+    if fenced:
+        return json.loads(fenced.group(1))
+
+    start = text.find("{")
+    end = text.rfind("}")
+    if start != -1 and end != -1 and end > start:
+        return json.loads(text[start : end + 1])
+
+    raise ValueError("Could not parse JSON from GenAI response")
+
+
+def generate_weekly_plan(payload: Dict[str, Any]) -> Dict[str, Any]:
+    api_key = os.getenv("GENAI_API_KEY")
+    model = os.getenv("GENAI_MODEL", "gemini-2.0-flash")
+
+    if not api_key:
+        raise RuntimeError("GENAI_API_KEY is not configured")
+
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+
+    prompt = f"""
+You are an academic planning assistant.
+
+Generate a realistic weekly study plan as STRICT JSON only.
+
+Return this exact format:
+{{
+  "weekly_plan": {{
+    "Monday": ["task", "task"],
+    "Tuesday": ["task", "task"],
+    "Wednesday": ["task", "task"],
+    "Thursday": ["task", "task"],
+    "Friday": ["task", "task"],
+    "Saturday": ["task", "task"],
+    "Sunday": ["task", "task"]
+  }},
+  "raw_text": "optional summary"
+}}
+
+Prioritize:
+- Near deadlines
+- Weak subjects
+- Available hours
+
+Student Data:
+{json.dumps(payload, indent=2)}
+"""
+
+    body = {
+        "contents": [
+            {
+                "parts": [
+                    {"text": prompt}
+                ]
+            }
+        ]
+    }
+
+    req = request.Request(
+        url,
+        data=json.dumps(body).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+
+    try:
+        with request.urlopen(req, timeout=60) as resp:
+            raw = resp.read().decode("utf-8")
+    except error.HTTPError as exc:
+        raise RuntimeError(f"Gemini HTTP error: {exc.code}") from exc
+    except error.URLError as exc:
+        raise RuntimeError(f"Gemini connection error: {exc.reason}") from exc
+
+    parsed = json.loads(raw)
+
+    try:
+        text_output = parsed["candidates"][0]["content"]["parts"][0]["text"]
+    except (KeyError, IndexError):
+        raise RuntimeError("Invalid Gemini response format")
+
+    candidate = _extract_json_block(text_output)
+
+    if "weekly_plan" not in candidate:
+        raise RuntimeError("Gemini response missing weekly_plan")
+
+    return {
+        "weekly_plan": candidate.get("weekly_plan", {}),
+        "raw_text": candidate.get("raw_text"),
+    }

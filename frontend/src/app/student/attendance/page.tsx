@@ -2,7 +2,14 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { useSession } from "next-auth/react";
-import { AlertCircle, CheckCircle2, Loader2, QrCode, CalendarDays, ChevronDown } from "lucide-react";
+import {
+  AlertCircle,
+  CheckCircle2,
+  Loader2,
+  KeyRound,
+  CalendarDays,
+  ChevronDown,
+} from "lucide-react";
 import {
   AttendanceCalendar,
   type StudentCalendarDay,
@@ -24,7 +31,7 @@ export default function StudentAttendancePage() {
   const { data: session } = useSession();
   const token = session?.user?.token;
 
-  const [qrToken, setQrToken] = useState("");
+  const [otp, setOtp] = useState("");
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -76,7 +83,7 @@ export default function StudentAttendancePage() {
 
   const markAttendance = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!token || !qrToken.trim()) return;
+    if (!token || !otp.trim()) return;
 
     setLoading(true);
     setError(null);
@@ -89,7 +96,7 @@ export default function StudentAttendancePage() {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ qr_token: qrToken.trim() }),
+        body: JSON.stringify({ otp: Number(otp.trim()) }),
       });
 
       const data = await res.json().catch(() => ({}));
@@ -98,9 +105,8 @@ export default function StudentAttendancePage() {
       }
 
       setMessage(data?.message ?? "Attendance marked successfully");
-      setQrToken("");
-      // Refresh calendar after marking
-      fetchCalendar();
+      setOtp("");
+      fetchCalendar(); // refresh calendar
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to mark attendance");
     } finally {
@@ -114,9 +120,11 @@ export default function StudentAttendancePage() {
         {/* Mark Attendance Card */}
         <div className="bg-white rounded-2xl border shadow-sm p-6 space-y-5">
           <div>
-            <h1 className="text-2xl font-bold text-slate-800">Mark Attendance</h1>
+            <h1 className="text-2xl font-bold text-slate-800">
+              Mark Attendance
+            </h1>
             <p className="text-sm text-slate-500 mt-1">
-              Enter the QR token shared by your teacher.
+              Enter the otp shared by your teacher.
             </p>
           </div>
 
@@ -135,21 +143,27 @@ export default function StudentAttendancePage() {
           )}
 
           <form onSubmit={markAttendance} className="space-y-3">
-            <label className="text-sm font-medium text-slate-700 block">QR Token</label>
+            <label className="text-sm font-medium text-slate-700 block">
+              otp
+            </label>
             <div className="relative">
-              <QrCode className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <KeyRound className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 required
-                value={qrToken}
-                onChange={(e) => setQrToken(e.target.value)}
-                placeholder="Paste token here"
+                value={otp}
+                onChange={(e) => setOtp(e.target.value)}
+                placeholder="Enter 6-digit otp"
+                inputMode="numeric"
+                pattern="[0-9]{6}"
+                maxLength={6}
                 className="w-full pl-10 pr-3 py-2.5 border rounded-lg text-sm"
               />
             </div>
             <button
               type="submit"
-              disabled={loading || !qrToken.trim()}
-              className="px-4 py-2.5 bg-indigo-600 text-white rounded-lg text-sm font-bold hover:bg-indigo-700 disabled:opacity-60 inline-flex items-center gap-2">
+              disabled={loading || !otp.trim()}
+              className="px-4 py-2.5 bg-indigo-600 text-white rounded-lg text-sm font-bold hover:bg-indigo-700 disabled:opacity-60 inline-flex items-center gap-2"
+            >
               {loading && <Loader2 className="w-4 h-4 animate-spin" />}
               {loading ? "Marking..." : "Mark Attendance"}
             </button>
@@ -163,7 +177,7 @@ export default function StudentAttendancePage() {
             My Attendance Calendar
           </h2>
 
-          {/* Optional class filter */}
+          {/* Class filter */}
           {classes.length > 1 && (
             <div className="relative max-w-xs">
               <select
@@ -203,3 +217,4 @@ export default function StudentAttendancePage() {
     </div>
   );
 }
+

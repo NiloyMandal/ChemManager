@@ -9,7 +9,12 @@ class CreateSessionSchema(Schema):
 
 
 class MarkAttendanceSchema(Schema):
-    qr_token = fields.String(required=True)
+
+    otp = fields.Integer(
+        required=True,
+        validate=validate.Range(min=100000, max=999999)
+    )
+
 
 
 class CalendarQuerySchema(Schema):
