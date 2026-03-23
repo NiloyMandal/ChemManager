@@ -67,7 +67,10 @@ export default function StudyPlannerPage() {
 
   useEffect(() => {
     async function loadLatest() {
-      if (!token) return;
+      if (!token) {
+        setLoadingLatest(false);
+        return;
+      }
       setLoadingLatest(true);
       setError(null);
       try {
