@@ -11,9 +11,13 @@ def _extract_json_block(text: str) -> Dict[str, Any]:
     if text.startswith("{") and text.endswith("}"):
         return json.loads(text)
 
-    fenced = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, flags=re.DOTALL)
+    fenced = re.search(r"```(?:json)?\s*(.*?)\s*```", text, flags=re.DOTALL)
     if fenced:
-        return json.loads(fenced.group(1))
+        block = fenced.group(1)
+        start_b = block.find("{")
+        end_b = block.rfind("}")
+        if start_b != -1 and end_b != -1 and end_b > start_b:
+            return json.loads(block[start_b : end_b + 1])
 
     start = text.find("{")
     end = text.rfind("}")
