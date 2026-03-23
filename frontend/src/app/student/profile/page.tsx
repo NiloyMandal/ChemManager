@@ -124,9 +124,9 @@ export default function ProfilePage() {
       return;
     }
 
-    // Validate file size (max 5MB)
-    if (file.size > 5 * 1024 * 1024) {
-      setError("Image size must be less than 5MB");
+    // Validate file size (max 2MB — matches backend limit)
+    if (file.size > 2 * 1024 * 1024) {
+      setError("Image size must be less than 2MB");
       return;
     }
 

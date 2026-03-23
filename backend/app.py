@@ -6,11 +6,10 @@ import models
 from dotenv import load_dotenv
 
 
-
-def create_app():
+def create_app(config_class=None):
     load_dotenv()
     app = Flask(__name__)
-    app.config.from_object(Config)
+    app.config.from_object(config_class or Config)
 
     db.init_app(app)
     jwt.init_app(app)
@@ -19,5 +18,6 @@ def create_app():
     from models.user import User, Role
 
     return app
+
 
 

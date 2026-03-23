@@ -174,11 +174,13 @@ export default function AdminDashboard() {
 
   useEffect(() => {
     async function loadData() {
-      // Wait until the session is fully resolved with a valid token.
-      // Middleware protects /admin/* so a truly unauthenticated user
-      // will never reach this page.
-      if (status !== "authenticated") return;
-      if (!session?.user?.token || session.user.token === "undefined") {
+      // Wait until the session is fully resolved.
+      if (status === "loading") return;
+
+      // Session resolved but no valid token — stop loading and show error.
+      if (status !== "authenticated" || !session?.user?.token || session.user.token === "undefined") {
+        setIsLoading(false);
+        setFetchError("Session expired or missing token. Please log in again.");
         return;
       }
 

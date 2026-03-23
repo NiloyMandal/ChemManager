@@ -11,6 +11,7 @@ import {
   PieChart,
   BarChart2,
   Link2,
+  GraduationCap,
 } from "lucide-react";
 import StatCard from "@/components/admin/StatCard";
 import { Student, FeeRecord } from "./types";
@@ -187,6 +188,13 @@ type ScheduleEntry = {
   meeting_link: string | null;
 };
 
+type CoachingSession = {
+  id: number;
+  class_name: string;
+  session_link: string | null;
+  scheduled_datetime: string | null;
+};
+
 export function OverviewModule({
   students,
   fees,
@@ -196,17 +204,42 @@ export function OverviewModule({
 }) {
   const { data: session } = useSession();
   const [todayClasses, setTodayClasses] = useState<ScheduleEntry[]>([]);
+  const [upcomingSessions, setUpcomingSessions] = useState<CoachingSession[]>([]);
+  const [avgAttendance, setAvgAttendance] = useState<number | null>(null);
+  const [totalSessions, setTotalSessions] = useState(0);
 
   useEffect(() => {
     if (!session?.user?.token) return;
+    const headers = { Authorization: `Bearer ${session.user.token}` };
     const today = getTodayDayName();
-    fetch("/backend/api/schedule", {
-      headers: { Authorization: `Bearer ${session.user.token}` },
-    })
+    const now = Date.now();
+
+    fetch("/backend/api/schedule", { headers })
       .then((r) => (r.ok ? r.json() : []))
       .then((entries: ScheduleEntry[]) =>
         setTodayClasses(entries.filter((e) => e.day === today)),
       )
+      .catch(() => {});
+
+    fetch("/backend/api/coaching/all", { headers })
+      .then((r) => (r.ok ? r.json() : { sessions: [] }))
+      .then((data) => {
+        const future = (data.sessions ?? [])
+          .filter((s: CoachingSession) => s.scheduled_datetime && new Date(s.scheduled_datetime).getTime() >= now)
+          .sort((a: CoachingSession, b: CoachingSession) => new Date(a.scheduled_datetime!).getTime() - new Date(b.scheduled_datetime!).getTime())
+          .slice(0, 5);
+        setUpcomingSessions(future);
+      })
+      .catch(() => {});
+
+    fetch("/backend/api/attendance/stats", { headers })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data) {
+          setAvgAttendance(data.average_attendance_percent);
+          setTotalSessions(data.total_sessions);
+        }
+      })
       .catch(() => {});
   }, [session?.user?.token]);
 
@@ -233,28 +266,28 @@ export function OverviewModule({
         <StatCard
           label="Total Students"
           value={String(students.length)}
-          trend="+5 this month"
+          trend={`${students.length} enrolled`}
           icon={<Users className="w-5 h-5 text-blue-600" />}
           bg="bg-blue-50"
         />
         <StatCard
           label="Avg. Attendance"
-          value="88%"
-          trend="-2% vs last week"
-          trendColor="text-red-500"
+          value={avgAttendance !== null ? `${avgAttendance}%` : "—"}
+          trend={totalSessions > 0 ? `${totalSessions} sessions held` : "No sessions yet"}
+          trendColor={avgAttendance !== null && avgAttendance >= 75 ? "text-green-600" : "text-red-500"}
           icon={<TrendingUp className="w-5 h-5 text-emerald-600" />}
           bg="bg-emerald-50"
         />
         <StatCard
           label="Fees Collected"
-          value={`₹ ${(totalCollected / 1000).toFixed(0)}K`}
+          value={totalCollected >= 1000 ? `₹ ${(totalCollected / 1000).toFixed(1)}K` : `₹ ${totalCollected.toLocaleString()}`}
           trend={`${collectionPercent}% of total`}
           icon={<Wallet className="w-5 h-5 text-purple-600" />}
           bg="bg-purple-50"
         />
         <StatCard
           label="Pending Dues"
-          value={`₹ ${(totalDue / 1000).toFixed(0)}K`}
+          value={totalDue >= 1000 ? `₹ ${(totalDue / 1000).toFixed(1)}K` : `₹ ${totalDue.toLocaleString()}`}
           trend={
             fees.filter((f) => f.status === "Overdue").length > 0
               ? `${fees.filter((f) => f.status === "Overdue").length} overdue`
@@ -299,6 +332,49 @@ export function OverviewModule({
         <FeeBarChart fees={fees} />
         <BatchDonut students={students} />
       </div>
+
+      {/* Upcoming Coaching Sessions */}
+      {upcomingSessions.length > 0 && (
+        <div className="bg-white rounded-2xl border shadow-sm p-6">
+          <h3 className="font-bold text-slate-800 mb-4 flex items-center gap-2">
+            <GraduationCap className="w-5 h-5 text-purple-500" />
+            Upcoming Coaching Sessions
+          </h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {upcomingSessions.map((s) => {
+              const dt = new Date(s.scheduled_datetime!);
+              return (
+                <div key={s.id} className="flex items-center gap-3 p-3 bg-slate-50 rounded-xl">
+                  <div className="flex flex-col items-center justify-center w-12 h-12 shrink-0 border-l-4 border-purple-500 rounded-l bg-white">
+                    <span className="text-[10px] uppercase tracking-wider leading-none mb-0.5 text-slate-500">
+                      {dt.toLocaleDateString("en-US", { month: "short" })}
+                    </span>
+                    <span className="text-lg leading-none font-bold text-slate-800">
+                      {dt.getDate()}
+                    </span>
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-bold text-slate-800 text-sm truncate">{s.class_name}</p>
+                    <p className="text-xs text-slate-500">
+                      {dt.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: true })}
+                    </p>
+                  </div>
+                  {s.session_link && (
+                    <a
+                      href={s.session_link}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-purple-500 hover:text-purple-700 shrink-0"
+                      title="Session link">
+                      <Link2 className="w-4 h-4" />
+                    </a>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Bottom Grid: Today's Classes + Recent Payments */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

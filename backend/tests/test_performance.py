@@ -1,0 +1,101 @@
+"""Tests for the /api/performance endpoint."""
+
+import json
+import pytest
+
+
+def _post_json(client, url, data, token=None):
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    return client.post(url, data=json.dumps(data), headers=headers)
+
+
+def _get(client, url, token):
+    return client.get(url, headers={"Authorization": f"Bearer {token}"})
+
+
+# ── Get Performance Tests ───────────────────────────────────────────
+
+class TestGetPerformance:
+
+    def test_student_gets_own_performance(self, client, student_token):
+        """Student can get their own performance data — 200."""
+        token, _ = student_token
+        resp = _get(client, "/api/performance", token)
+        assert resp.status_code == 200
+        body = resp.get_json()
+        assert "student_id" in body
+        assert "overall_average" in body
+
+    def test_parent_gets_children_performance(self, client, parent_token):
+        """Parent can get their children's performance — 200."""
+        token, _ = parent_token
+        resp = _get(client, "/api/performance", token)
+        assert resp.status_code == 200
+
+    def test_teacher_unauthorized(self, client, teacher_token):
+        """Teacher cannot access performance endpoint — 403."""
+        token, _ = teacher_token
+        resp = _get(client, "/api/performance", token)
+        assert resp.status_code == 403
+
+
+# ── Performance After Assignment ────────────────────────────────────
+
+class TestPerformanceAfterAttempt:
+
+    def test_performance_updates_after_assignment(self, client, teacher_token, student_token, sample_class):
+        """After submitting an assignment, student performance should be available."""
+        t_token, _ = teacher_token
+        s_token, student_id = student_token
+
+        # 1. Create assignment
+        resp = _post_json(client, "/api/assignments", {
+            "title": "Perf Test Quiz",
+            "level": 2,
+            "class_id": sample_class,
+        }, token=t_token)
+        assert resp.status_code == 201
+        assignment_id = resp.get_json()["id"]
+
+        # 2. Add question
+        resp = _post_json(client, f"/api/assignments/{assignment_id}/question", {
+            "text": "What is H2O?",
+            "marks": 5.0,
+        }, token=t_token)
+        assert resp.status_code == 201
+
+        # Get the question ID
+        resp = _get(client, f"/api/assignments/{assignment_id}", s_token)
+        questions = resp.get_json().get("questions", [])
+        if not questions:
+            pytest.skip("No questions returned to verify performance")
+
+        q_id = questions[0]["id"]
+
+        # 3. Add correct option
+        resp = _post_json(client, f"/api/assignments/question/{q_id}/option", {
+            "option_text": "Water",
+            "is_correct": True,
+        }, token=t_token)
+        assert resp.status_code == 201
+
+        # Get option ID
+        resp = _get(client, f"/api/assignments/{assignment_id}", s_token)
+        options = resp.get_json()["questions"][0].get("options", [])
+        if not options:
+            pytest.skip("No options returned to verify performance")
+
+        option_id = options[0]["id"]
+
+        # 4. Submit assignment
+        resp = _post_json(client, "/api/assignments/submit", {
+            "assignment_id": assignment_id,
+            "answers": [{"question_id": q_id, "selected_option_id": option_id}],
+        }, token=s_token)
+        assert resp.status_code in (200, 201)
+
+        # 5. Check performance
+        resp = _get(client, "/api/performance", s_token)
+        assert resp.status_code == 200

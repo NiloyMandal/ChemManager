@@ -92,7 +92,9 @@ export default function StudentCoachingPage() {
 
   const dayGroups = DAYS.map((day) => ({
     day,
-    classes: entries.filter((e) => e.day === day),
+    classes: entries
+      .filter((e) => e.day === day)
+      .sort((a, b) => (a.time_start ?? "").localeCompare(b.time_start ?? "")),
   }));
   const dayData = dayGroups.find((d) => d.day === selectedDay);
   const today = getTodayDay();
