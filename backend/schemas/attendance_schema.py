@@ -1,4 +1,5 @@
 from marshmallow import Schema, fields, validate
+from datetime import datetime
 
 
 # ----------- REQUEST SCHEMAS -----------
@@ -9,6 +10,18 @@ class CreateSessionSchema(Schema):
 
 class MarkAttendanceSchema(Schema):
     OTP = fields.Integer(required=True)
+
+
+class CalendarQuerySchema(Schema):
+    class_id = fields.Integer(required=True)
+    month = fields.Integer(required=True, validate=validate.Range(min=1, max=12))
+    year = fields.Integer(required=True, validate=validate.Range(min=2000, max=2100))
+
+
+class StudentCalendarQuerySchema(Schema):
+    class_id = fields.Integer(load_default=None)
+    month = fields.Integer(required=True, validate=validate.Range(min=1, max=12))
+    year = fields.Integer(required=True, validate=validate.Range(min=2000, max=2100))
 
 
 # ----------- RESPONSE SCHEMAS -----------
