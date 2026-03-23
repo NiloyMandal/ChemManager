@@ -151,7 +151,7 @@ class WeeklyPlanAPI(Resource):
 
         try:
             ai_result = generate_weekly_plan(genai_input)
-        except Exception as exc:
+        except Exception:
             logging.getLogger(__name__).exception("AI plan generation failed")
             task_ns.abort(500, "Failed to generate study plan. Please try again later.")
 

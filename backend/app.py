@@ -22,7 +22,6 @@ def create_app(config_class=None):
     migrate.init_app(app, db)
     register_namespaces(app)
 
-    from models.user import User, Role
     from flask_jwt_extended.exceptions import NoAuthorizationError, InvalidHeaderError
 
     @app.errorhandler(NoAuthorizationError)

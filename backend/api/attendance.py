@@ -1,6 +1,7 @@
 from flask import request
 from flask_restx import Namespace, Resource, fields
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
+from marshmallow import ValidationError as MarshmallowValidationError
 
 from datetime import datetime, timedelta, timezone
 import secrets
@@ -118,7 +119,6 @@ class MarkAttendanceAPI(Resource):
 
         student_id = int(get_jwt_identity())
 
-        from marshmallow import ValidationError as MarshmallowValidationError
         try:
             data = mark_attendance_schema.load(request.get_json())
         except MarshmallowValidationError as err:
@@ -313,7 +313,6 @@ class TeacherCalendarAPI(Resource):
         if claims.get("role") != "teacher":
             return {"message": "Unauthorized"}, 403
 
-        from marshmallow import ValidationError as MarshmallowValidationError
         try:
             args = calendar_query_schema.load(request.args)
         except MarshmallowValidationError as err:
@@ -399,7 +398,6 @@ class StudentCalendarAPI(Resource):
 
         student_id = int(get_jwt_identity())
 
-        from marshmallow import ValidationError as MarshmallowValidationError
         try:
             args = student_calendar_query_schema.load(request.args)
         except MarshmallowValidationError as err:
