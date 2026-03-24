@@ -86,7 +86,7 @@ class CreateExperimentAPI(Resource):
     def post(self):
 
         if get_jwt().get("role") != "teacher":
-            return {"message": "Unauthorized"}, 403
+            simulation_ns.abort(403, "Unauthorized")
 
         data = create_exp_schema.load(request.get_json())
 
@@ -142,13 +142,13 @@ class StartExperimentAPI(Resource):
 
         role = get_jwt().get("role")
         if role not in ["teacher", "student"]:
-            return {"message": "Unauthorized"}, 403
+            simulation_ns.abort(403, "Unauthorized")
 
         data = start_schema.load(request.get_json())
 
-        experiment = Experiment.query.get(experiment_id)
+        experiment = db.session.get(Experiment, experiment_id)
         if not experiment:
-            return {"message": "Experiment not found"}, 404
+            simulation_ns.abort(404, "Experiment not found")
 
         attempt = ExperimentAttempt(
             student_id=int(get_jwt_identity()),
@@ -177,12 +177,12 @@ class MixChemicalsAPI(Resource):
     @jwt_required()
     def post(self, attempt_id):
 
-        attempt = ExperimentAttempt.query.get(attempt_id)
+        attempt = db.session.get(ExperimentAttempt, attempt_id)
         if not attempt:
-            return {"message": "Attempt not found"}, 404
+            simulation_ns.abort(404, "Attempt not found")
 
         if attempt.is_submitted:
-            return {"message": "Experiment already submitted"}, 400
+            simulation_ns.abort(400, "Experiment already submitted")
 
         data = mix_schema.load(request.get_json())
         chemical_ids = data["chemical_ids"]
@@ -239,12 +239,12 @@ class SubmitExperimentAPI(Resource):
     @jwt_required()
     def post(self, attempt_id):
 
-        attempt = ExperimentAttempt.query.get(attempt_id)
+        attempt = db.session.get(ExperimentAttempt, attempt_id)
         if not attempt:
-            return {"message": "Attempt not found"}, 404
+            simulation_ns.abort(404, "Attempt not found")
 
         if attempt.is_submitted:
-            return {"message": "Already submitted"}, 400
+            simulation_ns.abort(400, "Already submitted")
 
         config = attempt.experiment.simulation_config
         max_score = config.get("max_score", 100)

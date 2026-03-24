@@ -47,9 +47,10 @@ class TestStudentSeesWeeklySchedule:
 
         # Get the batch name (class_name of sample_class)
         from models import CoachingClass
+        from extensions import db
 
         with app.app_context():
-            cc = CoachingClass.query.get(sample_class)
+            cc = db.session.get(CoachingClass, sample_class)
             batch_name = cc.class_name  # "JEE Advanced Batch 1"
 
         # Teacher creates entries in different batches

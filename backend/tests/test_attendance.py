@@ -99,11 +99,11 @@ class TestMarkAttendance:
 
         # Manually expire the session in the DB
         from models import AttendanceSession
+        from extensions import db as _db2
         with app.app_context():
-            sess = AttendanceSession.query.get(session_data["session_id"])
+            sess = _db2.session.get(AttendanceSession, session_data["session_id"])
             sess.expiry_time = datetime.now(timezone.utc) - timedelta(minutes=1)
-            from extensions import db
-            db.session.commit()
+            _db2.session.commit()
 
         s_token, _ = student_token
         resp = _post_json(client, "/api/attendance/mark", {

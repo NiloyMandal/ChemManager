@@ -59,7 +59,7 @@ class CreateCoachingClassAPI(Resource):
     def post(self):
 
         if get_jwt().get("role") != "teacher":
-            return {"message": "Only tutor can create sessions"}, 403
+            coaching_ns.abort(403, "Only tutor can create sessions")
 
         data = create_schema.load(request.get_json())
 
@@ -88,7 +88,7 @@ class ListCoachingClassesAPI(Resource):
         role = get_jwt().get("role")
 
         if role == "student":
-            student = User.query.get(int(get_jwt_identity()))
+            student = db.session.get(User, int(get_jwt_identity()))
             if student and student.class_id:
                 sessions = CoachingClass.query.filter_by(id=student.class_id).order_by(
                     CoachingClass.scheduled_datetime.desc()
@@ -96,7 +96,7 @@ class ListCoachingClassesAPI(Resource):
             else:
                 sessions = []
         elif role == "parent":
-            parent = User.query.get(int(get_jwt_identity()))
+            parent = db.session.get(User, int(get_jwt_identity()))
             child_class_ids = {c.class_id for c in (parent.children if parent else []) if c.class_id}
             if child_class_ids:
                 sessions = CoachingClass.query.filter(
@@ -124,20 +124,12 @@ class GetCoachingClassAPI(Resource):
     @jwt_required()
     def get(self, session_id):
 
-        session = CoachingClass.query.get(session_id)
+        session = db.session.get(CoachingClass, session_id)
 
         if not session:
-            return {"message": "Session not found"}, 404
+            coaching_ns.abort(404, "Session not found")
 
         return session, 200
-
-
-# =====================================================
-#   Delete Session (Tutor Only)
-# =====================================================
-
-@coaching_ns.route("/<int:session_id>")
-class DeleteCoachingClassAPI(Resource):
 
     @coaching_ns.marshal_with(message_response_model)
     @coaching_ns.response(403, "Only tutor allowed")
@@ -146,12 +138,12 @@ class DeleteCoachingClassAPI(Resource):
     def delete(self, session_id):
 
         if get_jwt().get("role") != "teacher":
-            return {"message": "Only tutor allowed"}, 403
+            coaching_ns.abort(403, "Only tutor allowed")
 
-        session = CoachingClass.query.get(session_id)
+        session = db.session.get(CoachingClass, session_id)
 
         if not session:
-            return {"message": "Session not found"}, 404
+            coaching_ns.abort(404, "Session not found")
 
         db.session.delete(session)
         db.session.commit()
@@ -169,7 +161,7 @@ class BatchStatsAPI(Resource):
     @jwt_required()
     def get(self):
         if get_jwt().get("role") != "teacher":
-            return {"message": "Only tutor allowed"}, 403
+            coaching_ns.abort(403, "Only tutor allowed")
 
         batches = CoachingClass.query.all()
         stats = []

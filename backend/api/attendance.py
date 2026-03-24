@@ -1,14 +1,15 @@
+from datetime import date, datetime, timedelta, timezone
+import secrets
+import calendar as cal_module
+
 from flask import request
 from flask_restx import Namespace, Resource, fields
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 from marshmallow import ValidationError as MarshmallowValidationError
-
-from datetime import datetime, timedelta, timezone
-import secrets
-import calendar as cal_module
+from sqlalchemy import func
 
 from extensions import db
-from models import AttendanceSession, Attendance
+from models import AttendanceSession, Attendance, User, Role, CoachingClass
 from schemas.attendance_schema import (
     CreateSessionSchema,
     MarkAttendanceSchema,
@@ -73,7 +74,7 @@ class CreateSessionAPI(Resource):
 
         claims = get_jwt()
         if claims.get("role") != "teacher":
-            return {"message": "Unauthorized"}, 403
+            attendance_ns.abort(403, "Unauthorized")
 
         data = create_session_schema.load(request.get_json())
 
@@ -115,14 +116,24 @@ class MarkAttendanceAPI(Resource):
 
         claims = get_jwt()
         if claims.get("role") != "student":
-            return {"message": "Only students can mark attendance"}, 403
+            attendance_ns.abort(403, "Only students can mark attendance")
 
         student_id = int(get_jwt_identity())
 
         try:
             data = mark_attendance_schema.load(request.get_json())
         except MarshmallowValidationError as err:
-            return {"message": "Validation error", "errors": err.messages}, 400
+            attendance_ns.abort(400, "Validation error", errors=err.messages)
+
+        # --- Brute-force protection: reject if too many failed attempts ---
+        active_sessions = AttendanceSession.query.filter_by(
+            class_id=data["class_id"],
+            is_active=True
+        ).all()
+
+        for s in active_sessions:
+            if s.failed_attempts >= 5:
+                attendance_ns.abort(429, "Too many failed attempts. Session locked.")
 
         session = AttendanceSession.query.filter_by(
             otp=data["otp"],
@@ -131,14 +142,20 @@ class MarkAttendanceAPI(Resource):
         ).first()
 
         if not session:
-            return {"message": "Invalid or expired session"}, 404
+            # Increment failed_attempts on all active sessions for this class
+            for s in active_sessions:
+                s.failed_attempts += 1
+                if s.failed_attempts >= 5:
+                    s.is_active = False
+            db.session.commit()
+            attendance_ns.abort(404, "Invalid or expired session")
 
         now = datetime.now(timezone.utc)
         expiry = session.expiry_time
         if expiry.tzinfo is None:
             expiry = expiry.replace(tzinfo=timezone.utc)
         if expiry < now:
-            return {"message": "Session expired"}, 400
+            attendance_ns.abort(400, "Session expired")
 
         existing = Attendance.query.filter_by(
             student_id=student_id,
@@ -146,7 +163,7 @@ class MarkAttendanceAPI(Resource):
         ).first()
 
         if existing:
-            return {"message": "Attendance already marked"}, 409
+            attendance_ns.abort(409, "Attendance already marked")
 
         attendance = Attendance(
             student_id=student_id,
@@ -175,12 +192,12 @@ class CloseSessionAPI(Resource):
 
         claims = get_jwt()
         if claims.get("role") != "teacher":
-            return {"message": "Unauthorized"}, 403
+            attendance_ns.abort(403, "Unauthorized")
 
-        session = AttendanceSession.query.get(session_id)
+        session = db.session.get(AttendanceSession, session_id)
 
         if not session:
-            return {"message": "Session not found"}, 404
+            attendance_ns.abort(404, "Session not found")
 
         session.is_active = False
         db.session.commit()
@@ -203,12 +220,12 @@ class ViewAttendanceAPI(Resource):
 
         claims = get_jwt()
         if claims.get("role") != "teacher":
-            return {"message": "Unauthorized"}, 403
+            attendance_ns.abort(403, "Unauthorized")
 
-        session = AttendanceSession.query.get(session_id)
+        session = db.session.get(AttendanceSession, session_id)
 
         if not session:
-            return {"message": "Session not found"}, 404
+            attendance_ns.abort(404, "Session not found")
 
         records = Attendance.query.filter_by(session_id=session_id).all()
 
@@ -241,10 +258,7 @@ class AttendanceStatsAPI(Resource):
         """Teacher: Get overall attendance statistics."""
         claims = get_jwt()
         if claims.get("role") != "teacher":
-            return {"message": "Unauthorized"}, 403
-
-        from models import User, Role, CoachingClass
-        from sqlalchemy import func
+            attendance_ns.abort(403, "Unauthorized")
 
         # Total attendance sessions held
         all_sessions = AttendanceSession.query.all()
@@ -311,23 +325,21 @@ class TeacherCalendarAPI(Resource):
         """Teacher: Get monthly attendance calendar for a class."""
         claims = get_jwt()
         if claims.get("role") != "teacher":
-            return {"message": "Unauthorized"}, 403
+            attendance_ns.abort(403, "Unauthorized")
 
         try:
             args = calendar_query_schema.load(request.args)
         except MarshmallowValidationError as err:
-            return {"message": "Validation error", "errors": err.messages}, 400
+            attendance_ns.abort(400, "Validation error", errors=err.messages)
 
         class_id = args["class_id"]
         month = args["month"]
         year = args["year"]
 
-        from models import CoachingClass, User, Role
-        coaching_class = CoachingClass.query.get(class_id)
+        coaching_class = db.session.get(CoachingClass, class_id)
         if not coaching_class:
-            return {"message": "Class not found"}, 404
+            attendance_ns.abort(404, "Class not found")
 
-        from datetime import date
         first_day = date(year, month, 1)
         last_day_num = cal_module.monthrange(year, month)[1]
         last_day = date(year, month, last_day_num)
@@ -341,11 +353,10 @@ class TeacherCalendarAPI(Resource):
         total_enrolled = User.query.filter_by(class_id=class_id).count()
 
         # Batch query: present counts per session (avoids N+1)
-        from sqlalchemy import func as sa_func
         attendance_counts = dict(
             db.session.query(
                 Attendance.session_id,
-                sa_func.count(Attendance.id)
+                func.count(Attendance.id)
             ).filter(
                 Attendance.session_id.in_([s.id for s in sessions]),
                 Attendance.status == "present"
@@ -394,34 +405,32 @@ class StudentCalendarAPI(Resource):
         """Student: Get own monthly attendance calendar."""
         claims = get_jwt()
         if claims.get("role") != "student":
-            return {"message": "Unauthorized"}, 403
+            attendance_ns.abort(403, "Unauthorized")
 
         student_id = int(get_jwt_identity())
 
         try:
             args = student_calendar_query_schema.load(request.args)
         except MarshmallowValidationError as err:
-            return {"message": "Validation error", "errors": err.messages}, 400
+            attendance_ns.abort(400, "Validation error", errors=err.messages)
 
         month = args["month"]
         year = args["year"]
         class_id = args.get("class_id")
 
-        from models import User
-        student = User.query.get(student_id)
+        student = db.session.get(User, student_id)
         if not student:
-            return {"message": "Student not found"}, 404
+            attendance_ns.abort(404, "Student not found")
 
         if class_id is None:
             class_id = student.class_id
 
         if not class_id:
-            return {"message": "No class assigned"}, 400
+            attendance_ns.abort(400, "No class assigned")
 
         if class_id != student.class_id:
-            return {"message": "Access denied: class does not belong to you"}, 403
+            attendance_ns.abort(403, "Access denied: class does not belong to you")
 
-        from datetime import date
         first_day = date(year, month, 1)
         last_day_num = cal_module.monthrange(year, month)[1]
         last_day = date(year, month, last_day_num)
@@ -468,8 +477,7 @@ class StudentCalendarAPI(Resource):
         total_sessions = len(session_dates)
         percentage = round((present_count / total_sessions) * 100) if total_sessions > 0 else 0
 
-        from models import CoachingClass
-        cc = CoachingClass.query.get(class_id)
+        cc = db.session.get(CoachingClass, class_id)
 
         return {
             "class_id": class_id,

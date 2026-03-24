@@ -121,7 +121,7 @@ class CreateAvailabilityAPI(Resource):
     def post(self):
 
         if get_jwt().get("role") != "teacher":
-            return {"message": "Only tutor can create availability slots"}, 403
+            meeting_ns.abort(403, "Only tutor can create availability slots")
 
         data = request.get_json()
 
@@ -129,7 +129,7 @@ class CreateAvailabilityAPI(Resource):
         available_to = data.get("available_to")
 
         if not available_from or not available_to:
-            return {"message": "available_from and available_to required"}, 400
+            meeting_ns.abort(400, "available_from and available_to required")
 
         slot = TutorAvailability(
             tutor_id=int(get_jwt_identity()),
@@ -187,12 +187,12 @@ class BookMeetingAPI(Resource):
         meeting_link = data.get("meeting_link")
 
         if not slot_id or not meeting_name:
-            return {"message": "slot_id and meeting_name required"}, 400
+            meeting_ns.abort(400, "slot_id and meeting_name required")
 
-        slot = TutorAvailability.query.get(slot_id)
+        slot = db.session.get(TutorAvailability, slot_id)
 
         if not slot or slot.is_booked:
-            return {"message": "Invalid or already booked slot"}, 400
+            meeting_ns.abort(400, "Invalid or already booked slot")
 
         # Calculate duration from slot range
         duration = 15
@@ -234,7 +234,7 @@ class CreateMeetingAPI(Resource):
     def post(self):
 
         if get_jwt().get("role") != "teacher":
-            return {"message": "Only tutor can create meetings directly"}, 403
+            meeting_ns.abort(403, "Only tutor can create meetings directly")
 
         data = request.get_json()
 
@@ -245,12 +245,12 @@ class CreateMeetingAPI(Resource):
         duration = data.get("duration_minutes", 15)
 
         if not meeting_name or not scheduled_at or not participant_id:
-            return {"message": "Required fields missing"}, 400
+            meeting_ns.abort(400, "Required fields missing")
 
         # Validate participant exists
-        participant = User.query.get(participant_id)
+        participant = db.session.get(User, participant_id)
         if not participant:
-            return {"message": "Participant not found"}, 404
+            meeting_ns.abort(404, "Participant not found")
 
         meeting = Meeting(
             meeting_name=meeting_name,
@@ -319,15 +319,15 @@ class CancelMeetingAPI(Resource):
     @jwt_required()
     def put(self, meeting_id):
 
-        meeting = Meeting.query.get(meeting_id)
+        meeting = db.session.get(Meeting, meeting_id)
 
         if not meeting:
-            return {"message": "Meeting not found"}, 404
+            meeting_ns.abort(404, "Meeting not found")
 
         user_id = int(get_jwt_identity())
 
         if user_id not in [meeting.organizer_id, meeting.participant_id]:
-            return {"message": "Unauthorized"}, 403
+            meeting_ns.abort(403, "Unauthorized")
 
         meeting.status = "cancelled"
         db.session.commit()
@@ -349,15 +349,15 @@ class CompleteMeetingAPI(Resource):
     def put(self, meeting_id):
 
         if get_jwt().get("role") != "teacher":
-            return {"message": "Only tutor can mark meetings complete"}, 403
+            meeting_ns.abort(403, "Only tutor can mark meetings complete")
 
-        meeting = Meeting.query.get(meeting_id)
+        meeting = db.session.get(Meeting, meeting_id)
 
         if not meeting:
-            return {"message": "Meeting not found"}, 404
+            meeting_ns.abort(404, "Meeting not found")
 
         if meeting.status != "scheduled":
-            return {"message": "Only scheduled meetings can be completed"}, 400
+            meeting_ns.abort(400, "Only scheduled meetings can be completed")
 
         meeting.status = "completed"
         db.session.commit()
@@ -378,21 +378,21 @@ class RescheduleMeetingAPI(Resource):
     def put(self, meeting_id):
 
         if get_jwt().get("role") != "teacher":
-            return {"message": "Only tutor can reschedule meetings"}, 403
+            meeting_ns.abort(403, "Only tutor can reschedule meetings")
 
-        meeting = Meeting.query.get(meeting_id)
+        meeting = db.session.get(Meeting, meeting_id)
 
         if not meeting:
-            return {"message": "Meeting not found"}, 404
+            meeting_ns.abort(404, "Meeting not found")
 
         if meeting.status != "scheduled":
-            return {"message": "Only scheduled meetings can be rescheduled"}, 400
+            meeting_ns.abort(400, "Only scheduled meetings can be rescheduled")
 
         data = request.get_json()
 
         new_time = data.get("scheduled_at")
         if not new_time:
-            return {"message": "scheduled_at is required"}, 400
+            meeting_ns.abort(400, "scheduled_at is required")
 
         meeting.scheduled_at = _parse_dt(new_time)
 
@@ -417,15 +417,15 @@ class MeetingNotesAPI(Resource):
     @jwt_required()
     def put(self, meeting_id):
 
-        meeting = Meeting.query.get(meeting_id)
+        meeting = db.session.get(Meeting, meeting_id)
 
         if not meeting:
-            return {"message": "Meeting not found"}, 404
+            meeting_ns.abort(404, "Meeting not found")
 
         user_id = int(get_jwt_identity())
 
         if user_id not in [meeting.organizer_id, meeting.participant_id]:
-            return {"message": "Unauthorized"}, 403
+            meeting_ns.abort(403, "Unauthorized")
 
         data = request.get_json()
         notes = data.get("notes", "")

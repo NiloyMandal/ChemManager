@@ -52,7 +52,7 @@ class StudentListAPI(Resource):
 
         claims = get_jwt()
         if claims.get("role") != "teacher":
-            return {"message": "Teacher access required"}, 403
+            student_mgmt_ns.abort(403, "Teacher access required")
 
         # Join with Role to filter by 'student', with eager loading to avoid N+1
         students = (
@@ -77,13 +77,13 @@ class StudentDetailAPI(Resource):
         """Admin: Get student details."""
         claims = get_jwt()
         if claims.get("role") != "teacher":
-            return {"message": "Teacher access required"}, 403
+            student_mgmt_ns.abort(403, "Teacher access required")
 
-        student = User.query.get(student_id)
+        student = db.session.get(User, student_id)
         if not student:
-            return {"message": "Student not found"}, 404
+            student_mgmt_ns.abort(404, "Student not found")
         if student.role.name != "student":
-            return {"message": "User is not a student"}, 400
+            student_mgmt_ns.abort(400, "User is not a student")
         return profile_response_schema.dump(student), 200
 
     @student_mgmt_ns.doc(security="Bearer")
@@ -93,13 +93,13 @@ class StudentDetailAPI(Resource):
         """Admin: Update student (batch, roll, etc)."""
         claims = get_jwt()
         if claims.get("role") != "teacher":
-            return {"message": "Teacher access required"}, 403
+            student_mgmt_ns.abort(403, "Teacher access required")
 
-        student = User.query.get(student_id)
+        student = db.session.get(User, student_id)
         if not student:
-            return {"message": "Student not found"}, 404
+            student_mgmt_ns.abort(404, "Student not found")
         if student.role.name != "student":
-            return {"message": "User is not a student"}, 400
+            student_mgmt_ns.abort(400, "User is not a student")
         data = request.get_json() or {}
 
         if "class_id" in data:
@@ -107,9 +107,9 @@ class StudentDetailAPI(Resource):
                 student.class_id = None
             else:
                 # Verify class exists
-                cc = CoachingClass.query.get(data["class_id"])
+                cc = db.session.get(CoachingClass, data["class_id"])
                 if not cc:
-                    return {"message": "Invalid class_id"}, 400
+                    student_mgmt_ns.abort(400, "Invalid class_id")
                 student.class_id = data["class_id"]
 
         if "roll_number" in data:

@@ -5,6 +5,7 @@ from sqlalchemy import func
 
 from extensions import db
 from models import Fee, Payment, User
+from models.user import Role
 from schemas.fee_schema import (
     CreateFeeSchema,
     RecordPaymentSchema,
@@ -109,9 +110,8 @@ class ListStudentsAPI(Resource):
     @jwt_required()
     def get(self):
         if get_jwt().get("role") != "teacher":
-            return {"message": "Unauthorized"}, 403
+            fees_ns.abort(403, "Unauthorized")
 
-        from models.user import Role
         student_role = Role.query.filter_by(name="student").first()
         if not student_role:
             return [], 200
@@ -135,13 +135,13 @@ class CreateFeeAPI(Resource):
     def post(self):
 
         if get_jwt().get("role") != "teacher":
-            return {"message": "Unauthorized"}, 403
+            fees_ns.abort(403, "Unauthorized")
 
         data = create_fee_schema.load(request.get_json())
 
-        student = User.query.get(data["student_id"])
+        student = db.session.get(User, data["student_id"])
         if not student:
-            return {"message": "Student not found"}, 404
+            fees_ns.abort(404, "Student not found")
 
         fee = Fee(
             student_id=data["student_id"],
@@ -173,17 +173,17 @@ class RecordPaymentAPI(Resource):
     def post(self, fee_id):
 
         if get_jwt().get("role") != "teacher":
-            return {"message": "Unauthorized"}, 403
+            fees_ns.abort(403, "Unauthorized")
 
-        fee = Fee.query.get(fee_id)
+        fee = db.session.get(Fee, fee_id)
         if not fee:
-            return {"message": "Fee not found"}, 404
+            fees_ns.abort(404, "Fee not found")
 
         data = payment_schema.load(request.get_json())
         teacher_id = int(get_jwt_identity())
 
         if fee.paid_amount + data["amount"] > fee.total_amount:
-            return {"message": "Payment exceeds total fee"}, 400
+            fees_ns.abort(400, "Payment exceeds total fee")
 
         try:
             payment = Payment(
@@ -207,7 +207,7 @@ class RecordPaymentAPI(Resource):
 
         except Exception:
             db.session.rollback()
-            return {"message": "Payment failed"}, 500
+            fees_ns.abort(500, "Payment failed")
 
         return {
             "message": "Payment recorded",
@@ -230,7 +230,7 @@ class GetAllFeesAPI(Resource):
     def get(self):
 
         if get_jwt().get("role") != "teacher":
-            return {"message": "Unauthorized"}, 403
+            fees_ns.abort(403, "Unauthorized")
 
         status_filter = request.args.get("status")
 
@@ -259,12 +259,12 @@ class FeeDetailAPI(Resource):
         role = get_jwt().get("role")
         user_id = int(get_jwt_identity())
 
-        fee = Fee.query.get(fee_id)
+        fee = db.session.get(Fee, fee_id)
         if not fee:
-            return {"message": "Fee not found"}, 404
+            fees_ns.abort(404, "Fee not found")
 
         if role == "student" and fee.student_id != user_id:
-            return {"message": "Unauthorized"}, 403
+            fees_ns.abort(403, "Unauthorized")
 
         result = fee_detail_schema.dump(fee)
         result["payments"] = [
@@ -293,7 +293,7 @@ class MyFeesAPI(Resource):
     def get(self):
 
         if get_jwt().get("role") != "student":
-            return {"message": "Unauthorized"}, 403
+            fees_ns.abort(403, "Unauthorized")
 
         student_id = int(get_jwt_identity())
 
@@ -315,7 +315,7 @@ class FinancialSummaryAPI(Resource):
     def get(self):
 
         if get_jwt().get("role") != "teacher":
-            return {"message": "Unauthorized"}, 403
+            fees_ns.abort(403, "Unauthorized")
 
         total_assigned = db.session.query(
             func.coalesce(func.sum(Fee.total_amount), 0)

@@ -8,21 +8,43 @@ from urllib import request, error
 def _extract_json_block(text: str) -> Dict[str, Any]:
     text = text.strip()
 
+    # 1. Try direct parse if text looks like raw JSON
     if text.startswith("{") and text.endswith("}"):
-        return json.loads(text)
+        try:
+            return json.loads(text)
+        except json.JSONDecodeError:
+            pass
 
-    fenced = re.search(r"```(?:json)?\s*(.*?)\s*```", text, flags=re.DOTALL)
-    if fenced:
-        block = fenced.group(1)
+    # 2. Try ```json fences first (most specific)
+    for match in re.finditer(r"```json\s*(.*?)\s*```", text, flags=re.DOTALL):
+        block = match.group(1).strip()
         start_b = block.find("{")
         end_b = block.rfind("}")
         if start_b != -1 and end_b != -1 and end_b > start_b:
-            return json.loads(block[start_b : end_b + 1])
+            try:
+                return json.loads(block[start_b : end_b + 1])
+            except json.JSONDecodeError:
+                continue
 
+    # 3. Try generic ``` fences
+    for match in re.finditer(r"```\s*(.*?)\s*```", text, flags=re.DOTALL):
+        block = match.group(1).strip()
+        start_b = block.find("{")
+        end_b = block.rfind("}")
+        if start_b != -1 and end_b != -1 and end_b > start_b:
+            try:
+                return json.loads(block[start_b : end_b + 1])
+            except json.JSONDecodeError:
+                continue
+
+    # 4. Try extracting JSON object from raw text
     start = text.find("{")
     end = text.rfind("}")
     if start != -1 and end != -1 and end > start:
-        return json.loads(text[start : end + 1])
+        try:
+            return json.loads(text[start : end + 1])
+        except json.JSONDecodeError:
+            pass
 
     raise ValueError("Could not parse JSON from GenAI response")
 

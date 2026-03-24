@@ -160,7 +160,8 @@ class TestBatchScheduleAssignmentWorkflow:
 
         with app.app_context():
             from models import CoachingClass
-            batch_name = CoachingClass.query.get(batch_id).class_name
+            from extensions import db as _db
+            batch_name = _db.session.get(CoachingClass, batch_id).class_name
 
         # Create student in this batch
         s_tok, _ = _make_user(
@@ -226,7 +227,8 @@ class TestBatchScheduleAssignmentWorkflow:
 
         with app.app_context():
             from models import CoachingClass
-            chem_name = CoachingClass.query.get(chem_id).class_name
+            from extensions import db as _db
+            chem_name = _db.session.get(CoachingClass, chem_id).class_name
 
         # Student in Bio batch
         s_tok, _ = _make_user(

@@ -109,9 +109,9 @@ class ProfileAPI(Resource):
     def get(self):
         """Return the authenticated user's profile."""
 
-        user = User.query.get(get_user_id())
+        user = db.session.get(User, get_user_id())
         if not user:
-            return {"message": "User not found"}, 404
+            profile_ns.abort(404, "User not found")
 
         return profile_response_schema.dump(user), 200
 
@@ -123,9 +123,9 @@ class ProfileAPI(Resource):
     def put(self):
         """Update the authenticated user's profile."""
 
-        user = User.query.get(get_user_id())
+        user = db.session.get(User, get_user_id())
         if not user:
-            return {"message": "User not found"}, 404
+            profile_ns.abort(404, "User not found")
 
         data = profile_update_schema.load(request.get_json())
 
@@ -153,19 +153,19 @@ class ProfilePictureAPI(Resource):
     @profile_ns.marshal_with(message_response_model, code=200, description="Picture uploaded")
     def post(self):
         """Upload a profile picture (base64 string)."""
-        user = User.query.get(get_user_id())
+        user = db.session.get(User, get_user_id())
         if not user:
-            return {"message": "User not found"}, 404
+            profile_ns.abort(404, "User not found")
 
         data = request.get_json()
         if not data or "picture" not in data:
-            return {"message": "Picture data required"}, 400
+            profile_ns.abort(400, "Picture data required")
 
         picture_data_url = data["picture"]
         try:
             validated_picture = _validate_profile_picture_data_url(picture_data_url)
         except ValueError as exc:
-            return {"message": str(exc)}, 400
+            profile_ns.abort(400, str(exc))
 
         user.profile_picture_url = validated_picture
         db.session.commit()
@@ -176,9 +176,9 @@ class ProfilePictureAPI(Resource):
     @profile_ns.marshal_with(message_response_model, code=200, description="Picture deleted")
     def delete(self):
         """Delete profile picture."""
-        user = User.query.get(get_user_id())
+        user = db.session.get(User, get_user_id())
         if not user:
-            return {"message": "User not found"}, 404
+            profile_ns.abort(404, "User not found")
 
         user.profile_picture_url = None
         db.session.commit()

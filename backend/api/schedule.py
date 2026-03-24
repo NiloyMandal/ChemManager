@@ -51,7 +51,7 @@ class ScheduleListAPI(Resource):
         role = get_jwt().get("role")
 
         if role == "student":
-            student = User.query.get(int(get_jwt_identity()))
+            student = db.session.get(User, int(get_jwt_identity()))
             batch_name = None
             if student and student.class_id and student.coaching_class:
                 batch_name = student.coaching_class.class_name
@@ -67,7 +67,7 @@ class ScheduleListAPI(Resource):
                     (WeeklySchedule.batch.is_(None))
                 ).order_by(WeeklySchedule.day, WeeklySchedule.time_start).all()
         elif role == "parent":
-            parent = User.query.get(int(get_jwt_identity()))
+            parent = db.session.get(User, int(get_jwt_identity()))
             batch_names = set()
             for c in (parent.children if parent else []):
                 if c.class_id and c.coaching_class:
@@ -95,11 +95,11 @@ class ScheduleListAPI(Resource):
     def post(self):
         """Create a schedule entry (teacher only)."""
         if get_jwt().get("role") != "teacher":
-            return {"message": "Only tutor allowed"}, 403
+            schedule_ns.abort(403, "Only tutor allowed")
 
         data = create_schema.load(request.get_json())
         if data["day"] not in VALID_DAYS:
-            return {"message": f"Invalid day. Must be one of: {', '.join(sorted(VALID_DAYS))}"}, 400
+            schedule_ns.abort(400, f"Invalid day. Must be one of: {', '.join(sorted(VALID_DAYS))}")
 
         entry = WeeklySchedule(
             day=data["day"],
@@ -123,7 +123,7 @@ class ScheduleEntryAPI(Resource):
     def put(self, entry_id):
         """Update a schedule entry (teacher only)."""
         if get_jwt().get("role") != "teacher":
-            return {"message": "Only tutor allowed"}, 403
+            schedule_ns.abort(403, "Only tutor allowed")
 
         entry = WeeklySchedule.query.get_or_404(entry_id)
         data = request.get_json()
@@ -131,7 +131,7 @@ class ScheduleEntryAPI(Resource):
         for field in ("day", "time_start", "time_end", "subject", "batch", "teacher", "room", "meeting_link"):
             if field in data:
                 if field == "day" and data[field] not in VALID_DAYS:
-                    return {"message": f"Invalid day"}, 400
+                    schedule_ns.abort(400, "Invalid day")
                 setattr(entry, field, data[field])
 
         db.session.commit()
@@ -141,7 +141,7 @@ class ScheduleEntryAPI(Resource):
     def delete(self, entry_id):
         """Delete a schedule entry (teacher only)."""
         if get_jwt().get("role") != "teacher":
-            return {"message": "Only tutor allowed"}, 403
+            schedule_ns.abort(403, "Only tutor allowed")
 
         entry = WeeklySchedule.query.get_or_404(entry_id)
         db.session.delete(entry)

@@ -107,7 +107,7 @@ class WeeklyPlanAPI(Resource):
             task_ns.abort(403, "Only students can generate weekly plans")
 
         student_id = int(get_jwt_identity())
-        student = User.query.get(student_id)
+        student = db.session.get(User, student_id)
         if not student:
             task_ns.abort(404, "Student not found")
 
@@ -216,7 +216,7 @@ class LatestWeeklyPlanAPI(Resource):
     def get(self):
         claims = get_jwt()
         if claims.get("role") != "student":
-            return {"message": "Only students can view weekly plans"}, 403
+            task_ns.abort(403, "Only students can view weekly plans")
 
         student_id = int(get_jwt_identity())
         task_obj = (
@@ -226,7 +226,7 @@ class LatestWeeklyPlanAPI(Resource):
         )
 
         if not task_obj:
-            return {"message": "No weekly plan found"}, 404
+            task_ns.abort(404, "No weekly plan found")
 
         parsed = {}
         if task_obj.task_description:

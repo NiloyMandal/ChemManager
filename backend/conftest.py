@@ -151,7 +151,7 @@ def parent_token(app, student_token):
     )
     # Link student to parent
     with app.app_context():
-        student = User.query.get(student_id)
+        student = _db.session.get(User, student_id)
         student.parent_id = uid
         _db.session.commit()
     return token, uid

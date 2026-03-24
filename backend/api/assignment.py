@@ -2,8 +2,12 @@ from flask import request
 from flask_restx import Namespace, Resource, fields
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 
+import logging
+import traceback
+
 from extensions import db
 from models import Assignment, Question, AnswerOption, AssignmentAttempt, Performance
+from models.user import User
 from sqlalchemy.orm import selectinload
 from schemas.assignment_schema import (
     AssignmentCreateSchema,
@@ -11,8 +15,6 @@ from schemas.assignment_schema import (
     QuestionCreateSchema,
     OptionCreateSchema
 )
-
-import logging
 
 assignment_ns = Namespace("assignments", description="Assignment APIs")
 
@@ -84,7 +86,7 @@ class CreateAssignmentAPI(Resource):
     def post(self):
 
         if get_jwt().get("role") != "teacher":
-            return {"message": "Only tutor allowed"}, 403
+            assignment_ns.abort(403, "Only tutor allowed")
 
         data = assignment_create_schema.load(request.get_json())
 
@@ -116,15 +118,14 @@ class AssignmentsByLevelAPI(Resource):
     def get(self, level):
 
         if level not in [1, 2, 3, 4, 5]:
-            return {"message": "Invalid level"}, 400
+            assignment_ns.abort(400, "Invalid level")
 
         query = Assignment.query.filter_by(level=level)
         
         # If student, only show assignments for their class
         if get_jwt().get("role") == "student":
-            from models.user import User
             student_id = int(get_jwt_identity())
-            student = User.query.get(student_id)
+            student = db.session.get(User, student_id)
             if student and student.class_id:
                 query = query.filter(
                     (Assignment.class_id == student.class_id) |
@@ -149,12 +150,11 @@ class GetAssignmentAPI(Resource):
     @jwt_required()
     def get(self, assignment_id):
 
-        assignment = Assignment.query.get(assignment_id)
+        assignment = db.session.get(Assignment, assignment_id)
         if not assignment:
-            return {"message": "Assignment not found"}, 404
+            assignment_ns.abort(404, "Assignment not found")
 
         questions_data = []
-
         for q in assignment.questions:
             questions_data.append({
                 "id": q.id,
@@ -190,11 +190,11 @@ class AddQuestionAPI(Resource):
     def post(self, assignment_id):
 
         if get_jwt().get("role") != "teacher":
-            return {"message": "Only tutor allowed"}, 403
+            assignment_ns.abort(403, "Only tutor allowed")
 
-        assignment = Assignment.query.get(assignment_id)
+        assignment = db.session.get(Assignment, assignment_id)
         if not assignment:
-            return {"message": "Assignment not found"}, 404
+            assignment_ns.abort(404, "Assignment not found")
 
         data = question_create_schema.load(request.get_json())
 
@@ -225,11 +225,11 @@ class AddOptionAPI(Resource):
     def post(self, question_id):
 
         if get_jwt().get("role") != "teacher":
-            return {"message": "Only tutor allowed"}, 403
+            assignment_ns.abort(403, "Only tutor allowed")
 
-        question = Question.query.get(question_id)
+        question = db.session.get(Question, question_id)
         if not question:
-            return {"message": "Question not found"}, 404
+            assignment_ns.abort(404, "Question not found")
 
         data = option_create_schema.load(request.get_json())
 
@@ -255,11 +255,11 @@ class AssignmentAttemptsAPI(Resource):
     @jwt_required()
     def get(self, assignment_id):
         if get_jwt().get("role") != "teacher":
-            return {"message": "Only tutor allowed"}, 403
+            assignment_ns.abort(403, "Only tutor allowed")
 
-        assignment = Assignment.query.get(assignment_id)
+        assignment = db.session.get(Assignment, assignment_id)
         if not assignment:
-            return {"message": "Assignment not found"}, 404
+            assignment_ns.abort(404, "Assignment not found")
 
         attempts = AssignmentAttempt.query.options(
             selectinload(AssignmentAttempt.student)
@@ -294,7 +294,7 @@ class AssignmentPerformanceAPI(Resource):
     @jwt_required()
     def get(self):
         if get_jwt().get("role") != "student":
-            return {"message": "Only students allowed"}, 403
+            assignment_ns.abort(403, "Only students allowed")
 
         student_id = int(get_jwt_identity())
         attempts = AssignmentAttempt.query.filter_by(student_id=student_id).all()
@@ -318,19 +318,19 @@ class AttemptQuestionAPI(Resource):
     @jwt_required()
     def post(self):
         if get_jwt().get("role") != "student":
-            return {"message": "Only students allowed"}, 403
+            assignment_ns.abort(403, "Only students allowed")
 
         data = request.get_json()
         question_id = data.get("question_id")
         selected_option_id = data.get("selected_option_id")
 
-        question = Question.query.get(question_id)
+        question = db.session.get(Question, question_id)
         if not question:
-            return {"message": "Question not found"}, 404
+            assignment_ns.abort(404, "Question not found")
 
-        option = AnswerOption.query.get(selected_option_id)
+        option = db.session.get(AnswerOption, selected_option_id)
         if not option or option.question_id != question.id:
-            return {"message": "Invalid option"}, 400
+            assignment_ns.abort(400, "Invalid option")
 
         correct = option.is_correct
         score = question.marks if correct else 0
@@ -349,19 +349,18 @@ class SubmitAssignmentAPI(Resource):
     @assignment_ns.response(404, "Assignment not found")
     @jwt_required()
     def post(self):
-        import traceback
         try:
             if get_jwt().get("role") != "student":
-                return {"message": "Only students allowed"}, 403
+                assignment_ns.abort(403, "Only students allowed")
 
             data = request.get_json()
 
             assignment_id = data.get("assignment_id")
             answers = data.get("answers", [])
 
-            assignment = Assignment.query.get(assignment_id)
+            assignment = db.session.get(Assignment, assignment_id)
             if not assignment:
-                return {"message": "Assignment not found"}, 404
+                assignment_ns.abort(404, "Assignment not found")
 
             student_id = int(get_jwt_identity())
 
@@ -371,14 +370,14 @@ class SubmitAssignmentAPI(Resource):
             ).order_by(AssignmentAttempt.attempt_number.desc()).first()
 
             if previous_attempt and not assignment.allow_multiple_attempts:
-                return {"message": "You have already attempted this assignment"}, 400
+                assignment_ns.abort(400, "You have already attempted this assignment")
 
             total_score = 0
             total_max_score = 0
 
             for ans in answers:
-                question = Question.query.get(ans.get("question_id"))
-                option = AnswerOption.query.get(ans.get("selected_option_id"))
+                question = db.session.get(Question, ans.get("question_id"))
+                option = db.session.get(AnswerOption, ans.get("selected_option_id"))
 
                 if not question or not option:
                     continue
@@ -417,7 +416,7 @@ class SubmitAssignmentAPI(Resource):
 
             db.session.add(new_attempt)
 
-            performance = Performance.query.get(student_id)
+            performance = db.session.get(Performance, student_id)
 
             if not performance:
                 performance = Performance(

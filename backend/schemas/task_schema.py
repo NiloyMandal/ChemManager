@@ -1,5 +1,7 @@
 from marshmallow import Schema, fields, validate
 
+_VALID_DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
 
 class AssignmentInputSchema(Schema):
     title = fields.String(required=True)
@@ -19,8 +21,8 @@ class WeeklyPlanRequestSchema(Schema):
         required=False,
     )
     daily_available_hours = fields.Dict(
-        keys=fields.String(),
-        values=fields.Float(),
+        keys=fields.String(validate=validate.OneOf(_VALID_DAYS)),
+        values=fields.Float(validate=validate.Range(min=0.0, max=24.0)),
         required=False,
     )
 
