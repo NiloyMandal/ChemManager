@@ -1,6 +1,48 @@
 from marshmallow import Schema, fields, validate
 
 
+# ----------- CREATE CHEMICAL -----------
+
+class CreateChemicalSchema(Schema):
+    slug = fields.String(required=True, validate=validate.Length(min=1, max=50))
+    name = fields.String(required=True, validate=validate.Length(min=1, max=120))
+    chemical_type = fields.String(
+        required=True,
+        validate=validate.OneOf(["acid", "base", "metal", "salt", "indicator", "neutral"])
+    )
+    color = fields.String(load_default=None)
+    hex_color = fields.String(load_default=None)
+    formula = fields.String(required=True, validate=validate.Length(min=1, max=50))
+    state = fields.String(
+        load_default="liquid",
+        validate=validate.OneOf(["liquid", "solid"])
+    )
+    ph_value = fields.Float(load_default=7.0)
+
+
+# ----------- CREATE REACTION -----------
+
+class CreateReactionSchema(Schema):
+    reactant_slugs = fields.List(
+        fields.String(),
+        required=True,
+        validate=validate.Length(min=2)
+    )
+    equation = fields.String(load_default=None)
+    description = fields.String(required=True)
+    result_color = fields.String(load_default=None)
+    result_hex = fields.String(load_default=None)
+    bubbles = fields.Boolean(load_default=False)
+    precipitate = fields.String(
+        load_default=None,
+        validate=validate.OneOf([None, "white", "brown", "blue", "green", "yellow"])
+    )
+    heat = fields.Integer(load_default=None)
+    ph_change = fields.Float(load_default=None)
+    consumes_solids = fields.Boolean(load_default=False)
+    safety_warning = fields.String(load_default=None)
+
+
 # ----------- CREATE EXPERIMENT -----------
 
 class CreateExperimentSchema(Schema):

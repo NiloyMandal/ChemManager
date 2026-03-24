@@ -1,10 +1,17 @@
-from marshmallow import Schema, fields
+from marshmallow import Schema, fields, validate
+
+
+VALID_DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
 
 class WeeklyScheduleCreateSchema(Schema):
-    day = fields.String(required=True)
-    time_start = fields.String(required=True)
-    time_end = fields.String(load_default=None, allow_none=True)
+    day = fields.String(required=True, validate=validate.OneOf(VALID_DAYS))
+    time_start = fields.String(required=True, validate=validate.Regexp(
+        r"^\d{1,2}:\d{2}$", error="Must be in HH:MM format"
+    ))
+    time_end = fields.String(load_default=None, allow_none=True, validate=validate.Regexp(
+        r"^\d{1,2}:\d{2}$", error="Must be in HH:MM format"
+    ))
     subject = fields.String(required=True)
     batch = fields.String(load_default=None, allow_none=True)
     teacher = fields.String(load_default=None, allow_none=True)

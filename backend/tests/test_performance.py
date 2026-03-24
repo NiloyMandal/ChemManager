@@ -28,17 +28,60 @@ class TestGetPerformance:
         assert "student_id" in body
         assert "overall_average" in body
 
+    def test_student_default_performance_values(self, client, student_token):
+        """Student with no attempts gets default zero performance."""
+        token, _ = student_token
+        resp = _get(client, "/api/performance", token)
+        assert resp.status_code == 200
+        body = resp.get_json()
+        assert body["overall_average"] == 0
+        assert body["total_assignment_score"] == 0
+        assert body["total_experiment_score"] == 0
+
+    def test_performance_response_has_all_fields(self, client, student_token):
+        """Performance response includes all expected aggregate fields."""
+        token, _ = student_token
+        resp = _get(client, "/api/performance", token)
+        assert resp.status_code == 200
+        body = resp.get_json()
+        expected_keys = [
+            "student_id", "total_assignment_score", "total_assignment_max_score",
+            "assignment_average", "total_experiment_score", "total_experiment_max_score",
+            "experiment_average", "overall_average",
+        ]
+        for key in expected_keys:
+            assert key in body, f"Missing key: {key}"
+
     def test_parent_gets_children_performance(self, client, parent_token):
         """Parent can get their children's performance — 200."""
         token, _ = parent_token
         resp = _get(client, "/api/performance", token)
         assert resp.status_code == 200
+        body = resp.get_json()
+        assert "performances" in body
+
+    def test_parent_with_no_children(self, app, client):
+        """Parent with no linked children gets empty performances list."""
+        from conftest import _make_user
+        token, _ = _make_user(
+            app, name="Lone Parent", email="loneparent@study.com",
+            password="pass123", role_name="parent",
+        )
+        resp = _get(client, "/api/performance", token)
+        assert resp.status_code == 200
+        body = resp.get_json()
+        assert body["performances"] == []
 
     def test_teacher_unauthorized(self, client, teacher_token):
         """Teacher cannot access performance endpoint — 403."""
         token, _ = teacher_token
         resp = _get(client, "/api/performance", token)
         assert resp.status_code == 403
+
+    def test_no_auth_returns_401(self, client):
+        """Accessing performance without auth returns 401."""
+        resp = client.get("/api/performance")
+        assert resp.status_code == 401
 
 
 # ── Performance After Assignment ────────────────────────────────────

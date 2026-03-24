@@ -4,7 +4,7 @@ import { auth } from "@/auth";
 
 const BACKEND_URL = process.env.BACKEND_URL || "http://127.0.0.1:5000";
 
-export async function updateUserProfile(name: string, bio: string) {
+export async function updateUserProfile(name: string, bio: string, phone: string) {
   const session = await auth();
 
   if (!session) {
@@ -21,6 +21,7 @@ export async function updateUserProfile(name: string, bio: string) {
       body: JSON.stringify({
         name,
         bio,
+        phone,
       }),
     });
 

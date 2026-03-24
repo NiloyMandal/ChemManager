@@ -16,12 +16,20 @@ model_ns = Namespace("models", description="3D Visualization APIs")
 # RESTX MODELS (Documentation Only)
 # =====================================================
 
+atom_model = model_ns.model("Atom", {
+    "elem": fields.String(description="Element symbol"),
+    "pos": fields.List(fields.Float, description="[x, y, z] position")
+})
+
 upload_model_model = model_ns.model("UploadModel", {
     "name": fields.String(required=True),
     "molecule_name": fields.String,
     "model_type": fields.String,
-    "file_url": fields.String(required=True),
-    "description": fields.String
+    "file_url": fields.String,
+    "description": fields.String,
+    "formula": fields.String,
+    "atoms_data": fields.List(fields.Nested(atom_model), description="Atom geometry data"),
+    "bonds_data": fields.List(fields.List(fields.Integer), description="Bond index pairs")
 })
 
 model_model = model_ns.model("Model3D", {
@@ -30,7 +38,10 @@ model_model = model_ns.model("Model3D", {
     "molecule_name": fields.String,
     "model_type": fields.String,
     "file_url": fields.String,
-    "description": fields.String
+    "description": fields.String,
+    "formula": fields.String,
+    "atoms_data": fields.Raw(description="Atom geometry data"),
+    "bonds_data": fields.Raw(description="Bond index pairs")
 })
 
 model_collection_model = model_ns.model("ModelCollectionResponse", {
@@ -98,7 +109,7 @@ class ListModelsAPI(Resource):
 
         result = {"models": models}
 
-        return collection_schema.dump(result), 200
+        return result, 200
 
 
 # =====================================================
@@ -117,7 +128,7 @@ class ModelAPI(Resource):
         if not model:
             model_ns.abort(404, "Model not found")
 
-        return model_schema.dump(model), 200
+        return model, 200
 
 
     @model_ns.marshal_with(message_response_model)

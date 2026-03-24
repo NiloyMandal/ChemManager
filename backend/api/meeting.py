@@ -131,10 +131,16 @@ class CreateAvailabilityAPI(Resource):
         if not available_from or not available_to:
             meeting_ns.abort(400, "available_from and available_to required")
 
+        parsed_from = _parse_dt(available_from)
+        parsed_to = _parse_dt(available_to)
+
+        if parsed_from >= parsed_to:
+            meeting_ns.abort(400, "available_from must be before available_to")
+
         slot = TutorAvailability(
             tutor_id=int(get_jwt_identity()),
-            available_from=_parse_dt(available_from),
-            available_to=_parse_dt(available_to)
+            available_from=parsed_from,
+            available_to=parsed_to
         )
 
         db.session.add(slot)
@@ -236,7 +242,7 @@ class CreateMeetingAPI(Resource):
         if get_jwt().get("role") != "teacher":
             meeting_ns.abort(403, "Only tutor can create meetings directly")
 
-        data = request.get_json()
+        data = create_meeting_schema.load(request.get_json())
 
         meeting_name = data.get("meeting_name")
         scheduled_at = data.get("scheduled_at")
@@ -291,6 +297,13 @@ class MyMeetingsAPI(Resource):
 
         result = []
         for m in meetings:
+            organizer_name = m.organizer.name if m.organizer else "Unknown"
+            participant_name = m.participant.name if m.participant else "Unknown"
+            # Show the other party's name relative to the requesting user
+            if m.organizer_id == user_id:
+                counterpart_name = participant_name
+            else:
+                counterpart_name = organizer_name
             result.append({
                 "id": m.id,
                 "meeting_name": m.meeting_name,
@@ -299,8 +312,9 @@ class MyMeetingsAPI(Resource):
                 "status": m.status,
                 "meeting_link": m.meeting_link,
                 "notes": m.notes or "",
-                "organizer_name": m.organizer.name if m.organizer else "Unknown",
-                "participant_name": m.participant.name if m.participant else "Unknown",
+                "organizer_name": organizer_name,
+                "participant_name": participant_name,
+                "counterpart_name": counterpart_name,
             })
 
         return {"meetings": result}, 200

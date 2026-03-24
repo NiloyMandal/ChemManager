@@ -17,7 +17,7 @@ import {
   CalendarClock,
   Cuboid,
   ClipboardList,
-  BookOpen,
+  FlaskConical,
 } from "lucide-react";
 
 import { Student, FeeRecord, BackendFee, Batch } from "./types";
@@ -35,7 +35,7 @@ import { MeetingsModule } from "./MeetingsModule";
 import { ModelsModule } from "./ModelsModule";
 import { AssignmentsModule } from "./AssignmentsModule";
 import { BatchesModule } from "./CoachingModule";
-import { ExperimentsModule } from "./ExperimentsModule";
+import { LabModule } from "./LabModule";
 import { useKeyboardShortcuts } from "./useKeyboardShortcuts";
 
 const NAV_ITEMS = [
@@ -43,7 +43,7 @@ const NAV_ITEMS = [
   { icon: <Users />, label: "Students" },
   { icon: <ClipboardList />, label: "Assignments" },
   { icon: <CalendarClock />, label: "Batches" },
-  { icon: <BookOpen />, label: "Experiments" },
+  { icon: <FlaskConical />, label: "Lab" },
   { icon: <Calendar />, label: "Schedule" },
   { icon: <ClipboardCheck />, label: "Attendance" },
   { icon: <CreditCard />, label: "Fee Manager" },
@@ -83,7 +83,7 @@ function Sidebar({
             <span className="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center">
               C
             </span>
-            ChemMastery
+            ChemManager
           </h2>
           <p className="text-xs text-slate-500 uppercase mt-1 pl-10">
             Admin Console
@@ -147,7 +147,7 @@ function Sidebar({
 
 // ─── Main Dashboard ──────────────────────────────────────────────────────────
 export default function AdminDashboard() {
-  const { data: session, status } = useSession();
+  const { data: session, status, update } = useSession();
   const [activeTab, setActiveTab] = useState("Overview");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [students, setStudents] = useState<Student[]>([]);
@@ -177,10 +177,9 @@ export default function AdminDashboard() {
       // Wait until the session is fully resolved.
       if (status === "loading") return;
 
-      // Session resolved but no valid token — stop loading and show error.
+      // Session resolved but no valid token — force a session refetch
       if (status !== "authenticated" || !session?.user?.token || session.user.token === "undefined") {
-        setIsLoading(false);
-        setFetchError("Session expired or missing token. Please log in again.");
+        update();
         return;
       }
 
@@ -387,8 +386,8 @@ export default function AdminDashboard() {
                 {activeTab === "Batches" && (
                   <BatchesModule showToast={showToast} />
                 )}
-                {activeTab === "Experiments" && (
-                  <ExperimentsModule showToast={showToast} />
+                {activeTab === "Lab" && (
+                  <LabModule showToast={showToast} />
                 )}
                 {activeTab === "Schedule" && (
                   <ScheduleModule

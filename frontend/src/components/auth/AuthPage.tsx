@@ -13,6 +13,8 @@ import {
   Plus,
   Minus,
   Users,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 import { motion } from "framer-motion";
 
@@ -24,9 +26,11 @@ export default function AuthPage({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
+  const [contactNumber, setContactNumber] = useState("");
   const [isLogin, setIsLogin] = useState(initialView === "login");
   const [role, setRole] = useState<"STUDENT" | "TEACHER" | "PARENT">("STUDENT");
   const [studentIds, setStudentIds] = useState<string[]>([""]); // for PARENT role
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -44,6 +48,7 @@ export default function AuthPage({
     if (!isLogin) {
       formData.append("fullName", fullName);
       formData.append("role", role);
+      formData.append("contactNumber", contactNumber);
     }
 
     try {
@@ -125,7 +130,7 @@ export default function AuthPage({
               <div className="p-3 bg-white/10 backdrop-blur-sm rounded-2xl border border-white/20">
                 <Atom className="w-8 h-8 animate-spin-slow" />
               </div>
-              <span className="text-2xl font-bold">ChemMastery</span>
+              <span className="text-2xl font-bold">ChemManager</span>
             </Link>
 
             <h1 className="text-5xl font-extrabold mb-4 leading-tight">
@@ -174,7 +179,7 @@ export default function AuthPage({
             <div className="mx-auto bg-white/20 w-14 h-14 rounded-2xl flex items-center justify-center mb-3 backdrop-blur-sm">
               <Atom className="w-7 h-7 animate-spin-slow" />
             </div>
-            <h2 className="text-2xl font-bold">ChemMastery</h2>
+            <h2 className="text-2xl font-bold">ChemManager</h2>
           </Link>
 
           <div className="p-8">
@@ -239,6 +244,22 @@ export default function AuthPage({
                         </button>
                       ))}
                     </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-semibold text-slate-700 mb-2">
+                      Contact Number
+                    </label>
+                    <input
+                      type="tel"
+                      id="contactNumber"
+                      name="contactNumber"
+                      required
+                      value={contactNumber}
+                      onChange={(e) => setContactNumber(e.target.value)}
+                      className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all outline-none"
+                      placeholder="+91 9876543210"
+                    />
                   </div>
 
                   {/* Student IDs — only shown for PARENT role */}
@@ -312,17 +333,30 @@ export default function AuthPage({
                 <label className="block text-sm font-semibold text-slate-700 mb-2">
                   Password
                 </label>
-                <input
-                  type="password"
-                  id="password"
-                  name="password"
-                  required
-                  minLength={6}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all outline-none"
-                  placeholder="••••••••"
-                />
+                <div className="relative">
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    id="password"
+                    name="password"
+                    required
+                    minLength={6}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="w-full px-4 py-3 pr-12 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all outline-none"
+                    placeholder="••••••••"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-all"
+                    aria-label={showPassword ? "Hide password" : "Show password"}>
+                    {showPassword ? (
+                      <EyeOff className="w-4.5 h-4.5" />
+                    ) : (
+                      <Eye className="w-4.5 h-4.5" />
+                    )}
+                  </button>
+                </div>
                 {!isLogin && (
                   <p className="text-xs text-slate-400 mt-1">
                     Must be at least 6 characters.
@@ -355,7 +389,7 @@ export default function AuthPage({
                   <div className="w-full border-t border-slate-200" />
                 </div>
                 <div className="relative bg-white px-4 text-sm text-slate-500">
-                  {isLogin ? "New to ChemMastery?" : "Already have an account?"}
+                  {isLogin ? "New to ChemManager?" : "Already have an account?"}
                 </div>
               </div>
               <button

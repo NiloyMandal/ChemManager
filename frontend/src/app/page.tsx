@@ -18,7 +18,6 @@ export default async function Home() {
     STUDENT: "/student",
     ADMIN: "/admin",
     PARENT: "/parent",
-    TEACHER: "/admin",
   };
   const dashboardUrl = isLoggedIn
     ? roleRedirects[userRole] || "/student"
@@ -117,7 +116,7 @@ export default async function Home() {
           </span>
         </div>
         <h1 className="text-5xl md:text-7xl font-extrabold mb-6 tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-teal-200 via-white to-purple-200 drop-shadow-lg">
-          ChemMastery
+          ChemManager
         </h1>
         <p className="text-xl text-indigo-100 max-w-2xl mx-auto mb-10 leading-relaxed opacity-90">
           The ultimate platform for mastering molecular sciences. Interactive

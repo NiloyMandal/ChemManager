@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
+import { useSession } from "next-auth/react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   RotateCcw,
@@ -10,13 +11,12 @@ import {
   Glasses,
   ShieldAlert,
   Droplets,
+  Loader2,
 } from "lucide-react";
 import { cn } from "@/lib/ui";
 import Thermometer from "./lab/Thermometer";
 import PHMeter from "./lab/PHMeter";
 import {
-  CHEMICALS,
-  REACTION_DATABASE,
   Chemical,
   ReactionResult,
   getReactionKey,
@@ -26,6 +26,13 @@ import {
 } from "@/data/reaction-database";
 
 export default function ChemistryLab() {
+  const { data: session } = useSession();
+  const token = session?.user?.token;
+
+  const [chemicals, setChemicals] = useState<Chemical[]>([]);
+  const [reactionDatabase, setReactionDatabase] = useState<Record<string, ReactionResult>>({});
+  const [loading, setLoading] = useState(true);
+
   const [beakerContents, setBeakerContents] = useState<Chemical[]>([]);
   const [reactionResult, setReactionResult] = useState<ReactionResult | null>(
     null,
@@ -34,6 +41,50 @@ export default function ChemistryLab() {
   const [phValue, setPHValue] = useState(7); // Neutral
   const [safetyWarning, setSafetyWarning] = useState<string | null>(null);
   const [consumedSolids, setConsumedSolids] = useState<string[]>([]);
+
+  // Fetch chemicals and reactions from backend
+  useEffect(() => {
+    if (!token) return;
+    const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
+
+    Promise.all([
+      fetch("/backend/api/simulation/chemicals/all", { headers }).then((r) => r.json()),
+      fetch("/backend/api/simulation/reactions/all", { headers }).then((r) => r.json()),
+    ])
+      .then(([chemData, rxnData]) => {
+        const mappedChemicals: Chemical[] = (chemData.chemicals || []).map(
+          (c: Record<string, unknown>) => ({
+            id: c.slug as string,
+            name: c.name as string,
+            type: c.chemical_type as Chemical["type"],
+            color: (c.color as string) || "bg-slate-200",
+            hexColor: (c.hex_color as string) || "#e2e8f0",
+            formula: c.formula as string,
+            state: (c.state as Chemical["state"]) || "liquid",
+            phValue: (c.ph_value as number) ?? 7,
+          }),
+        );
+        setChemicals(mappedChemicals);
+
+        const db: Record<string, ReactionResult> = {};
+        for (const r of rxnData.reactions || []) {
+          db[r.reactant_slugs] = {
+            equation: r.equation || undefined,
+            description: r.description,
+            resultColor: r.result_color || undefined,
+            resultHex: r.result_hex || undefined,
+            bubbles: r.bubbles || undefined,
+            precipitate: r.precipitate || undefined,
+            heat: r.heat || undefined,
+            phChange: r.ph_change ?? undefined,
+            consumesSolids: r.consumes_solids || undefined,
+            safetyWarning: r.safety_warning || undefined,
+          };
+        }
+        setReactionDatabase(db);
+      })
+      .finally(() => setLoading(false));
+  }, [token]);
 
   // 🌟 NEW: Volume & Animation State
   const [volume, setVolume] = useState(0);
@@ -130,10 +181,10 @@ export default function ChemistryLab() {
   const checkReaction = (contents: Chemical[]) => {
     // Create lookup key from chemical IDs
     const ids = contents.map((c) => c.id);
-    const reactionKey = getReactionKey(ids);
+    const reactionKey = getReactionKey(ids, reactionDatabase, chemicals);
 
     // Check database for reaction
-    const reaction = REACTION_DATABASE[reactionKey];
+    const reaction = reactionDatabase[reactionKey];
 
     if (reaction) {
       setReactionResult(reaction);
@@ -197,6 +248,15 @@ export default function ChemistryLab() {
 
   return (
     <div className="flex flex-col lg:flex-row h-screen p-4 lg:p-6 gap-4 lg:gap-6 font-sans text-slate-900 relative overflow-hidden bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900">
+      {/* Loading Overlay */}
+      {loading && (
+        <div className="absolute inset-0 z-50 flex items-center justify-center bg-slate-900/80 backdrop-blur-sm">
+          <div className="flex flex-col items-center gap-4">
+            <Loader2 className="w-12 h-12 text-indigo-400 animate-spin" />
+            <p className="text-slate-300 text-lg font-medium">Loading Lab...</p>
+          </div>
+        </div>
+      )}
       {/* === Decorative Background Layer === */}
       <div className="absolute inset-0 pointer-events-none z-0">
         {/* Hex grid pattern */}
@@ -299,7 +359,7 @@ export default function ChemistryLab() {
           </div>
 
           <div className="grid grid-cols-2 lg:grid-cols-1 gap-2 lg:gap-3">
-            {CHEMICALS.map((chem) => (
+            {chemicals.map((chem) => (
               <div
                 key={chem.id}
                 draggable

@@ -7,8 +7,11 @@ class UploadModelSchema(Schema):
     name = fields.String(required=True)
     molecule_name = fields.String(required=False)
     model_type = fields.String(required=False)
-    file_url = fields.Url(required=True)
+    file_url = fields.Url(required=False, load_default=None)
     description = fields.String(required=False)
+    formula = fields.String(required=False)
+    atoms_data = fields.List(fields.Dict(), required=False, load_default=None)
+    bonds_data = fields.List(fields.List(fields.Integer()), required=False, load_default=None)
 
 
 # -------- RESPONSE SCHEMAS --------
@@ -20,6 +23,9 @@ class ModelSchema(Schema):
     model_type = fields.String()
     file_url = fields.String()
     description = fields.String()
+    formula = fields.String()
+    atoms_data = fields.List(fields.Dict())
+    bonds_data = fields.List(fields.List(fields.Integer()))
 
 
 class ModelCollectionSchema(Schema):

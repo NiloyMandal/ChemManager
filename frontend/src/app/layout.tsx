@@ -3,6 +3,7 @@ import localFont from "next/font/local";
 import "./globals.css";
 import { SessionProvider } from "@/components/providers/SessionProvider";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { auth } from "@/auth";
 
 const geistSans = localFont({
   src: "./fonts/GeistVF.woff",
@@ -16,22 +17,23 @@ const geistMono = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "ChemMastery - Master Chemistry Like Never Before",
+  title: "ChemManager - Master Chemistry Like Never Before",
   description:
     "Interactive chemistry learning platform with virtual labs, 3D molecular viewer, and gamified challenges",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const session = await auth();
   return (
     <html lang="en" suppressHydrationWarning>
       <body
         suppressHydrationWarning
         className={`${geistSans.variable} ${geistMono.variable} antialiased bg-white min-h-screen`}>
-        <SessionProvider>
+        <SessionProvider session={session}>
           <ErrorBoundary>{children}</ErrorBoundary>
         </SessionProvider>
       </body>

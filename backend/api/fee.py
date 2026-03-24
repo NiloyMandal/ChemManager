@@ -10,7 +10,6 @@ from schemas.fee_schema import (
     CreateFeeSchema,
     RecordPaymentSchema,
     FeeSummarySchema,
-    FeeDetailSchema
 )
 
 fees_ns = Namespace("fees", description="Fee Management APIs")
@@ -39,7 +38,8 @@ fee_summary_model = fees_ns.model("FeeSummary", {
     "status": fields.String,
     "due_date": fields.DateTime,
     "is_overdue": fields.Boolean,
-    "created_at": fields.DateTime
+    "created_at": fields.DateTime,
+    "last_payment_date": fields.DateTime
 })
 
 payment_model = fees_ns.model("Payment", {
@@ -89,7 +89,6 @@ record_payment_response_model = fees_ns.model("RecordPaymentResponse", {
 create_fee_schema = CreateFeeSchema()
 payment_schema = RecordPaymentSchema()
 fee_summary_schema = FeeSummarySchema()
-fee_detail_schema = FeeDetailSchema()
 
 
 # =====================================================
@@ -172,15 +171,19 @@ class RecordPaymentAPI(Resource):
     @jwt_required()
     def post(self, fee_id):
 
-        if get_jwt().get("role") != "teacher":
-            fees_ns.abort(403, "Unauthorized")
+        role = get_jwt().get("role")
+        user_id = int(get_jwt_identity())
 
         fee = db.session.get(Fee, fee_id)
         if not fee:
             fees_ns.abort(404, "Fee not found")
 
+        if role == "student" and fee.student_id != user_id:
+            fees_ns.abort(403, "Unauthorized")
+        elif role not in ("teacher", "student"):
+            fees_ns.abort(403, "Unauthorized")
+
         data = payment_schema.load(request.get_json())
-        teacher_id = int(get_jwt_identity())
 
         if fee.paid_amount + data["amount"] > fee.total_amount:
             fees_ns.abort(400, "Payment exceeds total fee")
@@ -188,7 +191,7 @@ class RecordPaymentAPI(Resource):
         try:
             payment = Payment(
                 amount=data["amount"],
-                recorded_by=teacher_id,
+                recorded_by=user_id,
                 fee_id=fee.id
             )
 
@@ -240,7 +243,7 @@ class GetAllFeesAPI(Resource):
 
         fees = query.all()
 
-        return fee_summary_schema.dump(fees, many=True), 200
+        return fees, 200
 
 
 # =====================================================
@@ -266,18 +269,12 @@ class FeeDetailAPI(Resource):
         if role == "student" and fee.student_id != user_id:
             fees_ns.abort(403, "Unauthorized")
 
-        result = fee_detail_schema.dump(fee)
-        result["payments"] = [
-            {
-                "payment_id": p.id,
-                "amount": p.amount,
-                "paid_at": p.paid_at,
-                "recorded_by": p.recorded_by
-            }
-            for p in fee.payments
-        ]
+        if role == "parent":
+            children_ids = [c.id for c in User.query.filter_by(parent_id=user_id).all()]
+            if fee.student_id not in children_ids:
+                fees_ns.abort(403, "Unauthorized")
 
-        return result, 200
+        return fee, 200
 
 
 # =====================================================
@@ -292,14 +289,21 @@ class MyFeesAPI(Resource):
     @jwt_required()
     def get(self):
 
-        if get_jwt().get("role") != "student":
-            fees_ns.abort(403, "Unauthorized")
+        role = get_jwt().get("role")
+        user_id = int(get_jwt_identity())
 
-        student_id = int(get_jwt_identity())
+        if role == "student":
+            fees = Fee.query.filter_by(student_id=user_id).all()
+            return fees, 200
 
-        fees = Fee.query.filter_by(student_id=student_id).all()
+        if role == "parent":
+            children_ids = [c.id for c in User.query.filter_by(parent_id=user_id).all()]
+            if not children_ids:
+                return [], 200
+            fees = Fee.query.filter(Fee.student_id.in_(children_ids)).all()
+            return fees, 200
 
-        return fee_summary_schema.dump(fees, many=True), 200
+        fees_ns.abort(403, "Unauthorized")
 
 
 # =====================================================

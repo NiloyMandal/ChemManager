@@ -55,8 +55,6 @@ class ViewPerformanceAPI(Resource):
     @performance_ns.doc(security="Bearer")
     @jwt_required()
     @performance_ns.response(403, "Only Parent/Student allowed")
-    @performance_ns.marshal_with(performance_model, code=200, description="Student performance", mask=None)
-    @performance_ns.marshal_with(performance_list_model, code=200, description="Parent children performance", mask=None)
     def get(self):
         """
         Return performance:
@@ -89,7 +87,6 @@ class ViewPerformanceAPI(Resource):
                 }, 200
 
             return performance_response_schema.dump(performance), 200
-
         # =====================================================================
         # PARENT → Return ALL Children’s Performance
         # =====================================================================
@@ -108,7 +105,6 @@ class ViewPerformanceAPI(Resource):
                 Performance.student_id.in_(child_ids)
             ).all()
 
-            # Marshal output using list schema
             results = performance_response_schema.dump(performances, many=True)
 
             return {"performances": results}, 200

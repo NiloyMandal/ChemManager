@@ -60,7 +60,7 @@ interface UpcomingMeeting {
 // ============================================
 
 export default function StudentDashboard() {
-  const { data: session, status } = useSession();
+  const { data: session, status, update } = useSession();
   const token = session?.user?.token;
 
   const [performance, setPerformance] = useState<PerformanceData | null>(null);
@@ -74,9 +74,9 @@ export default function StudentDashboard() {
     // Still waiting for session to resolve
     if (status === "loading") return;
 
-    // Session resolved but no token (shouldn't happen on protected route)
+    // Session resolved but no token — force a session refetch
     if (!token) {
-      setLoading(false);
+      update();
       return;
     }
 
@@ -107,7 +107,7 @@ export default function StudentDashboard() {
       setLoading(false);
     }
     fetchDashboardData();
-  }, [token, status]);
+  }, [token, status, update]);
 
   // Countdown timer for next meeting
   useEffect(() => {

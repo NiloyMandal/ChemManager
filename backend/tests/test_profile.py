@@ -81,6 +81,26 @@ class TestUpdateProfile:
         resp = _get(client, "/api/profile/", token)
         assert resp.get_json()["bio"] == "Chemistry enthusiast!"
 
+    def test_update_phone(self, client, student_token):
+        """User can update their phone number — 200."""
+        token, _ = student_token
+        resp = _put_json(client, "/api/profile/", {
+            "phone": "9876543210",
+        }, token)
+        assert resp.status_code == 200
+
+        resp = _get(client, "/api/profile/", token)
+        assert resp.get_json()["phone"] == "9876543210"
+
+    def test_profile_includes_created_at(self, client, teacher_token):
+        """Profile response includes created_at timestamp."""
+        token, _ = teacher_token
+        resp = _get(client, "/api/profile/", token)
+        assert resp.status_code == 200
+        body = resp.get_json()
+        assert "created_at" in body
+        assert body["created_at"] is not None
+
 
 # ── Profile Picture Tests ───────────────────────────────────────────
 

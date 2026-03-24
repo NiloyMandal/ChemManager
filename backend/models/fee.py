@@ -53,8 +53,23 @@ class Fee(db.Model):
     # --------------------
 
     @property
+    def fee_id(self):
+        return self.id
+
+    @property
+    def student_name(self):
+        return self.student.name if self.student else None
+
+    @property
     def remaining_amount(self):
         return self.total_amount - self.paid_amount
+
+    @property
+    def last_payment_date(self):
+        if self.payments:
+            latest = max(self.payments, key=lambda p: p.paid_at)
+            return latest.paid_at
+        return None
 
     @property
     def is_overdue(self):
@@ -94,4 +109,8 @@ class Payment(db.Model):
         nullable=False,
         index=True
     )
+
+    @property
+    def payment_id(self):
+        return self.id
 

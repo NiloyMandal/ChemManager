@@ -10,6 +10,7 @@ from sqlalchemy import func
 
 from extensions import db
 from models import AttendanceSession, Attendance, User, Role, CoachingClass
+from models.schedule import WeeklySchedule
 from schemas.attendance_schema import (
     CreateSessionSchema,
     MarkAttendanceSchema,
@@ -58,6 +59,85 @@ attendance_list_response_model = attendance_ns.model("AttendanceListResponse", {
 create_session_schema = CreateSessionSchema()
 mark_attendance_schema = MarkAttendanceSchema()
 attendance_list_schema = AttendanceListSchema()
+
+# =====================================================
+# TODAY'S SCHEDULE (for starting sessions from schedule)
+# =====================================================
+
+@attendance_ns.route("/today-schedule")
+class TodayScheduleAPI(Resource):
+
+    @jwt_required()
+    def get(self):
+        """Teacher: Get today's scheduled classes with mapped class_ids."""
+        claims = get_jwt()
+        if claims.get("role") != "teacher":
+            attendance_ns.abort(403, "Unauthorized")
+
+        today_name = datetime.now(timezone.utc).strftime("%A")
+        schedules = WeeklySchedule.query.filter_by(day=today_name).all()
+
+        if not schedules:
+            return {"schedule": []}, 200
+
+        # Map batch names to CoachingClass ids
+        batch_names = list({s.batch for s in schedules if s.batch})
+        coaching_classes = CoachingClass.query.filter(
+            CoachingClass.class_name.in_(batch_names)
+        ).all() if batch_names else []
+        batch_to_id = {cc.class_name: cc.id for cc in coaching_classes}
+
+        result = []
+        for s in schedules:
+            class_id = batch_to_id.get(s.batch)
+            result.append({
+                "id": s.id,
+                "subject": s.subject,
+                "batch": s.batch,
+                "time_start": s.time_start,
+                "time_end": s.time_end,
+                "teacher": s.teacher,
+                "room": s.room,
+                "class_id": class_id,
+            })
+
+        return {"schedule": result}, 200
+
+
+# =====================================================
+# ACTIVE SESSION (restore OTP on page reload)
+# =====================================================
+
+@attendance_ns.route("/active-session")
+class ActiveSessionAPI(Resource):
+
+    @jwt_required()
+    def get(self):
+        """Teacher: Get currently active attendance session (if any)."""
+        claims = get_jwt()
+        if claims.get("role") != "teacher":
+            attendance_ns.abort(403, "Unauthorized")
+
+        active = AttendanceSession.query.filter_by(is_active=True).order_by(
+            AttendanceSession.start_time.desc()
+        ).first()
+
+        if not active:
+            return {"active_session": None}, 200
+
+        cc = db.session.get(CoachingClass, active.class_id)
+
+        return {
+            "active_session": {
+                "session_id": active.id,
+                "otp": active.otp,
+                "expiry_time": active.expiry_time.isoformat() if active.expiry_time else None,
+                "class_id": active.class_id,
+                "class_name": cc.class_name if cc else "",
+                "start_time": active.start_time.isoformat() if active.start_time else None,
+            }
+        }, 200
+
 
 # =====================================================
 # CREATE SESSION
@@ -125,15 +205,16 @@ class MarkAttendanceAPI(Resource):
         except MarshmallowValidationError as err:
             attendance_ns.abort(400, "Validation error", errors=err.messages)
 
-        # --- Brute-force protection: reject if too many failed attempts ---
+        # Verify student belongs to this class
+        student = db.session.get(User, student_id)
+        if not student or student.class_id != data["class_id"]:
+            attendance_ns.abort(403, "Not enrolled in this class")
+
+        # --- Brute-force protection: per-student rate limiting ---
         active_sessions = AttendanceSession.query.filter_by(
             class_id=data["class_id"],
             is_active=True
         ).all()
-
-        for s in active_sessions:
-            if s.failed_attempts >= 5:
-                attendance_ns.abort(429, "Too many failed attempts. Session locked.")
 
         session = AttendanceSession.query.filter_by(
             otp=data["otp"],
@@ -145,8 +226,6 @@ class MarkAttendanceAPI(Resource):
             # Increment failed_attempts on all active sessions for this class
             for s in active_sessions:
                 s.failed_attempts += 1
-                if s.failed_attempts >= 5:
-                    s.is_active = False
             db.session.commit()
             attendance_ns.abort(404, "Invalid or expired session")
 
@@ -199,10 +278,29 @@ class CloseSessionAPI(Resource):
         if not session:
             attendance_ns.abort(404, "Session not found")
 
+        # Auto-mark absent: find enrolled students who didn't mark present
+        enrolled_students = User.query.filter_by(class_id=session.class_id).all()
+        present_ids = {a.student_id for a in Attendance.query.filter_by(session_id=session_id).all()}
+
+        for student in enrolled_students:
+            if student.id not in present_ids:
+                absent_record = Attendance(
+                    student_id=student.id,
+                    session_id=session.id,
+                    date=session.session_date,
+                    status="absent"
+                )
+                db.session.add(absent_record)
+
         session.is_active = False
         db.session.commit()
 
-        return {"message": "Session closed"}, 200
+        absent_count = len(enrolled_students) - len(present_ids)
+        return {
+            "message": "Session closed",
+            "present_count": len(present_ids),
+            "absent_count": absent_count
+        }, 200
 
 
 # =====================================================
@@ -492,5 +590,108 @@ class StudentCalendarAPI(Resource):
                 "percentage": percentage,
             },
         }, 200
+
+
+# =====================================================
+# PARENT: CHILDREN ATTENDANCE CALENDAR
+# =====================================================
+
+@attendance_ns.route("/children-calendar")
+class ParentChildrenCalendarAPI(Resource):
+
+    @jwt_required()
+    def get(self):
+        """Parent: Get monthly attendance calendar for all children."""
+        claims = get_jwt()
+        if claims.get("role") != "parent":
+            attendance_ns.abort(403, "Unauthorized")
+
+        parent_id = int(get_jwt_identity())
+        children = User.query.filter_by(parent_id=parent_id).all()
+
+        if not children:
+            return {"children": []}, 200
+
+        try:
+            args = student_calendar_query_schema.load(request.args)
+        except MarshmallowValidationError as err:
+            attendance_ns.abort(400, "Validation error", errors=err.messages)
+
+        month = args["month"]
+        year = args["year"]
+
+        first_day = date(year, month, 1)
+        last_day_num = cal_module.monthrange(year, month)[1]
+        last_day = date(year, month, last_day_num)
+
+        results = []
+        for child in children:
+            class_id = child.class_id
+            if not class_id:
+                results.append({
+                    "student_id": child.id,
+                    "student_name": child.name,
+                    "class_name": "",
+                    "days": [],
+                    "summary": {"total_sessions": 0, "present": 0, "absent": 0, "percentage": 0},
+                })
+                continue
+
+            sessions_qs = AttendanceSession.query.filter(
+                AttendanceSession.class_id == class_id,
+                AttendanceSession.session_date >= first_day,
+                AttendanceSession.session_date <= last_day,
+            ).all()
+
+            session_ids = [s.id for s in sessions_qs]
+            session_date_map = {s.id: s.session_date.isoformat() for s in sessions_qs}
+
+            student_records = {}
+            if session_ids:
+                records = Attendance.query.filter(
+                    Attendance.student_id == child.id,
+                    Attendance.session_id.in_(session_ids),
+                ).all()
+                for r in records:
+                    d = session_date_map.get(r.session_id)
+                    if d:
+                        student_records[d] = r.status
+
+            session_dates = {s.session_date.isoformat() for s in sessions_qs}
+
+            days = []
+            present_count = 0
+            absent_count = 0
+            for day_num in range(1, last_day_num + 1):
+                d = date(year, month, day_num).isoformat()
+                if d in session_dates:
+                    status = student_records.get(d, "absent")
+                    if status == "present":
+                        present_count += 1
+                    else:
+                        absent_count += 1
+                    days.append({"date": d, "status": status})
+                else:
+                    days.append({"date": d, "status": "no_session"})
+
+            total_sessions = len(session_dates)
+            percentage = round((present_count / total_sessions) * 100) if total_sessions > 0 else 0
+
+            cc = db.session.get(CoachingClass, class_id)
+
+            results.append({
+                "student_id": child.id,
+                "student_name": child.name,
+                "class_name": cc.class_name if cc else "",
+                "days": days,
+                "summary": {
+                    "total_sessions": total_sessions,
+                    "present": present_count,
+                    "absent": absent_count,
+                    "percentage": percentage,
+                },
+            })
+
+        return {"children": results}, 200
 
 

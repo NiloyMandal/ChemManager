@@ -9,6 +9,7 @@ import {
   Loader2,
   AlertCircle,
   ExternalLink,
+  FlaskConical,
 } from "lucide-react";
 import { Modal } from "@/components/admin/Modals";
 
@@ -17,8 +18,11 @@ type Model3D = {
   name: string;
   type: string;
   description: string;
-  file_url: string;
+  file_url?: string;
   uploaded_by: number;
+  formula?: string;
+  atoms_data?: Array<{ elem: string; pos: [number, number, number] }>;
+  bonds_data?: Array<[number, number]>;
 };
 
 export function ModelsModule({
@@ -39,7 +43,11 @@ export function ModelsModule({
     type: "molecule",
     description: "",
     file_url: "",
+    formula: "",
+    atoms_json: "",
+    bonds_json: "",
   });
+  const [jsonError, setJsonError] = useState<string | null>(null);
 
   const headers = useMemo(
     () => (token ? { Authorization: `Bearer ${token}` } : {}),
@@ -68,16 +76,45 @@ export function ModelsModule({
 
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault();
+    setJsonError(null);
+
+    // Parse atoms/bonds JSON
+    let atoms_data = null;
+    let bonds_data = null;
+    try {
+      if (form.atoms_json.trim()) {
+        atoms_data = JSON.parse(form.atoms_json);
+        if (!Array.isArray(atoms_data)) throw new Error("atoms must be an array");
+      }
+      if (form.bonds_json.trim()) {
+        bonds_data = JSON.parse(form.bonds_json);
+        if (!Array.isArray(bonds_data)) throw new Error("bonds must be an array");
+      }
+    } catch (err) {
+      setJsonError(err instanceof Error ? err.message : "Invalid JSON");
+      return;
+    }
+
     setSaving(true);
     try {
+      const payload: Record<string, unknown> = {
+        name: form.name,
+        model_type: form.type,
+        description: form.description || undefined,
+      };
+      if (form.file_url) payload.file_url = form.file_url;
+      if (form.formula) payload.formula = form.formula;
+      if (atoms_data) payload.atoms_data = atoms_data;
+      if (bonds_data) payload.bonds_data = bonds_data;
+
       const res = await fetch("/backend/api/models", {
         method: "POST",
         headers: { ...headers, "Content-Type": "application/json" },
-        body: JSON.stringify(form),
+        body: JSON.stringify(payload),
       });
       if (!res.ok) throw new Error("Upload failed");
       setModalOpen(false);
-      setForm({ name: "", type: "molecule", description: "", file_url: "" });
+      setForm({ name: "", type: "molecule", description: "", file_url: "", formula: "", atoms_json: "", bonds_json: "" });
       showToast("✅ 3D model uploaded");
       fetchModels();
     } catch {
@@ -168,6 +205,19 @@ export function ModelsModule({
                 </p>
               )}
 
+              {m.formula && (
+                <p className="text-xs text-slate-500">
+                  <span className="font-medium">Formula:</span> {m.formula}
+                </p>
+              )}
+
+              {m.atoms_data && (
+                <div className="flex items-center gap-2 text-xs text-slate-500">
+                  <FlaskConical className="w-3 h-3" />
+                  {m.atoms_data.length} atoms · {m.bonds_data?.length ?? 0} bonds
+                </div>
+              )}
+
               {m.file_url && (
                 <a
                   href={m.file_url}
@@ -206,6 +256,19 @@ export function ModelsModule({
 
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">
+              Formula
+            </label>
+            <input
+              type="text"
+              value={form.formula}
+              onChange={(e) => setForm((f) => ({ ...f, formula: e.target.value }))}
+              placeholder="e.g. C₆H₆"
+              className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">
               Type
             </label>
             <select
@@ -222,11 +285,48 @@ export function ModelsModule({
 
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">
-              File URL (.glb / .gltf / .obj){" "}
-              <span className="text-red-500">*</span>
+              Atoms Data (JSON)
+            </label>
+            <textarea
+              rows={4}
+              value={form.atoms_json}
+              onChange={(e) => setForm((f) => ({ ...f, atoms_json: e.target.value }))}
+              placeholder={'[{"elem": "O", "pos": [0, 0, 0]}, {"elem": "H", "pos": [0.75, -0.47, 0]}]'}
+              className="w-full px-3 py-2 border rounded-lg text-sm font-mono focus:ring-2 focus:ring-indigo-500 focus:outline-none resize-none"
+            />
+            <p className="text-xs text-slate-400 mt-1">
+              Array of {`{elem, pos: [x, y, z]}`} objects
+            </p>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">
+              Bonds Data (JSON)
+            </label>
+            <textarea
+              rows={3}
+              value={form.bonds_json}
+              onChange={(e) => setForm((f) => ({ ...f, bonds_json: e.target.value }))}
+              placeholder={"[[0, 1], [0, 2]]"}
+              className="w-full px-3 py-2 border rounded-lg text-sm font-mono focus:ring-2 focus:ring-indigo-500 focus:outline-none resize-none"
+            />
+            <p className="text-xs text-slate-400 mt-1">
+              Array of [startAtomIndex, endAtomIndex] pairs
+            </p>
+          </div>
+
+          {jsonError && (
+            <div className="flex items-center gap-2 p-2 bg-red-50 border border-red-200 rounded-lg text-red-700 text-xs">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              {jsonError}
+            </div>
+          )}
+
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">
+              File URL (optional)
             </label>
             <input
-              required
               type="url"
               value={form.file_url}
               onChange={(e) =>

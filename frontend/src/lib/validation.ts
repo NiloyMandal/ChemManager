@@ -12,6 +12,7 @@ export const LoginSchema = z.object({
 export const RegisterSchema = LoginSchema.extend({
   fullName: z.string().min(2, "Full name must be at least 2 characters"),
   role: z.enum(["STUDENT", "PARENT"]).default("STUDENT"),
+  contactNumber: z.string().min(7, "Contact number must be at least 7 characters").max(20, "Contact number must be at most 20 characters"),
 });
 
 export const ProfileUpdateSchema = z.object({

@@ -26,10 +26,18 @@ type AssignmentSummary = {
   title: string;
   level: number;
   deadline: string | null;
+  allow_multiple_attempts?: boolean;
+  attempted?: boolean;
 };
 type Option = { id: number; option_text: string };
 type Question = { id: number; text: string; options: Option[] };
-type Assignment = AssignmentSummary & { questions: Question[] };
+type Assignment = AssignmentSummary & {
+  questions: Question[];
+  has_attempted?: boolean;
+  previous_score?: number;
+  previous_max_score?: number;
+  previous_percentage?: number;
+};
 type AttemptResult = { correct: boolean; score: number };
 
 const LEVELS = [1, 2, 3, 4, 5];
@@ -318,11 +326,19 @@ export default function AssignmentsPage() {
   }, [status, selectedLevel, fetchPerformance, fetchAssignments]);
 
   const openAssignment = async (id: number) => {
+    // Already attempted — don't open quiz
+    const summary = assignments.find((a) => a.id === id);
+    if (summary?.attempted) return;
+
     setQuizLoading(true);
     setQuizDone(null);
     try {
       const res = await fetch(`/backend/api/assignments/${id}`, { headers });
-      if (res.ok) setActiveAssignment(await res.json());
+      if (res.ok) {
+        const data: Assignment = await res.json();
+        if (data.has_attempted) return;
+        setActiveAssignment(data);
+      }
     } finally {
       setQuizLoading(false);
     }
@@ -332,6 +348,7 @@ export default function AssignmentsPage() {
     setActiveAssignment(null);
     setQuizDone({ score, total });
     fetchPerformance();
+    fetchAssignments(selectedLevel);
   };
 
   // ── Quiz Result Screen ───────────────────────────────────────────────────
@@ -457,7 +474,10 @@ export default function AssignmentsPage() {
           </div>
         ) : (
           <div className="space-y-4">
-            {assignments.map((a) => (
+            {assignments.map((a) => {
+              const attempted = a.attempted ?? false;
+              const disabled = attempted;
+              return (
               <div
                 key={a.id}
                 className="bg-white rounded-2xl border shadow-sm p-5 flex items-center justify-between gap-4 hover:shadow-md transition">
@@ -474,6 +494,11 @@ export default function AssignmentsPage() {
                         className={`text-xs px-2 py-0.5 rounded-full font-bold ${LEVEL_COLORS[a.level]}`}>
                         {LEVEL_LABELS[a.level]}
                       </span>
+                      {attempted && (
+                        <span className="text-xs px-2 py-0.5 rounded-full font-bold bg-green-100 text-green-700">
+                          Completed
+                        </span>
+                      )}
                       {a.deadline && (
                         <span className="text-xs text-slate-400">
                           Due:{" "}
@@ -486,19 +511,22 @@ export default function AssignmentsPage() {
                     </div>
                   </div>
                 </div>
-                <button
-                  onClick={() => openAssignment(a.id)}
-                  disabled={quizLoading}
-                  className="shrink-0 flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-bold hover:bg-indigo-700 disabled:opacity-50">
-                  {quizLoading ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <ChevronRight className="w-4 h-4" />
-                  )}
-                  Start
-                </button>
+                {!disabled && (
+                  <button
+                    onClick={() => openAssignment(a.id)}
+                    disabled={quizLoading}
+                    className="shrink-0 flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold disabled:opacity-50 bg-indigo-600 text-white hover:bg-indigo-700">
+                    {quizLoading ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <ChevronRight className="w-4 h-4" />
+                    )}
+                    Start
+                  </button>
+                )}
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

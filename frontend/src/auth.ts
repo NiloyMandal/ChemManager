@@ -50,7 +50,11 @@ export const { auth, signIn, signOut, handlers } = NextAuth({
           };
           
           const backendRole = data.role.toLowerCase();
-          const frontendRole = roleMapping[backendRole] || "STUDENT";
+          const frontendRole = roleMapping[backendRole];
+
+          if (!frontendRole) {
+            return null; // Deny auth for unknown roles
+          }
 
           return {
             id: String(data.id),

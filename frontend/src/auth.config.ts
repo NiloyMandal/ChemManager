@@ -24,6 +24,18 @@ export const authConfig = {
         if (user.token) {
           token.backendToken = user.token;
         }
+        // Store backend token issue time for expiry tracking (24h)
+        token.backendTokenIssuedAt = Date.now();
+      }
+      // Check if backend token has expired (24 hours)
+      if (token.backendTokenIssuedAt) {
+        const elapsed = Date.now() - (token.backendTokenIssuedAt as number);
+        const twentyFourHours = 24 * 60 * 60 * 1000;
+        if (elapsed > twentyFourHours) {
+          // Token expired — clear it
+          token.backendToken = undefined;
+          token.role = undefined;
+        }
       }
       return token;
     },

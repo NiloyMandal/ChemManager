@@ -39,6 +39,7 @@ class FeeSummarySchema(Schema):
     due_date = fields.DateTime()
     is_overdue = fields.Boolean()
     created_at = fields.DateTime()
+    last_payment_date = fields.DateTime()
 
 
 class FeeDetailSchema(FeeSummarySchema):

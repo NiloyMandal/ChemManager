@@ -41,4 +41,8 @@ class User(db.Model):
     coaching_class = db.relationship("CoachingClass", back_populates="students")
 
     def has_role(self, role_name):
-        return self.role and self.role.name == role_name
+        return self.role and self.role.name == role_name
+
+    @property
+    def class_name(self):
+        return self.coaching_class.class_name if self.coaching_class else None

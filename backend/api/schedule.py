@@ -1,6 +1,7 @@
 from flask import request
 from flask_restx import Namespace, Resource, fields
 from flask_jwt_extended import jwt_required, get_jwt, get_jwt_identity
+from marshmallow import ValidationError as MarshmallowValidationError
 
 from extensions import db
 from models.schedule import WeeklySchedule
@@ -97,7 +98,10 @@ class ScheduleListAPI(Resource):
         if get_jwt().get("role") != "teacher":
             schedule_ns.abort(403, "Only tutor allowed")
 
-        data = create_schema.load(request.get_json())
+        try:
+            data = create_schema.load(request.get_json())
+        except MarshmallowValidationError as err:
+            schedule_ns.abort(400, "Validation error", errors=err.messages)
         if data["day"] not in VALID_DAYS:
             schedule_ns.abort(400, f"Invalid day. Must be one of: {', '.join(sorted(VALID_DAYS))}")
 
@@ -125,7 +129,9 @@ class ScheduleEntryAPI(Resource):
         if get_jwt().get("role") != "teacher":
             schedule_ns.abort(403, "Only tutor allowed")
 
-        entry = WeeklySchedule.query.get_or_404(entry_id)
+        entry = db.session.get(WeeklySchedule, entry_id)
+        if not entry:
+            schedule_ns.abort(404, "Schedule entry not found")
         data = request.get_json()
 
         for field in ("day", "time_start", "time_end", "subject", "batch", "teacher", "room", "meeting_link"):
@@ -143,7 +149,9 @@ class ScheduleEntryAPI(Resource):
         if get_jwt().get("role") != "teacher":
             schedule_ns.abort(403, "Only tutor allowed")
 
-        entry = WeeklySchedule.query.get_or_404(entry_id)
+        entry = db.session.get(WeeklySchedule, entry_id)
+        if not entry:
+            schedule_ns.abort(404, "Schedule entry not found")
         db.session.delete(entry)
         db.session.commit()
         return {"message": "Schedule entry deleted"}, 200

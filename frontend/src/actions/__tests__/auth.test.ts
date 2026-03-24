@@ -80,24 +80,25 @@ describe("register action", () => {
     ) as any;
   });
 
-  it("registers and auto-signs in on success", async () => {
-    vi.mocked(signIn).mockResolvedValue("Success");
+  it("registers and returns Success without auto-sign-in", async () => {
     const fd = makeFormData({
       email: "new@study.com",
       password: "secure123",
       fullName: "New Student",
       role: "STUDENT",
+      contactNumber: "9876543210",
     });
 
-    await register(undefined, fd);
+    const result = await register(undefined, fd);
 
     // Should have called backend register endpoint
     expect(global.fetch).toHaveBeenCalledTimes(1);
     const [fetchUrl] = (global.fetch as any).mock.calls[0];
     expect(fetchUrl).toContain("/api/auth/register");
 
-    // Should auto-sign-in after registration
-    expect(signIn).toHaveBeenCalled();
+    // Should NOT auto-sign-in — user must log in manually
+    expect(signIn).not.toHaveBeenCalled();
+    expect(result).toBe("Success");
   });
 
   it("returns error message when backend rejects registration", async () => {
@@ -112,6 +113,7 @@ describe("register action", () => {
       password: "secure123",
       fullName: "Dup User",
       role: "STUDENT",
+      contactNumber: "9876543210",
     });
 
     const result = await register(undefined, fd);

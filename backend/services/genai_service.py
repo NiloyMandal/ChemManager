@@ -49,6 +49,16 @@ def _extract_json_block(text: str) -> Dict[str, Any]:
     raise ValueError("Could not parse JSON from GenAI response")
 
 
+def _sanitize_user_input(text: str) -> str:
+    """Strip potential prompt injection patterns from user input."""
+    if not isinstance(text, str):
+        return str(text)
+    # Remove common prompt injection markers
+    for marker in ["```", "---", "===", "SYSTEM:", "INSTRUCTION:", "IGNORE PREVIOUS"]:
+        text = text.replace(marker, "")
+    return text.strip()
+
+
 def generate_weekly_plan(payload: Dict[str, Any]) -> Dict[str, Any]:
     token = os.getenv("AIPIPE_TOKEN")
     model = os.getenv("GENAI_MODEL", "gemini-2.0-flash")
@@ -57,6 +67,19 @@ def generate_weekly_plan(payload: Dict[str, Any]) -> Dict[str, Any]:
         raise RuntimeError("AIPIPE_TOKEN is not configured")
 
     url = f"https://aipipe.org/geminiv1beta/models/{model}:generateContent"
+
+    # Sanitize user-provided fields before embedding in prompt
+    sanitized_payload = {}
+    for key, value in payload.items():
+        if isinstance(value, str):
+            sanitized_payload[key] = _sanitize_user_input(value)
+        elif isinstance(value, dict):
+            sanitized_payload[key] = {
+                k: _sanitize_user_input(v) if isinstance(v, str) else v
+                for k, v in value.items()
+            }
+        else:
+            sanitized_payload[key] = value
 
     prompt = f"""
 You are an academic planning assistant.
@@ -83,7 +106,7 @@ Prioritize:
 - Available hours
 
 Student Data:
-{json.dumps(payload, indent=2)}
+{json.dumps(sanitized_payload, indent=2)}
 """
 
     body = {

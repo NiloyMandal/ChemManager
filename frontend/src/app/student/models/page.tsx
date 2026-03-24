@@ -23,6 +23,9 @@ const MoleculeViewer = dynamic(() => import("@/components/MoleculeViewer"), {
   ),
 });
 
+// Import APIMolecule type for passing to viewer
+import type { APIMolecule } from "@/components/MoleculeViewer";
+
 function ViewerErrorFallback() {
   return (
     <div className="flex flex-col items-center justify-center h-[500px] gap-3 text-slate-500 bg-slate-50 rounded-2xl">
@@ -43,7 +46,10 @@ type Model3D = {
   type: string;
   model_type?: string;
   description?: string;
-  file_url: string;
+  file_url?: string;
+  formula?: string;
+  atoms_data?: Array<{ elem: string; pos: [number, number, number] }>;
+  bonds_data?: Array<[number, number]>;
 };
 
 type Tab = "viewer" | "library";
@@ -55,11 +61,12 @@ export default function StudentModelsPage() {
 
   const [activeTab, setActiveTab] = useState<Tab>("viewer");
   const [models, setModels] = useState<Model3D[]>([]);
+  const [viewerMolecules, setViewerMolecules] = useState<APIMolecule[]>([]);
   const [selected, setSelected] = useState<Model3D | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const headers = useMemo(() => (token ? { Authorization: `Bearer ${token}` } : {}), [token]);
+  const headers = useMemo(() => (token ? { Authorization: `Bearer ${token}` } : {} as Record<string, string>), [token]);
 
   const loadModels = useCallback(async () => {
     if (!token) return;
@@ -84,6 +91,22 @@ export default function StudentModelsPage() {
   useEffect(() => {
     if (activeTab === "library") loadModels();
   }, [activeTab, loadModels]);
+
+  // Fetch molecules for the 3D viewer
+  useEffect(() => {
+    if (!token) return;
+    fetch("/backend/api/models/all", { headers })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.models) {
+          const mols = data.models.filter(
+            (m: Model3D) => m.atoms_data && m.atoms_data.length > 0
+          );
+          setViewerMolecules(mols);
+        }
+      })
+      .catch(() => {});
+  }, [token, headers]);
 
   const openDetails = async (id: number) => {
     if (!token) return;
@@ -145,7 +168,7 @@ export default function StudentModelsPage() {
         {activeTab === "viewer" && (
           <div className="bg-white rounded-2xl border shadow-sm overflow-hidden">
             <ErrorBoundary fallback={<ViewerErrorFallback />}>
-              <MoleculeViewer />
+              <MoleculeViewer molecules={viewerMolecules} />
             </ErrorBoundary>
           </div>
         )}
@@ -216,14 +239,30 @@ export default function StudentModelsPage() {
                     {selected.description}
                   </p>
                 )}
-                <a
-                  href={selected.file_url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 text-indigo-600 text-sm font-medium hover:underline">
-                  <ExternalLink className="w-4 h-4" />
-                  Open model URL
-                </a>
+                {selected.formula && (
+                  <p className="text-sm text-slate-600">
+                    <span className="font-medium">Formula:</span>{" "}
+                    {selected.formula}
+                  </p>
+                )}
+                {selected.atoms_data && (
+                  <p className="text-sm text-slate-600">
+                    <span className="font-medium">Atoms:</span>{" "}
+                    {selected.atoms_data.length} &nbsp;
+                    <span className="font-medium">Bonds:</span>{" "}
+                    {selected.bonds_data?.length ?? 0}
+                  </p>
+                )}
+                {selected.file_url && (
+                  <a
+                    href={selected.file_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 text-indigo-600 text-sm font-medium hover:underline">
+                    <ExternalLink className="w-4 h-4" />
+                    Open model URL
+                  </a>
+                )}
               </div>
             )}
           </div>
