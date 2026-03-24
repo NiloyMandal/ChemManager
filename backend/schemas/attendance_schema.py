@@ -14,6 +14,7 @@ class MarkAttendanceSchema(Schema):
         required=True,
         validate=validate.Range(min=100000, max=999999)
     )
+    class_id = fields.Integer(required=True)
 
 
 

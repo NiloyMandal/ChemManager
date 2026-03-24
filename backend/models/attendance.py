@@ -19,6 +19,7 @@ class AttendanceSession(db.Model):
     otp = db.Column(db.Integer, nullable=False)
 
     is_active = db.Column(db.Boolean, default=True)
+    failed_attempts = db.Column(db.Integer, default=0)
 
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
 

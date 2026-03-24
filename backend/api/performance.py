@@ -1,7 +1,8 @@
 from flask_restx import Namespace, Resource, fields
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 
-from models import Performance
+from extensions import db
+from models import User, Performance
 from schemas.performance_schema import PerformanceResponseSchema, PerformanceListSchema
 
 performance_ns = Namespace("performance", description="Performance APIs")
@@ -63,8 +64,6 @@ class ViewPerformanceAPI(Resource):
         - Parent → all children
         """
 
-        from models import User, Performance
-
         jwt_data = get_jwt()
         role = jwt_data.get("role")
         user_id = int(get_jwt_identity())
@@ -73,7 +72,7 @@ class ViewPerformanceAPI(Resource):
         # STUDENT → Return Single Performance
         # =====================================================================
         if role == "student":
-            performance = Performance.query.get(user_id)
+            performance = db.session.get(Performance, user_id)
 
             if not performance:
                 # Return default values if no performance record exists
@@ -117,4 +116,4 @@ class ViewPerformanceAPI(Resource):
         # =====================================================================
         # OTHER ROLES → Forbidden
         # =====================================================================
-        return {"message": "Unauthorized"}, 403
+        performance_ns.abort(403, "Unauthorized")

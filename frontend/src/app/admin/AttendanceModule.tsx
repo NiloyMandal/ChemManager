@@ -177,7 +177,7 @@ export function AttendanceModule({
       <div>
         <h2 className="text-2xl font-bold text-slate-800">Attendance</h2>
         <p className="text-slate-500 text-sm">
-          Start a session to generate an otp students use to mark themselves
+          Start a session to generate an OTP students use to mark themselves
           present.
         </p>
       </div>
@@ -238,10 +238,10 @@ export function AttendanceModule({
             </button>
           </div>
 
-          {/* otp display */}
+          {/* OTP display */}
           <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-5 text-center">
             <p className="text-xs text-indigo-500 mb-2 uppercase tracking-wide font-medium">
-              otp (share with students)
+              OTP (share with students)
             </p>
             <code className="text-lg font-mono font-bold text-indigo-800 break-all">
               {activeSession.otp}

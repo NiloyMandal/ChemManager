@@ -68,7 +68,7 @@ class UploadModelAPI(Resource):
     def post(self):
 
         if get_jwt().get("role") != "teacher":
-            return {"message": "Unauthorized"}, 403
+            model_ns.abort(403, "Unauthorized")
 
         data = upload_schema.load(request.get_json())
 
@@ -113,9 +113,9 @@ class ModelAPI(Resource):
     @jwt_required()
     def get(self, model_id):
 
-        model = Model3D.query.get(model_id)
+        model = db.session.get(Model3D, model_id)
         if not model:
-            return {"message": "Model not found"}, 404
+            model_ns.abort(404, "Model not found")
 
         return model_schema.dump(model), 200
 
@@ -127,11 +127,11 @@ class ModelAPI(Resource):
     def delete(self, model_id):
 
         if get_jwt().get("role") != "teacher":
-            return {"message": "Unauthorized"}, 403
+            model_ns.abort(403, "Unauthorized")
 
-        model = Model3D.query.get(model_id)
+        model = db.session.get(Model3D, model_id)
         if not model:
-            return {"message": "Model not found"}, 404
+            model_ns.abort(404, "Model not found")
 
         db.session.delete(model)
         db.session.commit()

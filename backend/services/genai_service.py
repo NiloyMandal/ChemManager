@@ -8,29 +8,55 @@ from urllib import request, error
 def _extract_json_block(text: str) -> Dict[str, Any]:
     text = text.strip()
 
+    # 1. Try direct parse if text looks like raw JSON
     if text.startswith("{") and text.endswith("}"):
-        return json.loads(text)
+        try:
+            return json.loads(text)
+        except json.JSONDecodeError:
+            pass
 
-    fenced = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, flags=re.DOTALL)
-    if fenced:
-        return json.loads(fenced.group(1))
+    # 2. Try ```json fences first (most specific)
+    for match in re.finditer(r"```json\s*(.*?)\s*```", text, flags=re.DOTALL):
+        block = match.group(1).strip()
+        start_b = block.find("{")
+        end_b = block.rfind("}")
+        if start_b != -1 and end_b != -1 and end_b > start_b:
+            try:
+                return json.loads(block[start_b : end_b + 1])
+            except json.JSONDecodeError:
+                continue
 
+    # 3. Try generic ``` fences
+    for match in re.finditer(r"```\s*(.*?)\s*```", text, flags=re.DOTALL):
+        block = match.group(1).strip()
+        start_b = block.find("{")
+        end_b = block.rfind("}")
+        if start_b != -1 and end_b != -1 and end_b > start_b:
+            try:
+                return json.loads(block[start_b : end_b + 1])
+            except json.JSONDecodeError:
+                continue
+
+    # 4. Try extracting JSON object from raw text
     start = text.find("{")
     end = text.rfind("}")
     if start != -1 and end != -1 and end > start:
-        return json.loads(text[start : end + 1])
+        try:
+            return json.loads(text[start : end + 1])
+        except json.JSONDecodeError:
+            pass
 
     raise ValueError("Could not parse JSON from GenAI response")
 
 
 def generate_weekly_plan(payload: Dict[str, Any]) -> Dict[str, Any]:
-    api_key = os.getenv("GENAI_API_KEY")
+    token = os.getenv("AIPIPE_TOKEN")
     model = os.getenv("GENAI_MODEL", "gemini-2.0-flash")
 
-    if not api_key:
-        raise RuntimeError("GENAI_API_KEY is not configured")
+    if not token:
+        raise RuntimeError("AIPIPE_TOKEN is not configured")
 
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+    url = f"https://aipipe.org/geminiv1beta/models/{model}:generateContent"
 
     prompt = f"""
 You are an academic planning assistant.
@@ -73,7 +99,11 @@ Student Data:
     req = request.Request(
         url,
         data=json.dumps(body).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {token}",
+            "User-Agent": "ChemMastery/1.0",
+        },
         method="POST",
     )
 

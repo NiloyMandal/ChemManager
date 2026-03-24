@@ -69,7 +69,7 @@ class CreateDoubtAPI(Resource):
     def post(self):
 
         if get_jwt().get("role") != "student":
-            return {"message": "Only students can post doubts"}, 403
+            doubt_ns.abort(403, "Only students can post doubts")
 
         data = create_schema.load(request.get_json())
 
@@ -98,7 +98,7 @@ class ViewPendingDoubtsAPI(Resource):
     def get(self):
 
         if get_jwt().get("role") != "teacher":
-            return {"message": "Only tutor allowed"}, 403
+            doubt_ns.abort(403, "Only tutor allowed")
 
         doubts = Doubt.query.filter_by(status="pending").all()
 
@@ -125,12 +125,12 @@ class ReplyDoubtAPI(Resource):
     def put(self, doubt_id):
 
         if get_jwt().get("role") != "teacher":
-            return {"message": "Only tutor allowed"}, 403
+            doubt_ns.abort(403, "Only tutor allowed")
 
-        doubt = Doubt.query.get(doubt_id)
+        doubt = db.session.get(Doubt, doubt_id)
 
         if not doubt:
-            return {"message": "Doubt not found"}, 404
+            doubt_ns.abort(404, "Doubt not found")
 
         data = reply_schema.load(request.get_json())
 
@@ -157,7 +157,7 @@ class ViewMyDoubtsAPI(Resource):
     def get(self):
 
         if get_jwt().get("role") != "student":
-            return {"message": "Only students allowed"}, 403
+            doubt_ns.abort(403, "Only students allowed")
 
         doubts = Doubt.query.filter_by(
             student_id=int(get_jwt_identity())

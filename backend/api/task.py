@@ -1,9 +1,11 @@
 import json
+import logging
 from datetime import date, datetime, time, timedelta, timezone
 
 from flask import request
 from flask_jwt_extended import get_jwt, get_jwt_identity, jwt_required
 from flask_restx import Namespace, Resource, fields
+from marshmallow import ValidationError
 from sqlalchemy import func, or_
 
 from extensions import db
@@ -102,14 +104,17 @@ class WeeklyPlanAPI(Resource):
     def post(self):
         claims = get_jwt()
         if claims.get("role") != "student":
-            return {"message": "Only students can generate weekly plans"}, 403
+            task_ns.abort(403, "Only students can generate weekly plans")
 
         student_id = int(get_jwt_identity())
-        student = User.query.get(student_id)
+        student = db.session.get(User, student_id)
         if not student:
-            return {"message": "Student not found"}, 404
+            task_ns.abort(404, "Student not found")
 
-        data = create_schema.load(request.get_json() or {})
+        try:
+            data = create_schema.load(request.get_json() or {})
+        except ValidationError as err:
+            task_ns.abort(400, "Validation error", errors=err.messages)
 
         week_start, week_end = _get_week_range(data.get("week_start"))
 
@@ -146,8 +151,9 @@ class WeeklyPlanAPI(Resource):
 
         try:
             ai_result = generate_weekly_plan(genai_input)
-        except Exception as exc:
-            return {"message": f"Failed to generate plan: {str(exc)}"}, 500
+        except Exception:
+            logging.getLogger(__name__).exception("AI plan generation failed")
+            task_ns.abort(500, "Failed to generate study plan. Please try again later.")
 
         weekly_plan = ai_result.get("weekly_plan", {})
         raw_text = ai_result.get("raw_text")
@@ -210,7 +216,7 @@ class LatestWeeklyPlanAPI(Resource):
     def get(self):
         claims = get_jwt()
         if claims.get("role") != "student":
-            return {"message": "Only students can view weekly plans"}, 403
+            task_ns.abort(403, "Only students can view weekly plans")
 
         student_id = int(get_jwt_identity())
         task_obj = (
@@ -220,7 +226,7 @@ class LatestWeeklyPlanAPI(Resource):
         )
 
         if not task_obj:
-            return {"message": "No weekly plan found"}, 404
+            task_ns.abort(404, "No weekly plan found")
 
         parsed = {}
         if task_obj.task_description:

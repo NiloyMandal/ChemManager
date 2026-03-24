@@ -93,7 +93,7 @@ class AnnouncementListAPI(Resource):
                 Announcement.created_at.desc()
             ).all()
         elif role == "student":
-            user = User.query.get(user_id)
+            user = db.session.get(User, user_id)
             batch_id = user.class_id if user else None
             anns = Announcement.query.filter(
                 db.or_(
@@ -102,7 +102,7 @@ class AnnouncementListAPI(Resource):
                 )
             ).order_by(Announcement.created_at.desc()).all()
         elif role == "parent":
-            parent = User.query.get(user_id)
+            parent = db.session.get(User, user_id)
             child_batch_ids = [
                 c.class_id for c in (parent.children if parent else []) if c.class_id
             ]
@@ -126,15 +126,15 @@ class AnnouncementListAPI(Resource):
         """Create a new announcement (teacher only)."""
         jwt_data = get_jwt()
         if jwt_data.get("role") != "teacher":
-            return {"message": "Only teachers can create announcements"}, 403
+            announcement_ns.abort(403, "Only teachers can create announcements")
 
         data = create_schema.load(request.json)
 
         # Validate batch_id if provided
         if data.get("batch_id"):
-            batch = CoachingClass.query.get(data["batch_id"])
+            batch = db.session.get(CoachingClass, data["batch_id"])
             if not batch:
-                return {"message": "Batch not found"}, 404
+                announcement_ns.abort(404, "Batch not found")
 
         ann = Announcement(
             title=data["title"],
@@ -162,11 +162,11 @@ class AnnouncementDetailAPI(Resource):
         """Delete an announcement (teacher only)."""
         jwt_data = get_jwt()
         if jwt_data.get("role") != "teacher":
-            return {"message": "Only teachers can delete announcements"}, 403
+            announcement_ns.abort(403, "Only teachers can delete announcements")
 
-        ann = Announcement.query.get(ann_id)
+        ann = db.session.get(Announcement, ann_id)
         if not ann:
-            return {"message": "Announcement not found"}, 404
+            announcement_ns.abort(404, "Announcement not found")
 
         db.session.delete(ann)
         db.session.commit()
