@@ -154,3 +154,88 @@ Student Data:
         "weekly_plan": candidate.get("weekly_plan", {}),
         "raw_text": candidate.get("raw_text"),
     }
+
+
+def generate_assignment_content(payload: Dict[str, Any]) -> Dict[str, Any]:
+    token = os.getenv("AIPIPE_TOKEN")
+    model = os.getenv("GENAI_MODEL", "gemini-2.0-flash")
+
+    if not token:
+        raise RuntimeError("AIPIPE_TOKEN is not configured")
+
+    url = f"https://aipipe.org/geminiv1beta/models/{model}:generateContent"
+
+    prompt = f"""
+You are an expert educator.
+
+Generate a multiple-choice assignment in STRICT JSON format.
+
+Return ONLY JSON in this format:
+{{
+  "questions": [
+    {{
+      "text": "question text",
+      "marks": 1,
+      "negative_marks": 0,
+      "options": [
+        {{"option_text": "option1", "is_correct": false}},
+        {{"option_text": "option2", "is_correct": true}},
+        {{"option_text": "option3", "is_correct": false}},
+        {{"option_text": "option4", "is_correct": false}}
+      ]
+    }}
+  ]
+}}
+
+Rules:
+- Each question must have exactly 4 options
+- Only ONE correct option
+- Difficulty level must match
+- Questions must be clear and non-ambiguous
+
+Input:
+{json.dumps(payload, indent=2)}
+"""
+
+    body = {
+        "contents": [
+            {
+                "parts": [{"text": prompt}]
+            }
+        ]
+    }
+
+    req = request.Request(
+        url,
+        data=json.dumps(body).encode("utf-8"),
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {token}",
+            "User-Agent": "ChemMastery/1.0",
+        },
+        method="POST",
+    )
+
+    try:
+        with request.urlopen(req, timeout=60) as resp:
+            raw = resp.read().decode("utf-8")
+    except error.HTTPError as exc:
+        raise RuntimeError(f"Gemini HTTP error: {exc.code}") from exc
+    except error.URLError as exc:
+        raise RuntimeError(f"Gemini connection error: {exc.reason}") from exc
+
+    parsed = json.loads(raw)
+
+    try:
+        text_output = parsed["candidates"][0]["content"]["parts"][0]["text"]
+    except (KeyError, IndexError):
+        raise RuntimeError("Invalid Gemini response format")
+
+    candidate = _extract_json_block(text_output)
+
+    if "questions" not in candidate:
+        raise RuntimeError("GenAI response missing questions")
+
+    return {
+        "questions": candidate.get("questions", [])
+    }

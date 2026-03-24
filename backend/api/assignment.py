@@ -2,6 +2,7 @@ from flask import request
 from flask_restx import Namespace, Resource, fields
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 from werkzeug.exceptions import HTTPException
+from services.genai_service import generate_assignment_content
 
 import logging
 import traceback
@@ -14,7 +15,9 @@ from schemas.assignment_schema import (
     AssignmentCreateSchema,
     AssignmentResponseSchema,
     QuestionCreateSchema,
-    OptionCreateSchema
+    OptionCreateSchema,
+    AIGenerateAssignmentSchema,
+    AIPublishAssignmentSchema
 )
 
 assignment_ns = Namespace("assignments", description="Assignment APIs")
@@ -112,7 +115,24 @@ performance_summary_model = assignment_ns.model("PerformanceSummary", {
 
 check_answer_model = assignment_ns.model("CheckAnswer", {
     "correct": fields.Boolean,
-    "score": fields.Float,
+    "score": fields.Float
+})
+
+generate_assignment_model = assignment_ns.model("GenerateAssignment", {
+    "title": fields.String(required=True),
+    "topic": fields.String(required=True),
+    "description": fields.String(required=False),
+    "reference_links": fields.List(fields.String, required=False),
+    "difficulty": fields.Integer(required=True),
+    "num_questions": fields.Integer(required=True),
+})
+
+publish_ai_model = assignment_ns.model("PublishAIAssignment", {
+    "title": fields.String(required=True),
+    "level": fields.Integer(required=True),
+    "deadline": fields.DateTime(required=False),
+    "class_id": fields.Integer(required=False),
+    "questions": fields.List(fields.Raw, required=True)
 })
 
 # =====================================================
@@ -123,6 +143,9 @@ assignment_create_schema = AssignmentCreateSchema()
 assignment_response_schema = AssignmentResponseSchema()
 question_create_schema = QuestionCreateSchema()
 option_create_schema = OptionCreateSchema()
+ai_generate_schema = AIGenerateAssignmentSchema()
+ai_publish_schema = AIPublishAssignmentSchema()
+
 
 # =====================================================
 #  Tutor Create Assignment
@@ -596,3 +619,137 @@ class SubmitAssignmentAPI(Resource):
             tb = traceback.format_exc()
             logging.error("Error while submitting assignment:\n%s", tb)
             assignment_ns.abort(500, "An internal server error occurred while submitting the assignment.")
+
+
+# =====================================================
+#   AI Generate Assignment
+# =====================================================
+@assignment_ns.route("/generate")
+class GenerateAssignmentAPI(Resource):
+
+    @assignment_ns.expect(generate_assignment_model)
+    @jwt_required()
+    def post(self):
+
+        if get_jwt().get("role") != "teacher":
+            assignment_ns.abort(403, "Only tutor allowed")
+
+        try:
+            data = ai_generate_schema.load(request.get_json())
+        except Exception as e:
+            assignment_ns.abort(400, str(e))
+
+        try:
+            ai_result = generate_assignment_content(data)
+        except Exception:
+            logging.exception("AI generation failed")
+            assignment_ns.abort(500, "Failed to generate assignment")
+
+        return {
+            "title": data["title"],
+            "level": data["difficulty"],
+            "questions": ai_result.get("questions", [])
+        }, 200
+
+# =====================================================
+#   AI Publish Assignment
+# =====================================================
+@assignment_ns.route("/publish-ai")
+class PublishAIAssignmentAPI(Resource):
+
+    @assignment_ns.expect(publish_ai_model)
+    @jwt_required()
+    def post(self):
+
+        # 1. Role Check
+        if get_jwt().get("role") != "teacher":
+            assignment_ns.abort(403, "Only tutor allowed")
+
+        # 2. Data Validation
+        try:
+            data = ai_publish_schema.load(request.get_json())
+        except Exception as e:
+            assignment_ns.abort(400, str(e))
+
+        # 3. Database Transaction
+        try:
+            # Create Assignment
+            assignment = Assignment(
+                title=data["title"],
+                level=data["level"],
+                deadline=data.get("deadline"),
+                class_id=data.get("class_id"),
+                created_by=int(get_jwt_identity())
+            )
+            db.session.add(assignment)
+            db.session.flush()  # Needed for assignment.id
+
+            valid_question_count = 0
+
+            for q in data["questions"]:
+
+                # Skip invalid question text
+                if not q.get("text"):
+                    logging.warning("Skipping question: missing text")
+                    continue
+
+                options = q.get("options", [])
+
+                # Must have at least 2 options
+                if len(options) < 2:
+                    logging.warning("Skipping question: less than 2 options")
+                    continue
+
+                # Must have at least one correct option
+                correct_count = sum(
+                    1 for opt in options if opt.get("is_correct") is True
+                )
+                if correct_count < 1:
+                    logging.warning("Skipping question: no correct option")
+                    continue
+
+                valid_question_count += 1
+
+                # Create Question
+                question = Question(
+                    text=q["text"],
+                    marks=q.get("marks", 1),
+                    negative_marks=q.get("negative_marks", 0),
+                    assignment_id=assignment.id
+                )
+                db.session.add(question)
+                db.session.flush()  # Needed for question.id
+
+                # Create Options
+                for opt in options:
+
+                    # Skip invalid option
+                    if not opt.get("option_text"):
+                        logging.warning("Skipping option: missing text")
+                        continue
+
+                    option = AnswerOption(
+                        option_text=opt["option_text"],
+                        is_correct=opt.get("is_correct", False),
+                        question_id=question.id
+                    )
+                    db.session.add(option)
+
+            # Prevent empty assignment
+            if valid_question_count == 0:
+                db.session.rollback()
+                assignment_ns.abort(400, "No valid questions generated from AI")
+
+            # Commit everything
+            db.session.commit()
+
+            return {
+                "message": "AI Assignment Published",
+                "valid_questions": valid_question_count
+            }, 201
+
+        except Exception:
+            db.session.rollback()
+            logging.exception("Error while publishing AI assignment")
+            assignment_ns.abort(500, "Failed to publish AI assignment")
+
