@@ -29,15 +29,15 @@ class User(db.Model):
     phone = db.Column(db.String(20))
     roll_number = db.Column(db.String(50))
 
-    role_id = db.Column(db.Integer, db.ForeignKey("roles.id"), nullable=False)
+    role_id = db.Column(db.Integer, db.ForeignKey("roles.id", ondelete="RESTRICT"), nullable=False)
     role = db.relationship("Role", backref="users")
 
     # Parent → Student
-    parent_id = db.Column(db.Integer, db.ForeignKey("users.id"))
+    parent_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), index=True)
     parent = db.relationship("User", remote_side=[id], backref="children")
 
     # Student belongs to ONE class (simplified structure)
-    class_id = db.Column(db.Integer, db.ForeignKey("coaching_classes.id"), index=True)
+    class_id = db.Column(db.Integer, db.ForeignKey("coaching_classes.id", ondelete="SET NULL"), index=True)
     coaching_class = db.relationship("CoachingClass", back_populates="students")
 
     def has_role(self, role_name):

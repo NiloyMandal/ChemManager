@@ -29,7 +29,7 @@ class Fee(db.Model):
 
     student_id = db.Column(
         db.Integer,
-        db.ForeignKey("users.id"),
+        db.ForeignKey("users.id", ondelete="CASCADE"),
         nullable=False,
         index=True
     )
@@ -99,13 +99,13 @@ class Payment(db.Model):
 
     recorded_by = db.Column(
         db.Integer,
-        db.ForeignKey("users.id"),
+        db.ForeignKey("users.id", ondelete="RESTRICT"),
         nullable=False
     )
 
     fee_id = db.Column(
         db.Integer,
-        db.ForeignKey("fees.id"),
+        db.ForeignKey("fees.id", ondelete="CASCADE"),
         nullable=False,
         index=True
     )

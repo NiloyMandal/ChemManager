@@ -324,3 +324,109 @@ class TestStudentCalendar:
         assert resp.status_code == 403
         data = resp.get_json()
         assert "Access denied" in data["message"]
+
+
+# ── Brute-Force Protection Tests ────────────────────────────────────
+
+class TestBruteForceProtection:
+
+    def _create_session(self, client, teacher_token, class_id):
+        token, _ = teacher_token
+        resp = _post_json(client, "/api/attendance/session", {
+            "class_id": class_id
+        }, token=token)
+        return resp.get_json()
+
+    def test_brute_force_lockout(self, client, teacher_token, student_token, sample_class):
+        """After 5 wrong OTP guesses, further attempts return 429."""
+        self._create_session(client, teacher_token, sample_class)
+        s_token, _ = student_token
+
+        # Submit 5 wrong OTPs
+        for _ in range(5):
+            resp = _post_json(client, "/api/attendance/mark", {
+                "otp": 111111,
+                "class_id": sample_class
+            }, token=s_token)
+            assert resp.status_code == 404
+
+        # 6th attempt should be rejected with 429
+        resp = _post_json(client, "/api/attendance/mark", {
+            "otp": 111111,
+            "class_id": sample_class
+        }, token=s_token)
+        assert resp.status_code == 429
+
+    def test_correct_otp_after_few_failures(self, client, teacher_token, student_token, sample_class):
+        """Correct OTP succeeds when failed_attempts < 5."""
+        session_data = self._create_session(client, teacher_token, sample_class)
+        s_token, _ = student_token
+
+        # Submit 3 wrong OTPs (under threshold)
+        for _ in range(3):
+            _post_json(client, "/api/attendance/mark", {
+                "otp": 111111,
+                "class_id": sample_class
+            }, token=s_token)
+
+        # Correct OTP should still work
+        resp = _post_json(client, "/api/attendance/mark", {
+            "otp": session_data["otp"],
+            "class_id": sample_class
+        }, token=s_token)
+        assert resp.status_code == 200
+
+
+# ── Active Session Scoping Tests ────────────────────────────────────
+
+class TestActiveSessionScoping:
+
+    def test_active_session_scoped_by_class(self, app, client, teacher_token, sample_class):
+        """class_id param filters active session to the correct class."""
+        from models import CoachingClass
+        from extensions import db as _db2
+
+        token, _ = teacher_token
+
+        # Create a second class
+        with app.app_context():
+            other_class = CoachingClass(class_name="Physics Batch")
+            _db2.session.add(other_class)
+            _db2.session.commit()
+            other_class_id = other_class.id
+
+        # Create sessions for both classes
+        _post_json(client, "/api/attendance/session", {
+            "class_id": sample_class
+        }, token=token)
+        resp2 = _post_json(client, "/api/attendance/session", {
+            "class_id": other_class_id
+        }, token=token)
+        other_session_data = resp2.get_json()
+
+        # Query with class_id for the second class
+        resp = _get(client, f"/api/attendance/active-session?class_id={other_class_id}", token)
+        assert resp.status_code == 200
+        body = resp.get_json()
+        assert body["active_session"] is not None
+        assert body["active_session"]["class_id"] == other_class_id
+
+        # Query with class_id for first class
+        resp = _get(client, f"/api/attendance/active-session?class_id={sample_class}", token)
+        assert resp.status_code == 200
+        body = resp.get_json()
+        assert body["active_session"] is not None
+        assert body["active_session"]["class_id"] == sample_class
+
+    def test_active_session_no_class_id_returns_latest(self, app, client, teacher_token, sample_class):
+        """Without class_id, returns the most recent active session."""
+        token, _ = teacher_token
+
+        _post_json(client, "/api/attendance/session", {
+            "class_id": sample_class
+        }, token=token)
+
+        resp = _get(client, "/api/attendance/active-session", token)
+        assert resp.status_code == 200
+        body = resp.get_json()
+        assert body["active_session"] is not None

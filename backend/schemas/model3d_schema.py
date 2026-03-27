@@ -4,12 +4,12 @@ from marshmallow import Schema, fields, validate
 # -------- REQUEST SCHEMA --------
 
 class UploadModelSchema(Schema):
-    name = fields.String(required=True)
-    molecule_name = fields.String(required=False)
-    model_type = fields.String(required=False)
+    name = fields.String(required=True, validate=validate.Length(min=1, max=120))
+    molecule_name = fields.String(required=False, validate=validate.Length(max=120))
+    model_type = fields.String(required=False, validate=validate.Length(max=50))
     file_url = fields.Url(required=False, load_default=None)
     description = fields.String(required=False)
-    formula = fields.String(required=False)
+    formula = fields.String(required=False, validate=validate.Length(max=120))
     atoms_data = fields.List(fields.Dict(), required=False, load_default=None)
     bonds_data = fields.List(fields.List(fields.Integer()), required=False, load_default=None)
 

@@ -65,6 +65,56 @@ submit_response_model = assignment_ns.model("SubmitResponse", {
     "percentage": fields.Float
 })
 
+option_response_model = assignment_ns.model("OptionResponse", {
+    "id": fields.Integer,
+    "option_text": fields.String,
+})
+
+question_response_model = assignment_ns.model("QuestionResponse", {
+    "id": fields.Integer,
+    "text": fields.String,
+    "options": fields.List(fields.Nested(option_response_model)),
+})
+
+assignment_detail_model = assignment_ns.model("AssignmentDetail", {
+    "id": fields.Integer,
+    "title": fields.String,
+    "level": fields.Integer,
+    "deadline": fields.DateTime,
+    "allow_multiple_attempts": fields.Boolean,
+    "questions": fields.List(fields.Nested(question_response_model)),
+    "has_attempted": fields.Boolean(default=False),
+    "previous_score": fields.Float,
+    "previous_max_score": fields.Float,
+    "previous_percentage": fields.Float,
+})
+
+attempt_detail_model = assignment_ns.model("AttemptDetail", {
+    "id": fields.Integer,
+    "student_id": fields.Integer,
+    "student_name": fields.String,
+    "student_email": fields.String,
+    "attempt_number": fields.Integer,
+    "score": fields.Float,
+    "max_score": fields.Float,
+    "percentage": fields.Float,
+    "attempted_at": fields.DateTime,
+})
+
+attempts_list_model = assignment_ns.model("AttemptsList", {
+    "attempts": fields.List(fields.Nested(attempt_detail_model)),
+})
+
+performance_summary_model = assignment_ns.model("PerformanceSummary", {
+    "total_score": fields.Float,
+    "total_attempts": fields.Integer,
+})
+
+check_answer_model = assignment_ns.model("CheckAnswer", {
+    "correct": fields.Boolean,
+    "score": fields.Float,
+})
+
 # =====================================================
 # Marshmallow Schemas (Validation)
 # =====================================================
@@ -174,6 +224,7 @@ class AssignmentsByLevelAPI(Resource):
 @assignment_ns.route("/<int:assignment_id>")
 class GetAssignmentAPI(Resource):
 
+    @assignment_ns.response(200, "Success", assignment_detail_model)
     @assignment_ns.response(404, "Assignment not found")
     @jwt_required()
     def get(self, assignment_id):
@@ -304,6 +355,7 @@ class AddOptionAPI(Resource):
 @assignment_ns.route("/<int:assignment_id>/attempts")
 class AssignmentAttemptsAPI(Resource):
 
+    @assignment_ns.response(200, "Success", attempts_list_model)
     @jwt_required()
     def get(self, assignment_id):
         if get_jwt().get("role") != "teacher":
@@ -343,6 +395,7 @@ class AssignmentAttemptsAPI(Resource):
 @assignment_ns.route("/performance")
 class AssignmentPerformanceAPI(Resource):
 
+    @assignment_ns.response(200, "Success", performance_summary_model)
     @jwt_required()
     def get(self):
         if get_jwt().get("role") != "student":
@@ -367,6 +420,7 @@ class AssignmentPerformanceAPI(Resource):
 @assignment_ns.route("/attempt")
 class AttemptQuestionAPI(Resource):
 
+    @assignment_ns.response(200, "Success", check_answer_model)
     @jwt_required()
     def post(self):
         if get_jwt().get("role") != "student":
@@ -404,6 +458,7 @@ class AttemptQuestionAPI(Resource):
 @assignment_ns.route("/submit")
 class SubmitAssignmentAPI(Resource):
 
+    @assignment_ns.marshal_with(submit_response_model)
     @assignment_ns.response(403, "Only students allowed")
     @assignment_ns.response(404, "Assignment not found")
     @jwt_required()
@@ -540,6 +595,4 @@ class SubmitAssignmentAPI(Resource):
             db.session.rollback()
             tb = traceback.format_exc()
             logging.error("Error while submitting assignment:\n%s", tb)
-            return {
-                "message": "An internal server error occurred while submitting the assignment."
-            }, 500
+            assignment_ns.abort(500, "An internal server error occurred while submitting the assignment.")

@@ -160,12 +160,12 @@ class TestInputValidation:
             }, token=token)
 
     def test_create_coaching_empty_name(self, client, teacher_token):
-        """Creating a batch with empty name is accepted (no min-length)."""
+        """Creating a batch with empty name is rejected (min-length=1)."""
         token, _ = teacher_token
         resp = _post_json(client, "/api/coaching", {
             "class_name": "",
         }, token=token)
-        assert resp.status_code == 201
+        assert resp.status_code == 400
 
     def test_create_experiment_invalid_difficulty(self, client, teacher_token):
         """Creating experiment with difficulty > 5 raises ValidationError."""

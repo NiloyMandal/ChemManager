@@ -110,6 +110,8 @@ export default function ProfilePage() {
       return;
     }
 
+    if (isLoading) return;
+
     setIsLoading(true);
     setError(null);
     setSuccess(false);

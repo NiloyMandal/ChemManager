@@ -207,19 +207,21 @@ export function OverviewModule({
   const [upcomingSessions, setUpcomingSessions] = useState<CoachingSession[]>([]);
   const [avgAttendance, setAvgAttendance] = useState<number | null>(null);
   const [totalSessions, setTotalSessions] = useState(0);
+  const [fetchErrors, setFetchErrors] = useState<string[]>([]);
 
   useEffect(() => {
     if (!session?.user?.token) return;
     const headers = { Authorization: `Bearer ${session.user.token}` };
     const today = getTodayDayName();
     const now = Date.now();
+    const errors: string[] = [];
 
     fetch("/backend/api/schedule", { headers })
       .then((r) => (r.ok ? r.json() : []))
       .then((entries: ScheduleEntry[]) =>
         setTodayClasses(entries.filter((e) => e.day === today)),
       )
-      .catch(() => {});
+      .catch(() => { errors.push("Failed to load schedule"); setFetchErrors([...errors]); });
 
     fetch("/backend/api/coaching/all", { headers })
       .then((r) => (r.ok ? r.json() : { sessions: [] }))
@@ -230,7 +232,7 @@ export function OverviewModule({
           .slice(0, 5);
         setUpcomingSessions(future);
       })
-      .catch(() => {});
+      .catch(() => { errors.push("Failed to load coaching sessions"); setFetchErrors([...errors]); });
 
     fetch("/backend/api/attendance/stats", { headers })
       .then((r) => (r.ok ? r.json() : null))
@@ -240,7 +242,7 @@ export function OverviewModule({
           setTotalSessions(data.total_sessions);
         }
       })
-      .catch(() => {});
+      .catch(() => { errors.push("Failed to load attendance stats"); setFetchErrors([...errors]); });
   }, [session?.user?.token]);
 
   const totalCollected = fees.reduce((a, f) => a + f.paid, 0);
@@ -261,6 +263,17 @@ export function OverviewModule({
 
   return (
     <div className="space-y-8 max-w-7xl mx-auto">
+      {/* Fetch Errors */}
+      {fetchErrors.length > 0 && (
+        <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-amber-800 text-sm">
+          <p className="font-medium mb-1">Some data could not be loaded:</p>
+          <ul className="list-disc list-inside">
+            {fetchErrors.map((err, i) => (
+              <li key={i}>{err}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       {/* KPI Row */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         <StatCard

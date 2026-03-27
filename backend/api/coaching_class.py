@@ -1,6 +1,8 @@
 from flask import request
 from flask_restx import Namespace, Resource, fields
 from flask_jwt_extended import jwt_required, get_jwt, get_jwt_identity
+from marshmallow import ValidationError as MarshmallowValidationError
+from sqlalchemy.orm import selectinload
 
 from extensions import db
 from models import CoachingClass
@@ -38,6 +40,12 @@ message_response_model = coaching_ns.model("MessageResponse", {
     "message": fields.String
 })
 
+batch_stat_model = coaching_ns.model("BatchStat", {
+    "id": fields.Integer,
+    "class_name": fields.String,
+    "student_count": fields.Integer,
+})
+
 # =====================================================
 # Marshmallow Schemas
 # =====================================================
@@ -61,7 +69,10 @@ class CreateCoachingClassAPI(Resource):
         if get_jwt().get("role") != "teacher":
             coaching_ns.abort(403, "Only tutor can create sessions")
 
-        data = create_schema.load(request.get_json())
+        try:
+            data = create_schema.load(request.get_json())
+        except MarshmallowValidationError as err:
+            coaching_ns.abort(400, str(err.messages))
 
         session = CoachingClass(
             class_name=data["class_name"],
@@ -158,12 +169,15 @@ class GetCoachingClassAPI(Resource):
 @coaching_ns.route("/stats")
 class BatchStatsAPI(Resource):
 
+    @coaching_ns.marshal_with(batch_stat_model, as_list=True)
     @jwt_required()
     def get(self):
         if get_jwt().get("role") != "teacher":
             coaching_ns.abort(403, "Only tutor allowed")
 
-        batches = CoachingClass.query.all()
+        batches = CoachingClass.query.options(
+            selectinload(CoachingClass.students),
+        ).all()
         stats = []
         for b in batches:
             stats.append({

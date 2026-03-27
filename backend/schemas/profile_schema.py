@@ -22,15 +22,15 @@ class ProfileResponseSchema(Schema):
 
 
 class ProfileUpdateSchema(Schema):
-    name = fields.String(required=False)
-    bio = fields.String(required=False)
-    phone = fields.String(required=False)
+    name = fields.String(required=False, validate=validate.Length(min=1, max=120))
+    bio = fields.String(required=False, validate=validate.Length(max=5000))
+    phone = fields.String(required=False, validate=validate.Length(min=7, max=20))
 
 
 class ChangePasswordSchema(Schema):
     current_password = fields.String(
         required=True,
-        validate=validate.Length(min=1)
+        validate=validate.Length(min=1, max=255)
     )
     new_password = fields.String(
         required=True,

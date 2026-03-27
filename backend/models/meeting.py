@@ -26,8 +26,8 @@ class Meeting(db.Model):
         default=lambda: datetime.now(timezone.utc)
     )
 
-    organizer_id = db.Column(db.Integer, db.ForeignKey("users.id"))
-    participant_id = db.Column(db.Integer, db.ForeignKey("users.id"))
+    organizer_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    participant_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), index=True)
 
     organizer = db.relationship("User", foreign_keys=[organizer_id])
     participant = db.relationship("User", foreign_keys=[participant_id])
@@ -41,7 +41,7 @@ class TutorAvailability(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
 
-    tutor_id = db.Column(db.Integer, db.ForeignKey("users.id"))
+    tutor_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), index=True)
     available_from = db.Column(db.DateTime, nullable=False)
     available_to = db.Column(db.DateTime, nullable=False)
 

@@ -18,6 +18,7 @@ interface FeeRecord {
   remaining_amount: number;
   due_date: string | null;
   status: string;
+  is_overdue: boolean;
   created_at: string;
 }
 
@@ -141,7 +142,7 @@ export default function StudentFeePage() {
   const totalDue = totalAmount - totalPaid;
   const progressPct =
     totalAmount > 0 ? Math.round((totalPaid / totalAmount) * 100) : 0;
-  const hasOverdue = fees.some((f) => f.status === "overdue");
+  const hasOverdue = fees.some((f) => f.is_overdue);
 
   return (
     <div className="p-4 sm:p-6 lg:p-8 max-w-5xl mx-auto space-y-8 font-sans">
@@ -263,7 +264,7 @@ export default function StudentFeePage() {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {fees.map((f) => {
-                const isOverdue = f.status === "overdue";
+                const isOverdue = f.is_overdue;
                 const remaining = f.total_amount - f.paid_amount;
                 const dt = f.due_date
                   ? new Date(f.due_date).toLocaleDateString("en-IN", {

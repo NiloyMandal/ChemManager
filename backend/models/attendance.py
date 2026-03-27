@@ -9,7 +9,7 @@ class AttendanceSession(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
 
-    class_id = db.Column(db.Integer, db.ForeignKey("coaching_classes.id"), nullable=False)
+    class_id = db.Column(db.Integer, db.ForeignKey("coaching_classes.id", ondelete="CASCADE"), nullable=False, index=True)
     class_ref = db.relationship("CoachingClass", backref="attendance_sessions")
 
     session_date = db.Column(db.Date, nullable=False)
@@ -41,10 +41,10 @@ class Attendance(db.Model):
 
     session_id = db.Column(
     db.Integer,
-    db.ForeignKey("attendance_sessions.id"),
+    db.ForeignKey("attendance_sessions.id", ondelete="CASCADE"),
     nullable=False,
     index=True)
 
     session = db.relationship("AttendanceSession", backref="attendance_records")
-    student_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
+    student_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     student = db.relationship("User", backref="attendance_records")

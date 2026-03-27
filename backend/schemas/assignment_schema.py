@@ -6,7 +6,7 @@ from marshmallow import Schema, fields, validate
 # --------------------
 
 class AssignmentCreateSchema(Schema):
-    title = fields.String(required=True, validate=validate.Length(min=1, max=200))
+    title = fields.String(required=True, validate=validate.Length(min=1, max=120))
 
     level = fields.Integer(
         required=True,
@@ -50,7 +50,7 @@ class QuestionCreateSchema(Schema):
 
 
 class OptionCreateSchema(Schema):
-    option_text = fields.String(required=True, validate=validate.Length(min=1, max=500))
+    option_text = fields.String(required=True, validate=validate.Length(min=1, max=255))
     is_correct = fields.Boolean(required=True)
 
 

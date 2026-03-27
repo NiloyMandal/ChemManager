@@ -84,13 +84,13 @@ class ExperimentAttempt(db.Model):
 
     student_id = db.Column(
         db.Integer,
-        db.ForeignKey("users.id"),
+        db.ForeignKey("users.id", ondelete="CASCADE"),
         index=True
     )
 
     experiment_id = db.Column(
         db.Integer,
-        db.ForeignKey("experiments.id"),
+        db.ForeignKey("experiments.id", ondelete="CASCADE"),
         index=True
     )
 

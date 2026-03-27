@@ -6,7 +6,7 @@ class CreateMeetingSchema(Schema):
     scheduled_at = fields.DateTime(required=True)
     participant_id = fields.Integer(required=True)
     meeting_link = fields.Url(required=False)
-    duration_minutes = fields.Integer(required=False)
+    duration_minutes = fields.Integer(required=False, validate=validate.Range(min=1))
 
 
 class MeetingSchema(Schema):

@@ -81,7 +81,8 @@ def create_initial_data():
 
 def _seed_default_molecules(teacher_user):
     """Seed default molecule geometry data into Model3D table."""
-    if Model3D.query.first():
+    expected_count = 7
+    if Model3D.query.count() >= expected_count:
         return  # Already seeded
 
     molecules = [
@@ -200,7 +201,8 @@ def _seed_default_molecules(teacher_user):
 
 def _seed_chemicals():
     """Seed the 24 default chemicals for the virtual lab."""
-    if Chemical.query.first():
+    expected_count = 24
+    if Chemical.query.count() >= expected_count:
         return  # Already seeded
 
     chemicals = [
@@ -244,7 +246,8 @@ def _seed_chemicals():
 
 def _seed_reactions():
     """Seed the default reactions for the virtual lab."""
-    if Reaction.query.first():
+    expected_count = 30
+    if Reaction.query.count() >= expected_count:
         return  # Already seeded
 
     reactions = [
@@ -297,6 +300,9 @@ def _seed_reactions():
     ]
 
     for rxn in reactions:
+        # Normalize reactant_slugs by sorting parts (matches API create behavior)
+        parts = rxn["reactant_slugs"].split("+")
+        rxn["reactant_slugs"] = "+".join(sorted(parts))
         db.session.add(Reaction(**rxn))
     db.session.commit()
 

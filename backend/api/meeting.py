@@ -2,6 +2,7 @@ from flask import request
 from flask_restx import Namespace, Resource, fields
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 from sqlalchemy import or_
+from sqlalchemy.orm import selectinload
 from datetime import datetime, timedelta, timezone
 
 from extensions import db
@@ -67,6 +68,7 @@ meeting_model = meeting_ns.model("Meeting", {
     "notes": fields.String,
     "organizer_name": fields.String,
     "participant_name": fields.String,
+    "counterpart_name": fields.String,
 })
 
 meeting_list_response_model = meeting_ns.model("MeetingListResponse", {
@@ -75,6 +77,11 @@ meeting_list_response_model = meeting_ns.model("MeetingListResponse", {
 
 message_response_model = meeting_ns.model("MessageResponse", {
     "message": fields.String
+})
+
+notes_update_response_model = meeting_ns.model("NotesUpdateResponse", {
+    "message": fields.String,
+    "notes": fields.String,
 })
 
 # =====================================================
@@ -156,10 +163,13 @@ class CreateAvailabilityAPI(Resource):
 @meeting_ns.route("/availability/list")
 class ListAvailabilityAPI(Resource):
 
+    @meeting_ns.marshal_with(availability_list_response_model)
     @jwt_required()
     def get(self):
 
-        slots = TutorAvailability.query.filter_by(is_booked=False).all()
+        slots = TutorAvailability.query.options(
+            selectinload(TutorAvailability.tutor),
+        ).filter_by(is_booked=False).all()
 
         result = []
         for s in slots:
@@ -195,7 +205,8 @@ class BookMeetingAPI(Resource):
         if not slot_id or not meeting_name:
             meeting_ns.abort(400, "slot_id and meeting_name required")
 
-        slot = db.session.get(TutorAvailability, slot_id)
+        # Use SELECT ... FOR UPDATE to prevent double-booking race condition
+        slot = db.session.get(TutorAvailability, slot_id, with_for_update=True)
 
         if not slot or slot.is_booked:
             meeting_ns.abort(400, "Invalid or already booked slot")
@@ -288,7 +299,10 @@ class MyMeetingsAPI(Resource):
 
         _auto_complete_past_meetings()
 
-        meetings = Meeting.query.filter(
+        meetings = Meeting.query.options(
+            selectinload(Meeting.organizer),
+            selectinload(Meeting.participant),
+        ).filter(
             or_(
                 Meeting.organizer_id == user_id,
                 Meeting.participant_id == user_id
@@ -386,6 +400,7 @@ class CompleteMeetingAPI(Resource):
 @meeting_ns.route("/<int:meeting_id>/reschedule")
 class RescheduleMeetingAPI(Resource):
 
+    @meeting_ns.marshal_with(message_response_model)
     @meeting_ns.response(404, "Meeting not found")
     @meeting_ns.response(403, "Unauthorized")
     @jwt_required()
@@ -426,6 +441,7 @@ class RescheduleMeetingAPI(Resource):
 @meeting_ns.route("/<int:meeting_id>/notes")
 class MeetingNotesAPI(Resource):
 
+    @meeting_ns.marshal_with(notes_update_response_model)
     @meeting_ns.response(404, "Meeting not found")
     @meeting_ns.response(403, "Unauthorized")
     @jwt_required()

@@ -16,13 +16,12 @@ def create_app(config_class=None):
     app.config.from_object(config_class or Config)
     app.url_map.strict_slashes = False
 
-    if app.config.get("DEBUG") or app.config.get("TESTING"):
-        app.config["PROPAGATE_EXCEPTIONS"] = True
+    app.config["PROPAGATE_EXCEPTIONS"] = True
 
     db.init_app(app)
     jwt.init_app(app)
     migrate.init_app(app, db)
-    CORS(app, origins=["http://localhost:3000"], supports_credentials=True)
+    CORS(app, origins=app.config.get("CORS_ORIGINS", "http://localhost:3000").split(","), supports_credentials=True)
     register_namespaces(app)
 
     from flask_jwt_extended.exceptions import (

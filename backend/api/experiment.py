@@ -65,6 +65,11 @@ message_response_model = simulation_ns.model("MessageResponse", {
     "message": fields.String
 })
 
+create_experiment_response_model = simulation_ns.model("CreateExperimentResponse", {
+    "message": fields.String,
+    "id": fields.Integer,
+})
+
 # RESTX models for Chemicals & Reactions
 chemical_response_model = simulation_ns.model("ChemicalResponse", {
     "id": fields.Integer,
@@ -121,7 +126,7 @@ create_reaction_schema = CreateReactionSchema()
 class CreateExperimentAPI(Resource):
 
     @simulation_ns.expect(create_experiment_model)
-    @simulation_ns.marshal_with(message_response_model, code=201)
+    @simulation_ns.marshal_with(create_experiment_response_model, code=201)
     @simulation_ns.response(403, "Unauthorized")
     @jwt_required()
     def post(self):

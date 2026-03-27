@@ -177,9 +177,9 @@ export default function AdminDashboard() {
       // Wait until the session is fully resolved.
       if (status === "loading") return;
 
-      // Session resolved but no valid token — force a session refetch
+      // Session resolved but no valid token — force a session refetch once
       if (status !== "authenticated" || !session?.user?.token || session.user.token === "undefined") {
-        update();
+        if (status === "authenticated") update();
         return;
       }
 

@@ -36,6 +36,17 @@ student_update_model = student_mgmt_ns.model("StudentUpdate", {
     "parent_id": fields.Integer(required=False, description="ID of the parent user")
 })
 
+message_response_model = student_mgmt_ns.model("MessageResponse", {
+    "message": fields.String
+})
+
+parent_response_model = student_mgmt_ns.model("ParentResponse", {
+    "id": fields.Integer,
+    "name": fields.String,
+    "email": fields.String,
+    "phone": fields.String,
+})
+
 # =====================================================
 # Marshmallow Schemas (Validation)
 # =====================================================
@@ -50,6 +61,7 @@ profile_response_schema = ProfileResponseSchema()
 class StudentListAPI(Resource):
 
     @student_mgmt_ns.doc(security="Bearer")
+    @student_mgmt_ns.response(200, "Success", [student_response_model])
     @jwt_required()
     def get(self):
         """Admin: List all students."""
@@ -93,6 +105,7 @@ class StudentListAPI(Resource):
 class StudentDetailAPI(Resource):
 
     @student_mgmt_ns.doc(security="Bearer")
+    @student_mgmt_ns.response(200, "Success", student_response_model)
     @jwt_required()
     def get(self, student_id):
         """Admin: Get student details."""
@@ -127,6 +140,7 @@ class StudentDetailAPI(Resource):
 
     @student_mgmt_ns.doc(security="Bearer")
     @student_mgmt_ns.expect(student_update_model)
+    @student_mgmt_ns.response(200, "Success", message_response_model)
     @jwt_required()
     def put(self, student_id):
         """Admin: Update student (batch, roll, etc)."""
@@ -183,6 +197,7 @@ class StudentDetailAPI(Resource):
 class ParentListAPI(Resource):
 
     @student_mgmt_ns.doc(security="Bearer")
+    @student_mgmt_ns.response(200, "Success", [parent_response_model])
     @jwt_required()
     def get(self):
         """Admin: List all parent users."""

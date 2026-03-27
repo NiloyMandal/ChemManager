@@ -74,7 +74,7 @@ export default function StudentDashboard() {
     // Still waiting for session to resolve
     if (status === "loading") return;
 
-    // Session resolved but no token — force a session refetch
+    // Session resolved but no token — force a session refetch (once)
     if (!token) {
       update();
       return;
@@ -107,7 +107,8 @@ export default function StudentDashboard() {
       setLoading(false);
     }
     fetchDashboardData();
-  }, [token, status, update]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, status]);
 
   // Countdown timer for next meeting
   useEffect(() => {

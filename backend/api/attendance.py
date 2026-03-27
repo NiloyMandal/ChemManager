@@ -7,6 +7,7 @@ from flask_restx import Namespace, Resource, fields
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 from marshmallow import ValidationError as MarshmallowValidationError
 from sqlalchemy import func
+from sqlalchemy.orm import selectinload
 
 from extensions import db
 from models import AttendanceSession, Attendance, User, Role, CoachingClass
@@ -50,6 +51,17 @@ attendance_record_model = attendance_ns.model("AttendanceRecord", {
 attendance_list_response_model = attendance_ns.model("AttendanceListResponse", {
     "session_id": fields.Integer,
     "attendance": fields.List(fields.Nested(attendance_record_model))
+})
+
+close_session_response_model = attendance_ns.model("CloseSessionResponse", {
+    "message": fields.String,
+    "present_count": fields.Integer,
+    "absent_count": fields.Integer,
+})
+
+stats_response_model = attendance_ns.model("AttendanceStatsResponse", {
+    "average_attendance_percent": fields.Integer,
+    "total_sessions": fields.Integer,
 })
 
 # =====================================================
@@ -118,7 +130,11 @@ class ActiveSessionAPI(Resource):
         if claims.get("role") != "teacher":
             attendance_ns.abort(403, "Unauthorized")
 
-        active = AttendanceSession.query.filter_by(is_active=True).order_by(
+        active = AttendanceSession.query.filter_by(is_active=True)
+        class_id = request.args.get("class_id", type=int)
+        if class_id is not None:
+            active = active.filter_by(class_id=class_id)
+        active = active.order_by(
             AttendanceSession.start_time.desc()
         ).first()
 
@@ -210,11 +226,15 @@ class MarkAttendanceAPI(Resource):
         if not student or student.class_id != data["class_id"]:
             attendance_ns.abort(403, "Not enrolled in this class")
 
-        # --- Brute-force protection: per-student rate limiting ---
+        # --- Brute-force protection: per-session rate limiting ---
         active_sessions = AttendanceSession.query.filter_by(
             class_id=data["class_id"],
             is_active=True
         ).all()
+
+        # Enforce threshold: reject after too many failed OTP guesses
+        if any(s.failed_attempts >= 5 for s in active_sessions):
+            attendance_ns.abort(429, "Too many failed attempts. Try again later.")
 
         session = AttendanceSession.query.filter_by(
             otp=data["otp"],
@@ -264,6 +284,7 @@ class MarkAttendanceAPI(Resource):
 @attendance_ns.route("/session/<int:session_id>/close")
 class CloseSessionAPI(Resource):
 
+    @attendance_ns.marshal_with(close_session_response_model)
     @attendance_ns.response(403, "Unauthorized")
     @attendance_ns.response(404, "Session not found")
     @jwt_required()
@@ -325,7 +346,9 @@ class ViewAttendanceAPI(Resource):
         if not session:
             attendance_ns.abort(404, "Session not found")
 
-        records = Attendance.query.filter_by(session_id=session_id).all()
+        records = Attendance.query.options(
+            selectinload(Attendance.student),
+        ).filter_by(session_id=session_id).all()
 
         attendance_data = [
             {
@@ -351,6 +374,7 @@ class ViewAttendanceAPI(Resource):
 @attendance_ns.route("/stats")
 class AttendanceStatsAPI(Resource):
 
+    @attendance_ns.marshal_with(stats_response_model)
     @jwt_required()
     def get(self):
         """Teacher: Get overall attendance statistics."""

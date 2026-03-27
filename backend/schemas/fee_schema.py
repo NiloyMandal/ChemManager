@@ -35,7 +35,7 @@ class FeeSummarySchema(Schema):
     total_amount = fields.Float()
     paid_amount = fields.Float()
     remaining_amount = fields.Float()
-    status = fields.String()
+    status = fields.String(validate=validate.OneOf(["paid", "partial", "unpaid"]))
     due_date = fields.DateTime()
     is_overdue = fields.Boolean()
     created_at = fields.DateTime()

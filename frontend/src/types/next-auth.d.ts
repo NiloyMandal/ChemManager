@@ -8,6 +8,7 @@ declare module "next-auth" {
       token?: string;
       id?: string;
     } & DefaultSession["user"];
+    error?: string;
   }
 
   interface User {
@@ -21,5 +22,6 @@ declare module "next-auth/jwt" {
   interface JWT {
     role: UserRole;
     backendToken?: string;
+    expired?: boolean;
   }
 }

@@ -326,9 +326,9 @@ export default function AssignmentsPage() {
   }, [status, selectedLevel, fetchPerformance, fetchAssignments]);
 
   const openAssignment = async (id: number) => {
-    // Already attempted — don't open quiz
+    // Already attempted and re-attempts not allowed — don't open quiz
     const summary = assignments.find((a) => a.id === id);
-    if (summary?.attempted) return;
+    if (summary?.attempted && !summary?.allow_multiple_attempts) return;
 
     setQuizLoading(true);
     setQuizDone(null);
@@ -336,7 +336,7 @@ export default function AssignmentsPage() {
       const res = await fetch(`/backend/api/assignments/${id}`, { headers });
       if (res.ok) {
         const data: Assignment = await res.json();
-        if (data.has_attempted) return;
+        if (data.has_attempted && !data.allow_multiple_attempts) return;
         setActiveAssignment(data);
       }
     } finally {
@@ -476,7 +476,7 @@ export default function AssignmentsPage() {
           <div className="space-y-4">
             {assignments.map((a) => {
               const attempted = a.attempted ?? false;
-              const disabled = attempted;
+              const disabled = attempted && !a.allow_multiple_attempts;
               return (
               <div
                 key={a.id}
@@ -496,7 +496,7 @@ export default function AssignmentsPage() {
                       </span>
                       {attempted && (
                         <span className="text-xs px-2 py-0.5 rounded-full font-bold bg-green-100 text-green-700">
-                          Completed
+                          {a.allow_multiple_attempts ? "Completed — Retry Available" : "Completed"}
                         </span>
                       )}
                       {a.deadline && (
@@ -521,7 +521,7 @@ export default function AssignmentsPage() {
                     ) : (
                       <ChevronRight className="w-4 h-4" />
                     )}
-                    Start
+                    {attempted ? "Retry" : "Start"}
                   </button>
                 )}
               </div>

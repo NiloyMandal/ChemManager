@@ -14,7 +14,7 @@ class Assignment(db.Model):
 
     allow_multiple_attempts = db.Column(db.Boolean, default=False)
 
-    class_id = db.Column(db.Integer, db.ForeignKey("coaching_classes.id"), nullable=True, index=True)
+    class_id = db.Column(db.Integer, db.ForeignKey("coaching_classes.id", ondelete="SET NULL"), nullable=True, index=True)
     coaching_class = db.relationship("CoachingClass", backref="assignments")
 
     @property
@@ -26,7 +26,7 @@ class Assignment(db.Model):
         default=lambda: datetime.now(timezone.utc)
     )
 
-    created_by = db.Column(db.Integer, db.ForeignKey("users.id"))
+    created_by = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), index=True)
     tutor = db.relationship("User")
 
 
@@ -43,8 +43,9 @@ class Question(db.Model):
 
     assignment_id = db.Column(
         db.Integer,
-        db.ForeignKey("assignments.id"),
-        nullable=False
+        db.ForeignKey("assignments.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True
     )
 
     assignment = db.relationship("Assignment", backref="questions")
@@ -66,7 +67,7 @@ class AnswerOption(db.Model):
 
     question_id = db.Column(
         db.Integer,
-        db.ForeignKey("questions.id"),
+        db.ForeignKey("questions.id", ondelete="CASCADE"),
         nullable=False
     )
 
@@ -82,14 +83,14 @@ class AssignmentAttempt(db.Model):
 
     student_id = db.Column(
         db.Integer,
-        db.ForeignKey("users.id"),
+        db.ForeignKey("users.id", ondelete="CASCADE"),
         nullable=False,
         index=True
     )
 
     assignment_id = db.Column(
         db.Integer,
-        db.ForeignKey("assignments.id"),
+        db.ForeignKey("assignments.id", ondelete="CASCADE"),
         nullable=False,
         index=True
     )

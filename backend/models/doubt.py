@@ -25,15 +25,16 @@ class Doubt(db.Model):
 
     student_id = db.Column(
         db.Integer,
-        db.ForeignKey("users.id"),
+        db.ForeignKey("users.id", ondelete="CASCADE"),
         index=True,
         nullable=False
     )
 
     tutor_id = db.Column(
         db.Integer,
-        db.ForeignKey("users.id"),
-        nullable=True
+        db.ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True
     )
 
     student = db.relationship("User", foreign_keys=[student_id])

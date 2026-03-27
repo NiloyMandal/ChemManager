@@ -13,7 +13,7 @@ class DoubtResponseSchema(Schema):
     id = fields.Integer()
     question_text = fields.String()
     tutor_reply = fields.String(allow_none=True)
-    status = fields.String()
+    status = fields.String(validate=validate.OneOf(["pending", "resolved"]))
     student_id = fields.Integer()
     tutor_id = fields.Integer(allow_none=True)
     created_at = fields.DateTime()

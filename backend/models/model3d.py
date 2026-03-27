@@ -25,5 +25,5 @@ class Model3D(db.Model):
         default=lambda: datetime.now(timezone.utc)
     )
 
-    uploaded_by = db.Column(db.Integer, db.ForeignKey("users.id"))
+    uploaded_by = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"))
     uploader = db.relationship("User", backref="models3d")

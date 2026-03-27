@@ -26,7 +26,7 @@ import {
 } from "@/data/reaction-database";
 
 export default function ChemistryLab() {
-  const { data: session } = useSession();
+  const { data: session, status: sessionStatus } = useSession();
   const token = session?.user?.token;
 
   const [chemicals, setChemicals] = useState<Chemical[]>([]);
@@ -44,7 +44,11 @@ export default function ChemistryLab() {
 
   // Fetch chemicals and reactions from backend
   useEffect(() => {
-    if (!token) return;
+    if (sessionStatus === "loading") return;
+    if (!token) {
+      setLoading(false);
+      return;
+    }
     const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
 
     Promise.all([
@@ -84,7 +88,7 @@ export default function ChemistryLab() {
         setReactionDatabase(db);
       })
       .finally(() => setLoading(false));
-  }, [token]);
+  }, [token, sessionStatus]);
 
   // 🌟 NEW: Volume & Animation State
   const [volume, setVolume] = useState(0);
@@ -255,6 +259,11 @@ export default function ChemistryLab() {
             <Loader2 className="w-12 h-12 text-indigo-400 animate-spin" />
             <p className="text-slate-300 text-lg font-medium">Loading Lab...</p>
           </div>
+        </div>
+      )}
+      {!loading && !token && (
+        <div className="absolute inset-0 z-50 flex items-center justify-center bg-slate-900/80 backdrop-blur-sm">
+          <p className="text-slate-300 text-lg font-medium">Please sign in to access the lab.</p>
         </div>
       )}
       {/* === Decorative Background Layer === */}

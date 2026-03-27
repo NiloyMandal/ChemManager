@@ -9,7 +9,7 @@ class LoginSchema(Schema):
 
 
 class RegisterSchema(Schema):
-    name = fields.String(required=True, validate=validate.Length(min=2))
+    name = fields.String(required=True, validate=validate.Length(min=2, max=120))
     email = fields.Email(required=True)
     password = fields.String(required=True, validate=validate.Length(min=6, max=128))
     role = fields.String(required=True, validate=validate.OneOf(["student", "parent"]))
