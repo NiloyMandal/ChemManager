@@ -184,6 +184,9 @@ class AnnouncementDetailAPI(Resource):
         if not ann:
             announcement_ns.abort(404, "Announcement not found")
 
+        if ann.created_by != int(get_jwt_identity()):
+            announcement_ns.abort(403, "Cannot delete another teacher's announcement")
+
         db.session.delete(ann)
         db.session.commit()
         return {"message": "Announcement deleted"}, 200

@@ -60,8 +60,7 @@ interface UpcomingMeeting {
 // ============================================
 
 export default function StudentDashboard() {
-  const { data: session, status, update } = useSession();
-  const token = session?.user?.token;
+  const { data: session, status } = useSession();
 
   const [performance, setPerformance] = useState<PerformanceData | null>(null);
   const [fees, setFees] = useState<FeeRecord[]>([]);
@@ -74,19 +73,12 @@ export default function StudentDashboard() {
     // Still waiting for session to resolve
     if (status === "loading") return;
 
-    // Session resolved but no token — force a session refetch (once)
-    if (!token) {
-      update();
-      return;
-    }
-
     async function fetchDashboardData() {
       setLoading(true);
-      const headers = { Authorization: `Bearer ${token}` };
       const [perfRes, feesRes, meetRes] = await Promise.allSettled([
-        fetch("/backend/api/performance", { headers }),
-        fetch("/backend/api/fees/my", { headers }),
-        fetch("/backend/api/meetings/my", { headers }),
+        fetch("/api/backend/performance"),
+        fetch("/api/backend/fees/my"),
+        fetch("/api/backend/meetings/my"),
       ]);
       if (perfRes.status === "fulfilled" && perfRes.value.ok) {
         setPerformance(await perfRes.value.json());
@@ -108,7 +100,7 @@ export default function StudentDashboard() {
     }
     fetchDashboardData();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token, status]);
+  }, [status]);
 
   // Countdown timer for next meeting
   useEffect(() => {

@@ -16,7 +16,7 @@ import {
   UserCircle,
 } from "lucide-react";
 import { Modal } from "@/components/admin/Modals";
-import { Student, FeeRecord } from "./types";
+import { Student, FeeRecord, Batch } from "./types";
 
 type ParentOption = {
   id: number;
@@ -31,14 +31,12 @@ export function StudentsModule({
   showToast,
   fees = [],
   batches = [],
-  token,
 }: {
   students: Student[];
   setStudents: React.Dispatch<React.SetStateAction<Student[]>>;
   showToast: (m: string) => void;
   fees?: FeeRecord[];
-  batches?: any[];
-  token?: string;
+  batches?: Batch[];
 }) {
   const [search, setSearch] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
@@ -59,14 +57,11 @@ export function StudentsModule({
 
   // Fetch parents list on mount
   React.useEffect(() => {
-    if (!token) return;
-    fetch("/backend/api/students/parents", {
-      headers: { Authorization: `Bearer ${token}` },
-    })
+    fetch("/api/backend/students/parents")
       .then((r) => r.json())
       .then((d) => setParentsList(Array.isArray(d) ? d : []))
       .catch(() => setParentsList([]));
-  }, [token]);
+  }, []);
 
   const batchList = ["All", ...(batches?.map((b) => b.class_name) ?? [])];
   const filtered = students.filter(
@@ -107,56 +102,50 @@ export function StudentsModule({
     if (!form.name) return;
     if (editStudent) {
       // API call to update student
-      if (token) {
-        try {
-          const res = await fetch(`/backend/api/students/${editStudent.id}`, {
-            method: "PUT",
-            headers: {
-              Authorization: `Bearer ${token}`,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              name: form.name,
-              roll_number: form.roll,
-              phone: form.phone,
-              class_id: form.class_id === "" ? null : Number(form.class_id),
-              parent_id: form.parent_id === "" ? null : Number(form.parent_id),
-            }),
-          });
-          if (res.ok) {
-            // Re-fetch the updated student to get parent details
-            const detailRes = await fetch(`/backend/api/students/${editStudent.id}`, {
-              headers: { Authorization: `Bearer ${token}` },
-            });
-            const updated = detailRes.ok ? await detailRes.json() : null;
-            if (updated) {
-              setStudents((prev) =>
-                prev.map((s) =>
-                  s.id === editStudent.id
-                    ? {
-                        ...s,
-                        name: updated.name,
-                        roll: updated.roll_number || s.roll,
-                        roll_number: updated.roll_number,
-                        phone: updated.phone,
-                        class_id: updated.class_id,
-                        batch: updated.class_name || "Unassigned",
-                        parent_id: updated.parent_id,
-                        parent_name: updated.parent_name,
-                        parent_email: updated.parent_email,
-                        parent_phone: updated.parent_phone,
-                      }
-                    : s,
-                ),
-              );
-            }
-            showToast("Student updated!");
-          } else {
-            showToast("Failed to update student");
+      try {
+        const res = await fetch(`/api/backend/students/${editStudent.id}`, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            name: form.name,
+            roll_number: form.roll,
+            phone: form.phone,
+            class_id: form.class_id === "" ? null : Number(form.class_id),
+            parent_id: form.parent_id === "" ? null : Number(form.parent_id),
+          }),
+        });
+        if (res.ok) {
+          const detailRes = await fetch(`/api/backend/students/${editStudent.id}`);
+          const updated = detailRes.ok ? await detailRes.json() : null;
+          if (updated) {
+            setStudents((prev) =>
+              prev.map((s) =>
+                s.id === editStudent.id
+                  ? {
+                      ...s,
+                      name: updated.name,
+                      roll: updated.roll_number || s.roll,
+                      roll_number: updated.roll_number,
+                      phone: updated.phone,
+                      class_id: updated.class_id,
+                      batch: updated.class_name || "Unassigned",
+                      parent_id: updated.parent_id,
+                      parent_name: updated.parent_name,
+                      parent_email: updated.parent_email,
+                      parent_phone: updated.parent_phone,
+                    }
+                  : s,
+              ),
+            );
           }
-        } catch (err) {
-          showToast("Error updating student");
+          showToast("Student updated!");
+        } else {
+          showToast("Failed to update student");
         }
+      } catch {
+        showToast("Error updating student");
       }
     } else {
       // Add student logic (currently not implemented in backend, but keep frontend status)

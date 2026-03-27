@@ -28,8 +28,8 @@ class CreateReactionSchema(Schema):
         required=True,
         validate=validate.Length(min=2)
     )
-    equation = fields.String(load_default=None)
-    description = fields.String(required=True)
+    equation = fields.String(load_default=None, validate=validate.Length(max=255))
+    description = fields.String(required=True, validate=validate.Length(max=500))
     result_color = fields.String(load_default=None)
     result_hex = fields.String(load_default=None)
     bubbles = fields.Boolean(load_default=False)
@@ -40,14 +40,14 @@ class CreateReactionSchema(Schema):
     heat = fields.Integer(load_default=None)
     ph_change = fields.Float(load_default=None)
     consumes_solids = fields.Boolean(load_default=False)
-    safety_warning = fields.String(load_default=None)
+    safety_warning = fields.String(load_default=None, validate=validate.Length(max=500))
 
 
 # ----------- CREATE EXPERIMENT -----------
 
 class CreateExperimentSchema(Schema):
-    title = fields.String(required=True)
-    description = fields.String(required=True)
+    title = fields.String(required=True, validate=validate.Length(max=200))
+    description = fields.String(required=True, validate=validate.Length(max=2000))
 
     difficulty_level = fields.Integer(
         required=True,

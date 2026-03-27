@@ -1,5 +1,4 @@
-import React, { useState, useCallback, useEffect, useMemo } from "react";
-import { useSession } from "next-auth/react";
+import React, { useState, useCallback, useEffect } from "react";
 import {
   Plus,
   Edit,
@@ -12,7 +11,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { Modal, ConfirmDialog } from "@/components/admin/Modals";
-import { ClassItem, Batch } from "./types";
+import { Batch } from "./types";
 
 const DAYS = [
   "Monday",
@@ -49,9 +48,6 @@ export function ScheduleModule({
   showToast: (m: string) => void;
   batches: Batch[];
 }) {
-  const { data: session } = useSession();
-  const token = session?.user?.token;
-
   const batchNames =
     batches.length > 0 ? batches.map((b) => b.class_name) : ["No batches"];
 
@@ -72,21 +68,14 @@ export function ScheduleModule({
     meeting_link: "",
   });
 
-  const headers = useMemo(() => {
-    const h: Record<string, string> = {};
-    if (token) h.Authorization = `Bearer ${token}`;
-    return h;
-  }, [token]);
-
   const loadSchedule = useCallback(async () => {
-    if (!token) return;
     setLoading(true);
     try {
-      const res = await fetch("/backend/api/schedule", { headers });
+      const res = await fetch("/api/backend/schedule");
       if (res.ok) setEntries(await res.json());
     } catch {}
     setLoading(false);
-  }, [token, headers]);
+  }, []);
 
   useEffect(() => {
     loadSchedule();
@@ -130,7 +119,7 @@ export function ScheduleModule({
   };
 
   const handleSubmit = async () => {
-    if (!form.subject || !form.timeStart || !token) return;
+    if (!form.subject || !form.timeStart) return;
     setSaving(true);
 
     const body = {
@@ -146,17 +135,17 @@ export function ScheduleModule({
 
     try {
       if (editEntry) {
-        const res = await fetch(`/backend/api/schedule/${editEntry.id}`, {
+        const res = await fetch(`/api/backend/schedule/${editEntry.id}`, {
           method: "PUT",
-          headers: { ...headers, "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
         });
         if (!res.ok) throw new Error();
         showToast("Class updated!");
       } else {
-        const res = await fetch("/backend/api/schedule", {
+        const res = await fetch("/api/backend/schedule", {
           method: "POST",
-          headers: { ...headers, "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
         });
         if (!res.ok) throw new Error();
@@ -172,11 +161,10 @@ export function ScheduleModule({
   };
 
   const confirmDelete = async () => {
-    if (!deleteEntry || !token) return;
+    if (!deleteEntry) return;
     try {
-      const res = await fetch(`/backend/api/schedule/${deleteEntry.id}`, {
+      const res = await fetch(`/api/backend/schedule/${deleteEntry.id}`, {
         method: "DELETE",
-        headers,
       });
       if (!res.ok) throw new Error();
       showToast("Class deleted!");

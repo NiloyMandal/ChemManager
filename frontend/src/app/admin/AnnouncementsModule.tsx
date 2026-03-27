@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { useSession } from "next-auth/react";
 import { Megaphone, Plus, Trash2, Calendar, Loader2 } from "lucide-react";
 
 type Announcement = {
@@ -24,7 +23,6 @@ export function AnnouncementsModule({
 }: {
   showToast: (m: string) => void;
 }) {
-  const { data: session } = useSession();
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [batches, setBatches] = useState<Batch[]>([]);
   const [title, setTitle] = useState("");
@@ -34,18 +32,13 @@ export function AnnouncementsModule({
   const [loading, setLoading] = useState(true);
   const [posting, setPosting] = useState(false);
 
-  const token = session?.user?.token;
-
   // Fetch announcements and batches
   useEffect(() => {
-    if (!token) return;
-    const headers = { Authorization: `Bearer ${token}` };
-
     Promise.all([
-      fetch("/backend/api/announcements", { headers }).then((r) =>
+      fetch("/api/backend/announcements").then((r) =>
         r.ok ? r.json() : []
       ),
-      fetch("/backend/api/coaching/all", { headers }).then((r) =>
+      fetch("/api/backend/coaching/all").then((r) =>
         r.ok ? r.json() : { sessions: [] }
       ),
     ])
@@ -55,17 +48,16 @@ export function AnnouncementsModule({
       })
       .catch(() => {})
       .finally(() => setLoading(false));
-  }, [token]);
+  }, []);
 
   const post = async () => {
-    if (!title.trim() || !token) return;
+    if (!title.trim()) return;
     setPosting(true);
     try {
-      const res = await fetch("/backend/api/announcements", {
+      const res = await fetch("/api/backend/announcements", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
           title: title.trim(),
@@ -89,11 +81,9 @@ export function AnnouncementsModule({
   };
 
   const remove = async (id: number) => {
-    if (!token) return;
     try {
-      const res = await fetch(`/backend/api/announcements/${id}`, {
+      const res = await fetch(`/api/backend/announcements/${id}`, {
         method: "DELETE",
-        headers: { Authorization: `Bearer ${token}` },
       });
       if (!res.ok) throw new Error("Failed to delete");
       setAnnouncements(announcements.filter((a) => a.id !== id));

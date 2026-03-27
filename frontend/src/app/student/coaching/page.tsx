@@ -4,8 +4,6 @@ import React, { useState, useEffect } from "react";
 import { useSession } from "next-auth/react";
 import {
   Loader2,
-  Calendar,
-  Clock,
   Video,
   BookOpen,
   MapPin,
@@ -54,7 +52,7 @@ export default function StudentCoachingPage() {
       }
 
       try {
-        const res = await fetch("/backend/api/schedule", {
+        const res = await fetch("/api/backend/schedule", {
           headers: { Authorization: `Bearer ${session.user.token}` },
         });
 

@@ -26,8 +26,7 @@ import {
 } from "@/data/reaction-database";
 
 export default function ChemistryLab() {
-  const { data: session, status: sessionStatus } = useSession();
-  const token = session?.user?.token;
+  const { status: sessionStatus } = useSession();
 
   const [chemicals, setChemicals] = useState<Chemical[]>([]);
   const [reactionDatabase, setReactionDatabase] = useState<Record<string, ReactionResult>>({});
@@ -45,15 +44,14 @@ export default function ChemistryLab() {
   // Fetch chemicals and reactions from backend
   useEffect(() => {
     if (sessionStatus === "loading") return;
-    if (!token) {
+    if (sessionStatus !== "authenticated") {
       setLoading(false);
       return;
     }
-    const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
 
     Promise.all([
-      fetch("/backend/api/simulation/chemicals/all", { headers }).then((r) => r.json()),
-      fetch("/backend/api/simulation/reactions/all", { headers }).then((r) => r.json()),
+      fetch("/api/backend/simulation/chemicals/all").then((r) => r.json()),
+      fetch("/api/backend/simulation/reactions/all").then((r) => r.json()),
     ])
       .then(([chemData, rxnData]) => {
         const mappedChemicals: Chemical[] = (chemData.chemicals || []).map(
@@ -88,7 +86,7 @@ export default function ChemistryLab() {
         setReactionDatabase(db);
       })
       .finally(() => setLoading(false));
-  }, [token, sessionStatus]);
+  }, [sessionStatus]);
 
   // 🌟 NEW: Volume & Animation State
   const [volume, setVolume] = useState(0);
@@ -261,7 +259,7 @@ export default function ChemistryLab() {
           </div>
         </div>
       )}
-      {!loading && !token && (
+      {!loading && sessionStatus !== "authenticated" && (
         <div className="absolute inset-0 z-50 flex items-center justify-center bg-slate-900/80 backdrop-blur-sm">
           <p className="text-slate-300 text-lg font-medium">Please sign in to access the lab.</p>
         </div>

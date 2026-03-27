@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useSession } from "next-auth/react";
 import {
   Calendar,
   Clock,
@@ -28,8 +27,6 @@ type Booking = {
 const STORAGE_KEY = "chemmastery_ptm_booking";
 
 export default function PTMScheduler() {
-  const { data: session } = useSession();
-  const token = session?.user?.token;
 
   const [slots, setSlots] = useState<Slot[]>([]);
   const [selectedSlot, setSelectedSlot] = useState<Slot | null>(null);
@@ -49,15 +46,12 @@ export default function PTMScheduler() {
 
   // Fetch available slots from backend
   useEffect(() => {
-    if (!token) return;
-    fetch("/backend/api/meetings/availability/list", {
-      headers: { Authorization: `Bearer ${token}` },
-    })
+    fetch("/api/backend/meetings/availability/list")
       .then((r) => (r.ok ? r.json() : { available_slots: [] }))
       .then((d) => setSlots(d.available_slots ?? []))
       .catch(() => setSlots([]))
       .finally(() => setLoading(false));
-  }, [token]);
+  }, []);
 
   const formatSlot = (slot: Slot) => {
     const from = new Date(slot.available_from);
@@ -80,15 +74,14 @@ export default function PTMScheduler() {
 
   const handleBook = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedSlot || !token) return;
+    if (!selectedSlot) return;
     setBookingLoading(true);
     setError(null);
     try {
-      const res = await fetch("/backend/api/meetings/book", {
+      const res = await fetch("/api/backend/meetings/book", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
           slot_id: selectedSlot.id,
@@ -118,12 +111,10 @@ export default function PTMScheduler() {
 
   const handleCancel = async () => {
     if (!window.confirm("Are you sure you want to cancel this meeting?")) return;
-    if (token && booking) {
+    if (booking) {
       try {
         // Find the meeting ID from the backend and cancel it
-        const listRes = await fetch("/backend/api/meetings/my", {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        const listRes = await fetch("/api/backend/meetings/my");
         if (listRes.ok) {
           const data = await listRes.json();
           const meetings = data.meetings ?? [];
@@ -131,9 +122,8 @@ export default function PTMScheduler() {
             (m: { slot_id?: number }) => m.slot_id === booking.slot.id,
           );
           if (match) {
-            await fetch(`/backend/api/meetings/${match.id}/cancel`, {
+            await fetch(`/api/backend/meetings/${match.id}/cancel`, {
               method: "PUT",
-              headers: { Authorization: `Bearer ${token}` },
             });
           }
         }

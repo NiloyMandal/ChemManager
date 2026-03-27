@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { useSession } from "next-auth/react";
 import {
   MessageCircleQuestion,
   CheckCircle2,
@@ -27,9 +26,6 @@ export function DoubtsModule({
 }: {
   showToast: (m: string) => void;
 }) {
-  const { data: session } = useSession();
-  const token = session?.user?.token;
-
   const [doubts, setDoubts] = useState<Doubt[]>([]);
   const [filter, setFilter] = useState<"All" | "pending" | "resolved">("All");
   const [expandedId, setExpandedId] = useState<number | null>(null);
@@ -39,13 +35,10 @@ export function DoubtsModule({
   const [error, setError] = useState<string | null>(null);
 
   const loadPendingDoubts = useCallback(async () => {
-    if (!token) return;
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/backend/api/doubts/pending", {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await fetch("/api/backend/doubts/pending");
 
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
@@ -73,7 +66,7 @@ export function DoubtsModule({
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, []);
 
   useEffect(() => {
     loadPendingDoubts();
@@ -88,16 +81,14 @@ export function DoubtsModule({
   const pendingCount = doubts.filter((d) => d.status === "pending").length;
 
   const resolveDoubt = async (id: number) => {
-    if (!token) return;
     const reply = replies[id]?.trim();
     if (!reply) return;
     setSavingId(id);
     try {
-      const res = await fetch(`/backend/api/doubts/${id}/reply`, {
+      const res = await fetch(`/api/backend/doubts/${id}/reply`, {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({ tutor_reply: reply }),
       });

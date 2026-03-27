@@ -48,7 +48,7 @@ describe("login action", () => {
     vi.mocked(signIn).mockResolvedValue("Success");
     const fd = makeFormData({ email: "user@study.com", password: "password123" });
 
-    const result = await login(undefined, fd);
+    await login(undefined, fd);
     expect(signIn).toHaveBeenCalledWith("credentials", {
       email: "user@study.com",
       password: "password123",
@@ -75,9 +75,10 @@ describe("register action", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     // Default: registration backend call succeeds
-    global.fetch = vi.fn(() =>
+    const fetchMock = vi.fn(() =>
       Promise.resolve(new Response(JSON.stringify({ message: "OK" }), { status: 201 })),
-    ) as any;
+    );
+    global.fetch = fetchMock as unknown as typeof fetch;
   });
 
   it("registers and returns Success without auto-sign-in", async () => {
@@ -93,7 +94,8 @@ describe("register action", () => {
 
     // Should have called backend register endpoint
     expect(global.fetch).toHaveBeenCalledTimes(1);
-    const [fetchUrl] = (global.fetch as any).mock.calls[0];
+    const fetchMock = global.fetch as unknown as ReturnType<typeof vi.fn>;
+    const [fetchUrl] = fetchMock.mock.calls[0] as [string];
     expect(fetchUrl).toContain("/api/auth/register");
 
     // Should NOT auto-sign-in — user must log in manually
@@ -102,11 +104,12 @@ describe("register action", () => {
   });
 
   it("returns error message when backend rejects registration", async () => {
-    global.fetch = vi.fn(() =>
+    const fetchMock = vi.fn(() =>
       Promise.resolve(
         new Response(JSON.stringify({ message: "User already exists" }), { status: 409 }),
       ),
-    ) as any;
+    );
+    global.fetch = fetchMock as unknown as typeof fetch;
 
     const fd = makeFormData({
       email: "dup@study.com",

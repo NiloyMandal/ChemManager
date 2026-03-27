@@ -1,7 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useMemo } from "react";
-import { useSession } from "next-auth/react";
+import React, { useState, useEffect, useCallback } from "react";
 import {
   Calendar,
   Clock,
@@ -11,7 +10,6 @@ import {
   Loader2,
   Users,
   VideoIcon,
-  RefreshCw,
   MessageSquare,
   Filter,
   CalendarClock,
@@ -44,9 +42,6 @@ export function MeetingsModule({
 }: {
   showToast: (m: string) => void;
 }) {
-  const { data: session } = useSession();
-  const token = session?.user?.token;
-
   const [meetings, setMeetings] = useState<Meeting[]>([]);
   const [slots, setSlots] = useState<AvailabilitySlot[]>([]);
   const [loading, setLoading] = useState(true);
@@ -79,18 +74,12 @@ export function MeetingsModule({
     { id: number; name: string; email: string; role: string }[]
   >([]);
 
-  const headers = useMemo(
-    () => (token ? { Authorization: `Bearer ${token}` } : {}),
-    [token],
-  );
-
   const fetchData = useCallback(async () => {
-    if (!token) return;
     setLoading(true);
     try {
       const [meetRes, slotRes] = await Promise.all([
-        fetch("/backend/api/meetings/my", { headers }),
-        fetch("/backend/api/meetings/availability/list", { headers }),
+        fetch("/api/backend/meetings/my"),
+        fetch("/api/backend/meetings/availability/list"),
       ]);
       const meetData = meetRes.ok ? await meetRes.json() : { meetings: [] };
       const slotData = slotRes.ok
@@ -101,7 +90,7 @@ export function MeetingsModule({
     } finally {
       setLoading(false);
     }
-  }, [token, headers]);
+  }, []);
 
   useEffect(() => {
     fetchData();
@@ -109,18 +98,17 @@ export function MeetingsModule({
 
   // Fetch students + parents for participant dropdown
   useEffect(() => {
-    if (!token) return;
     Promise.all([
-      fetch("/backend/api/students/all", { headers }).then((r) =>
+      fetch("/api/backend/students/all").then((r) =>
         r.ok ? r.json() : [],
       ),
-      fetch("/backend/api/students/parents", { headers }).then((r) =>
+      fetch("/api/backend/students/parents").then((r) =>
         r.ok ? r.json() : [],
       ),
     ]).then(([students, parents]) => {
       const opts = [
         ...(Array.isArray(students)
-          ? students.map((s: any) => ({
+          ? students.map((s: { id: number; name: string; email: string }) => ({
               id: s.id,
               name: s.name,
               email: s.email,
@@ -128,7 +116,7 @@ export function MeetingsModule({
             }))
           : []),
         ...(Array.isArray(parents)
-          ? parents.map((p: any) => ({
+          ? parents.map((p: { id: number; name: string; email: string }) => ({
               id: p.id,
               name: p.name,
               email: p.email,
@@ -138,15 +126,15 @@ export function MeetingsModule({
       ];
       setParticipantOptions(opts);
     });
-  }, [token, headers]);
+  }, []);
 
   const handleAddSlot = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
     try {
-      const res = await fetch("/backend/api/meetings/availability", {
+      const res = await fetch("/api/backend/meetings/availability", {
         method: "POST",
-        headers: { ...headers, "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           available_from: slotFrom,
           available_to: slotTo,
@@ -169,9 +157,9 @@ export function MeetingsModule({
     e.preventDefault();
     setSaving(true);
     try {
-      const res = await fetch("/backend/api/meetings", {
+      const res = await fetch("/api/backend/meetings", {
         method: "POST",
-        headers: { ...headers, "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           meeting_name: meetingName,
           scheduled_at: scheduledAt,
@@ -201,9 +189,8 @@ export function MeetingsModule({
   const handleCancel = async (id: number) => {
     if (!window.confirm("Cancel this meeting?")) return;
     try {
-      const res = await fetch(`/backend/api/meetings/${id}/cancel`, {
+      const res = await fetch(`/api/backend/meetings/${id}/cancel`, {
         method: "PUT",
-        headers,
       });
       if (!res.ok) throw new Error("Failed");
       setMeetings((prev) =>
@@ -217,9 +204,8 @@ export function MeetingsModule({
 
   const handleComplete = async (id: number) => {
     try {
-      const res = await fetch(`/backend/api/meetings/${id}/complete`, {
+      const res = await fetch(`/api/backend/meetings/${id}/complete`, {
         method: "PUT",
-        headers,
       });
       if (!res.ok) throw new Error("Failed");
       setMeetings((prev) =>
@@ -236,9 +222,9 @@ export function MeetingsModule({
     if (!rescheduleId || !rescheduleAt) return;
     setSaving(true);
     try {
-      const res = await fetch(`/backend/api/meetings/${rescheduleId}/reschedule`, {
+      const res = await fetch(`/api/backend/meetings/${rescheduleId}/reschedule`, {
         method: "PUT",
-        headers: { ...headers, "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           scheduled_at: rescheduleAt,
           duration_minutes: rescheduleDuration,
@@ -261,9 +247,9 @@ export function MeetingsModule({
     if (!notesId) return;
     setSaving(true);
     try {
-      const res = await fetch(`/backend/api/meetings/${notesId}/notes`, {
+      const res = await fetch(`/api/backend/meetings/${notesId}/notes`, {
         method: "PUT",
-        headers: { ...headers, "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ notes: notesText }),
       });
       if (!res.ok) throw new Error("Failed");

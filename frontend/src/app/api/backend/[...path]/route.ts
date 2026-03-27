@@ -1,0 +1,108 @@
+import { getToken } from "next-auth/jwt";
+import { NextRequest, NextResponse } from "next/server";
+
+const BACKEND_URL = process.env.BACKEND_URL || "http://127.0.0.1:5000";
+
+/**
+ * Proxy API route for ChemManager backend calls.
+ * Reads JWT token server-side and forwards requests to the Flask backend.
+ * This keeps the JWT off the client, improving security.
+ *
+ * Path: /api/backend/[...path]
+ * All requests to /api/backend/* are proxied to BACKEND_URL/api/*
+ */
+export async function GET(
+  req: NextRequest,
+  { params }: { params: { path: string[] } }
+) {
+  return proxyRequest(req, params.path, "GET");
+}
+
+export async function POST(
+  req: NextRequest,
+  { params }: { params: { path: string[] } }
+) {
+  return proxyRequest(req, params.path, "POST");
+}
+
+export async function PUT(
+  req: NextRequest,
+  { params }: { params: { path: string[] } }
+) {
+  return proxyRequest(req, params.path, "PUT");
+}
+
+export async function DELETE(
+  req: NextRequest,
+  { params }: { params: { path: string[] } }
+) {
+  return proxyRequest(req, params.path, "DELETE");
+}
+
+export async function PATCH(
+  req: NextRequest,
+  { params }: { params: { path: string[] } }
+) {
+  return proxyRequest(req, params.path, "PATCH");
+}
+
+async function proxyRequest(
+  req: NextRequest,
+  pathSegments: string[],
+  method: string
+) {
+  try {
+    // Get JWT token from session server-side
+    const token = await getToken({
+      req,
+      secret: process.env.NEXTAUTH_SECRET,
+    });
+
+    if (!token || !token.backendToken) {
+      return NextResponse.json(
+        { message: "Unauthorized: No valid session token" },
+        { status: 401 }
+      );
+    }
+
+    // Construct the backend URL path
+    const urlPath = `/api/${pathSegments.join("/")}`;
+    const backendUrl = new URL(urlPath, BACKEND_URL);
+
+    // Forward query parameters
+    backendUrl.search = req.nextUrl.search;
+
+    // Parse request body if present
+    let body: unknown = undefined;
+    if (method !== "GET" && method !== "DELETE") {
+      try {
+        body = await req.json();
+      } catch {
+        // No body for this request
+      }
+    }
+
+    // Make the backend request with the JWT token
+    const backendResponse = await fetch(backendUrl.toString(), {
+      method,
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token.backendToken}`,
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+
+    // Parse and return the backend response
+    const responseData = await backendResponse.json();
+
+    return NextResponse.json(responseData, {
+      status: backendResponse.status,
+    });
+  } catch (error) {
+    console.error("Proxy error:", error);
+    return NextResponse.json(
+      { message: "Internal server error" },
+      { status: 500 }
+    );
+  }
+}

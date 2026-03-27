@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { useSession } from "next-auth/react";
 import { Plus, Trash2, FlaskConical, Atom, Loader2 } from "lucide-react";
 
 interface ChemicalRow {
@@ -61,9 +60,6 @@ const emptyReaction = {
 };
 
 export function LabModule({ showToast }: { showToast: (m: string) => void }) {
-  const { data: session } = useSession();
-  const token = session?.user?.token;
-
   const [chemicals, setChemicals] = useState<ChemicalRow[]>([]);
   const [reactions, setReactions] = useState<ReactionRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -75,21 +71,12 @@ export function LabModule({ showToast }: { showToast: (m: string) => void }) {
   const [showRxnForm, setShowRxnForm] = useState(false);
   const [rxnForm, setRxnForm] = useState({ ...emptyReaction });
 
-  const headers = useCallback(
-    () => ({
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-    }),
-    [token],
-  );
-
   const fetchData = useCallback(async () => {
-    if (!token) return;
     setLoading(true);
     try {
       const [chemRes, rxnRes] = await Promise.all([
-        fetch("/backend/api/simulation/chemicals/all", { headers: headers() }),
-        fetch("/backend/api/simulation/reactions/all", { headers: headers() }),
+        fetch("/api/backend/simulation/chemicals/all"),
+        fetch("/api/backend/simulation/reactions/all"),
       ]);
       const chemData = await chemRes.json();
       const rxnData = await rxnRes.json();
@@ -100,7 +87,7 @@ export function LabModule({ showToast }: { showToast: (m: string) => void }) {
     } finally {
       setLoading(false);
     }
-  }, [token, headers, showToast]);
+  }, [showToast]);
 
   useEffect(() => {
     fetchData();
@@ -112,9 +99,9 @@ export function LabModule({ showToast }: { showToast: (m: string) => void }) {
       return;
     }
     try {
-      const res = await fetch("/backend/api/simulation/chemicals", {
+      const res = await fetch("/api/backend/simulation/chemicals", {
         method: "POST",
-        headers: headers(),
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(chemForm),
       });
       if (!res.ok) {
@@ -133,9 +120,9 @@ export function LabModule({ showToast }: { showToast: (m: string) => void }) {
 
   const deleteChemical = async (id: number) => {
     try {
-      await fetch(`/backend/api/simulation/chemicals/${id}`, {
+      await fetch(`/api/backend/simulation/chemicals/${id}`, {
         method: "DELETE",
-        headers: headers(),
+        
       });
       showToast("Chemical deleted");
       fetchData();
@@ -157,9 +144,9 @@ export function LabModule({ showToast }: { showToast: (m: string) => void }) {
         ph_change: rxnForm.ph_change ?? null,
         safety_warning: rxnForm.safety_warning || null,
       };
-      const res = await fetch("/backend/api/simulation/reactions", {
+      const res = await fetch("/api/backend/simulation/reactions", {
         method: "POST",
-        headers: headers(),
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
       if (!res.ok) {
@@ -178,9 +165,9 @@ export function LabModule({ showToast }: { showToast: (m: string) => void }) {
 
   const deleteReaction = async (id: number) => {
     try {
-      await fetch(`/backend/api/simulation/reactions/${id}`, {
+      await fetch(`/api/backend/simulation/reactions/${id}`, {
         method: "DELETE",
-        headers: headers(),
+        
       });
       showToast("Reaction deleted");
       fetchData();

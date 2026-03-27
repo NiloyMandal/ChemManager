@@ -59,11 +59,9 @@ const LEVEL_COLORS: Record<number, string> = {
 // ─── Quiz Engine ─────────────────────────────────────────────────────────────
 function QuizView({
   assignment,
-  token,
   onDone,
 }: {
   assignment: Assignment;
-  token: string;
   onDone: (score: number, total: number) => void;
 }) {
   const [qIndex, setQIndex] = useState(0);
@@ -84,11 +82,10 @@ function QuizView({
     if (selectedOption === null) return;
     setSubmitting(true);
     try {
-      const res = await fetch("/backend/api/assignments/attempt", {
+      const res = await fetch("/api/backend/assignments/attempt", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
           question_id: question.id,
@@ -120,11 +117,10 @@ function QuizView({
     if (isLast) {
       // Submit the full attempt to persist to DB
       try {
-        const submitRes = await fetch("/backend/api/assignments/submit", {
+        const submitRes = await fetch("/api/backend/assignments/submit", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
           },
           body: JSON.stringify({
             assignment_id: assignment.id,
@@ -285,7 +281,7 @@ export default function AssignmentsPage() {
   const fetchPerformance = useCallback(async () => {
     if (!token) return;
     try {
-      const res = await fetch("/backend/api/assignments/performance", {
+      const res = await fetch("/api/backend/assignments/performance", {
         headers,
       });
       if (res.ok) setPerformance(await res.json());
@@ -298,7 +294,7 @@ export default function AssignmentsPage() {
       if (!token) return;
       setLoading(true);
       try {
-        const res = await fetch(`/backend/api/assignments/level/${level}`, {
+        const res = await fetch(`/api/backend/assignments/level/${level}`, {
           headers,
         });
         if (res.ok) {
@@ -333,7 +329,7 @@ export default function AssignmentsPage() {
     setQuizLoading(true);
     setQuizDone(null);
     try {
-      const res = await fetch(`/backend/api/assignments/${id}`, { headers });
+      const res = await fetch(`/api/backend/assignments/${id}`, { headers });
       if (res.ok) {
         const data: Assignment = await res.json();
         if (data.has_attempted && !data.allow_multiple_attempts) return;
@@ -401,7 +397,6 @@ export default function AssignmentsPage() {
         </p>
         <QuizView
           assignment={activeAssignment}
-          token={token}
           onDone={handleQuizDone}
         />
       </div>

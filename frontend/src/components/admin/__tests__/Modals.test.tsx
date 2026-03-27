@@ -20,7 +20,7 @@ describe("Modal", () => {
   });
 
   it("renders nothing when closed", () => {
-    const { container } = render(
+    render(
       <Modal isOpen={false} onClose={vi.fn()} title="Hidden">
         <p>Should not show</p>
       </Modal>,

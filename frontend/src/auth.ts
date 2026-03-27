@@ -63,7 +63,7 @@ export const { auth, signIn, signOut, handlers } = NextAuth({
             role: frontendRole,
             token: data.token,
           };
-        } catch (error) {
+        } catch {
           return null;
         }
       },

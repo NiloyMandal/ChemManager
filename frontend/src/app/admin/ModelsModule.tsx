@@ -1,7 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useMemo } from "react";
-import { useSession } from "next-auth/react";
+import React, { useState, useEffect, useCallback } from "react";
 import {
   Cuboid,
   Plus,
@@ -30,9 +29,6 @@ export function ModelsModule({
 }: {
   showToast: (m: string) => void;
 }) {
-  const { data: session } = useSession();
-  const token = session?.user?.token;
-
   const [models, setModels] = useState<Model3D[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -49,26 +45,20 @@ export function ModelsModule({
   });
   const [jsonError, setJsonError] = useState<string | null>(null);
 
-  const headers = useMemo(
-    () => (token ? { Authorization: `Bearer ${token}` } : {}),
-    [token],
-  );
-
   const fetchModels = useCallback(async () => {
-    if (!token) return;
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/backend/api/models/all", { headers });
+      const res = await fetch("/api/backend/models/all");
       if (!res.ok) throw new Error(`Server error ${res.status}`);
       const data = await res.json();
       setModels(data.models ?? []);
-    } catch (e) {
+    } catch {
       setError("Failed to load 3D models from server.");
     } finally {
       setLoading(false);
     }
-  }, [token, headers]);
+  }, []);
 
   useEffect(() => {
     fetchModels();
@@ -107,9 +97,9 @@ export function ModelsModule({
       if (atoms_data) payload.atoms_data = atoms_data;
       if (bonds_data) payload.bonds_data = bonds_data;
 
-      const res = await fetch("/backend/api/models", {
+      const res = await fetch("/api/backend/models", {
         method: "POST",
-        headers: { ...headers, "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
       if (!res.ok) throw new Error("Upload failed");
@@ -132,9 +122,8 @@ export function ModelsModule({
     )
       return;
     try {
-      const res = await fetch(`/backend/api/models/${id}`, {
+      const res = await fetch(`/api/backend/models/${id}`, {
         method: "DELETE",
-        headers,
       });
       if (!res.ok) throw new Error("Delete failed");
       setModels((prev) => prev.filter((m) => m.id !== id));

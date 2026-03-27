@@ -74,9 +74,7 @@ export default function StudyPlannerPage() {
       setLoadingLatest(true);
       setError(null);
       try {
-        const res = await fetch("/backend/api/tasks/latest", {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        const res = await fetch("/api/backend/tasks/latest");
 
         if (res.status === 404) {
           setPlan(null);
@@ -133,18 +131,16 @@ export default function StudyPlannerPage() {
 
   const generatePlan = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!token) return;
 
     setGenerating(true);
     setError(null);
     setMessage(null);
 
     try {
-      const res = await fetch("/backend/api/tasks/weekly-plan", {
+      const res = await fetch("/api/backend/tasks/weekly-plan", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
           preferences: preferences.trim() || null,

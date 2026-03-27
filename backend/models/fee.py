@@ -11,8 +11,8 @@ class Fee(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
 
-    total_amount = db.Column(db.Float, nullable=False)
-    paid_amount = db.Column(db.Float, default=0)
+    total_amount = db.Column(db.Numeric(10, 2), nullable=False)
+    paid_amount = db.Column(db.Numeric(10, 2), default=0)
 
     status = db.Column(
         Enum("paid", "partial", "unpaid", name="fee_status"),
@@ -90,7 +90,7 @@ class Payment(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
 
-    amount = db.Column(db.Float, nullable=False)
+    amount = db.Column(db.Numeric(10, 2), nullable=False)
 
     paid_at = db.Column(
         db.DateTime,

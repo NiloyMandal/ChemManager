@@ -69,11 +69,10 @@ export default function StudentModelsPage() {
   const headers = useMemo(() => (token ? { Authorization: `Bearer ${token}` } : {} as Record<string, string>), [token]);
 
   const loadModels = useCallback(async () => {
-    if (!token) return;
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/backend/api/models/all", { headers });
+      const res = await fetch("/api/backend/models/all");
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         throw new Error(err.message ?? `Failed (${res.status})`);
@@ -86,7 +85,7 @@ export default function StudentModelsPage() {
     } finally {
       setLoading(false);
     }
-  }, [token, headers]);
+  }, []);
 
   useEffect(() => {
     if (activeTab === "library") loadModels();
@@ -95,7 +94,7 @@ export default function StudentModelsPage() {
   // Fetch molecules for the 3D viewer
   useEffect(() => {
     if (!token) return;
-    fetch("/backend/api/models/all", { headers })
+    fetch("/api/backend/models/all")
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data?.models) {
@@ -111,7 +110,7 @@ export default function StudentModelsPage() {
   const openDetails = async (id: number) => {
     if (!token) return;
     try {
-      const res = await fetch(`/backend/api/models/${id}`, { headers });
+      const res = await fetch(`/api/backend/models/${id}`);
       if (!res.ok) return;
       setSelected(await res.json());
     } catch {

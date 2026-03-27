@@ -1,13 +1,10 @@
 from flask import Flask, jsonify
 from config import Config
-from extensions import db, jwt
-from flask_migrate import Migrate
+from extensions import db, jwt, migrate
 from flask_cors import CORS
 from api import register_namespaces
 import models
 from dotenv import load_dotenv
-
-migrate = Migrate()
 
 
 def create_app(config_class=None):
