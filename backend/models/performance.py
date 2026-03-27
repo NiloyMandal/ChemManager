@@ -6,7 +6,7 @@ class Performance(db.Model):
 
     student_id = db.Column(
         db.Integer,
-        db.ForeignKey("users.id"),
+        db.ForeignKey("users.id", ondelete="CASCADE"),
         primary_key=True
     )
 

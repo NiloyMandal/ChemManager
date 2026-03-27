@@ -29,7 +29,8 @@ register_model = auth_ns.model("RegisterRequest", {
     "name": fields.String(required=True),
     "email": fields.String(required=True),
     "password": fields.String(required=True),
-    "role": fields.String(required=True)
+    "role": fields.String(required=True),
+    "phone": fields.String(required=True, description="Contact number (7-20 characters)")
 })
 
 auth_response_model = auth_ns.model("AuthResponse", {
@@ -73,10 +74,10 @@ class LoginAPI(Resource):
 
         user = User.query.filter_by(email=data["email"]).first()
         if not user:
-            auth_ns.abort(404, "User not found")
+            auth_ns.abort(401, "Invalid email or password")
 
         if not check_password_hash(user.password_hash, data["password"]):
-            auth_ns.abort(400, "Wrong password")
+            auth_ns.abort(401, "Invalid email or password")
 
         user.logged_at = datetime.now(timezone.utc)
         db.session.commit()
@@ -132,7 +133,8 @@ class RegisterAPI(Resource):
             name=data["name"],
             email=data["email"],
             password_hash=generate_password_hash(data["password"]),
-            role=role
+            role=role,
+            phone=data["phone"]
         )
 
         db.session.add(new_user)

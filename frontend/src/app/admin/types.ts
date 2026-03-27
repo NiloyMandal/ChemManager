@@ -10,6 +10,10 @@ export type Student = {
   class_id: number | null;
   class_name: string | null;
   roll_number: string | null;
+  parent_id: number | null;
+  parent_name: string | null;
+  parent_email: string | null;
+  parent_phone: string | null;
 };
 
 export type ClassItem = {

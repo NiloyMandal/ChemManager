@@ -35,7 +35,7 @@ class StudentCalendarQuerySchema(Schema):
 class AttendanceRecordSchema(Schema):
     student_id = fields.Integer()
     student_name = fields.String()
-    status = fields.String()
+    status = fields.String(validate=validate.OneOf(["present", "absent"]))
 
 
 class AttendanceListSchema(Schema):

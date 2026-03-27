@@ -4,18 +4,20 @@ import React, { useState, useEffect, ReactElement } from "react";
 import { signOut, useSession } from "next-auth/react";
 import {
   LayoutDashboard,
-  Calendar,
   CreditCard,
   Megaphone,
   Users,
   LogOut,
   Menu,
   X,
-  Clock,
   AlertCircle,
   Loader2,
-  BookOpen,
   Bell,
+  Settings,
+  RotateCcw,
+  Shield,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 import { ParentOnly } from "@/components/auth/AuthorizedComponents";
 import ProgressChart from "@/components/parent/ProgressChart";
@@ -30,13 +32,7 @@ type FeeRecord = {
   due_date: string | null;
   status: string;
   created_at: string;
-};
-
-type CoachingSession = {
-  id: number;
-  class_name: string;
-  scheduled_datetime: string;
-  session_link: string;
+  last_payment_date: string | null;
 };
 
 type Announcement = {
@@ -49,23 +45,13 @@ type Announcement = {
   created_at: string;
 };
 
-const SCORE_DATA = [
-  { name: "Jan", score: 65, avg: 70 },
-  { name: "Feb", score: 72, avg: 72 },
-  { name: "Mar", score: 68, avg: 75 },
-  { name: "Apr", score: 85, avg: 78 },
-  { name: "May", score: 82, avg: 80 },
-  { name: "Jun", score: 92, avg: 82 },
-];
-
-// Last 4 weeks mock attendance for the calendar view
-const ATTENDANCE_WEEKS = [
-  [true, true, false, true, true],
-  [true, false, true, true, true],
-  [true, true, true, false, true],
-  [true, true, true, true, true],
-];
-const WEEK_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"];
+type AttendanceChild = {
+  student_id: number;
+  student_name: string;
+  class_name: string;
+  days: { date: string; status: string }[];
+  summary: { total_sessions: number; present: number; absent: number; percentage: number };
+};
 
 function getInitials(name?: string | null) {
   if (!name) return "P";
@@ -79,9 +65,9 @@ function getInitials(name?: string | null) {
 const NAV_ITEMS = [
   { icon: <LayoutDashboard />, label: "Overview" },
   { icon: <CreditCard />, label: "Fees" },
-  { icon: <BookOpen />, label: "Schedule" },
   { icon: <Megaphone />, label: "Notices" },
   { icon: <Users />, label: "Book Meeting" },
+  { icon: <Settings />, label: "Settings" },
 ];
 
 function Sidebar({
@@ -103,7 +89,7 @@ function Sidebar({
             <span className="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center text-sm font-bold">
               C
             </span>
-            ChemMastery
+            ChemManager
           </h2>
           <p className="text-xs text-slate-500 pl-10 mt-0.5">Parent Portal</p>
         </div>
@@ -161,14 +147,20 @@ function OverviewTab({
   studentName,
   fees,
   performanceData,
+  attendanceData,
+  className: classNameProp,
 }: {
   studentName: string;
   fees: FeeRecord[];
   performanceData: {
+    student_name?: string;
     assignment_average?: number;
     experiment_average?: number;
     overall_average?: number;
+    class_name?: string;
   } | null;
+  attendanceData: AttendanceChild[];
+  className: string;
 }) {
   const totalDue = fees.reduce(
     (a, f) => a + (f.total_amount - f.paid_amount),
@@ -176,20 +168,24 @@ function OverviewTab({
   );
   const hasOverdue = fees.some((f) => f.status === "overdue");
 
-  const presentCount = ATTENDANCE_WEEKS.flat().filter(Boolean).length;
-  const totalCount = ATTENDANCE_WEEKS.flat().length;
-  const attendancePct = Math.round((presentCount / totalCount) * 100);
+  // Aggregate attendance from all children
+  const totalPresent = attendanceData.reduce((a, c) => a + c.summary.present, 0);
+  const totalSessions = attendanceData.reduce((a, c) => a + c.summary.total_sessions, 0);
+  const attendancePct = totalSessions > 0 ? Math.round((totalPresent / totalSessions) * 100) : 0;
 
-  // Default mock data, overwrite with API if present.
-  let chartData = SCORE_DATA;
-  let overallAverage = 78;
+  const className = classNameProp || attendanceData[0]?.class_name || performanceData?.class_name || "";
+
+  let overallAverage = 0;
+  let chartData = [
+    { name: "Assignments", score: 0, avg: 75 },
+    { name: "Experiments", score: 0, avg: 72 },
+    { name: "Overall", score: 0, avg: 74 },
+  ];
 
   if (performanceData?.overall_average !== undefined) {
-    overallAverage = performanceData.overall_average || 0;
-
-    // Generate chart data matching the returned metrics
-    const assignmentAvg = performanceData.assignment_average || 0;
-    const experimentAvg = performanceData.experiment_average || 0;
+    overallAverage = Math.round(performanceData.overall_average || 0);
+    const assignmentAvg = Math.round(performanceData.assignment_average || 0);
+    const experimentAvg = Math.round(performanceData.experiment_average || 0);
 
     chartData = [
       { name: "Assignments", score: assignmentAvg, avg: 75 },
@@ -211,7 +207,7 @@ function OverviewTab({
               {studentName}
             </h2>
             <p className="text-slate-500 text-sm">
-              Class 11-A · Science Stream
+              {className || "No class assigned"}
             </p>
           </div>
           {hasOverdue && (
@@ -244,7 +240,7 @@ function OverviewTab({
               Present
             </p>
             <p className="text-3xl font-bold text-slate-800 mt-1">
-              {presentCount}/{totalCount}
+              {totalPresent}/{totalSessions}
             </p>
           </div>
           <div
@@ -263,36 +259,49 @@ function OverviewTab({
       {/* Attendance calendar */}
       <div className="bg-white rounded-2xl border shadow-sm p-6">
         <h3 className="font-bold text-slate-800 mb-4">
-          Attendance — Last 4 Weeks
+          Attendance — This Month
         </h3>
-        <div className="space-y-3">
-          {ATTENDANCE_WEEKS.map((week, wi) => (
-            <div key={wi} className="flex items-center gap-2">
-              <span className="text-xs text-slate-400 w-12 shrink-0">
-                Wk {4 - wi}
-              </span>
-              {week.map((present, di) => (
-                <div key={di} className="flex flex-col items-center gap-1">
-                  <span className="text-[10px] text-slate-400">
-                    {WEEK_DAYS[di]}
-                  </span>
-                  <div
-                    className={`w-9 h-9 rounded-lg flex items-center justify-center text-xs font-bold ${
-                      present
-                        ? "bg-green-100 text-green-700"
-                        : "bg-red-100 text-red-600"
-                    }`}>
-                    {present ? "✓" : "✗"}
-                  </div>
+        {attendanceData.length === 0 ? (
+          <p className="text-sm text-slate-400">No attendance data available.</p>
+        ) : (
+          attendanceData.map((child) => {
+            const sessionDays = child.days.filter((d) => d.status !== "no_session");
+            return (
+              <div key={child.student_id} className="mb-4 last:mb-0">
+                {attendanceData.length > 1 && (
+                  <p className="text-sm font-medium text-slate-600 mb-2">{child.student_name}</p>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  {sessionDays.map((d) => {
+                    const day = new Date(d.date).getDate();
+                    const monthShort = new Date(d.date).toLocaleString("en", { month: "short" });
+                    return (
+                      <div
+                        key={d.date}
+                        title={d.date}
+                        className={`w-14 h-14 rounded-lg flex flex-col items-center justify-center text-xs font-bold ${
+                          d.status === "present"
+                            ? "bg-green-100 text-green-700"
+                            : "bg-red-100 text-red-600"
+                        }`}>
+                        <span className="text-[10px] font-medium opacity-70">{monthShort}</span>
+                        <span className="text-sm leading-none">{day}</span>
+                        <span className="text-[10px] leading-none">{d.status === "present" ? "✓" : "✗"}</span>
+                      </div>
+                    );
+                  })}
+                  {sessionDays.length === 0 && (
+                    <p className="text-sm text-slate-400">No sessions this month.</p>
+                  )}
                 </div>
-              ))}
-            </div>
-          ))}
-        </div>
+              </div>
+            );
+          })
+        )}
       </div>
 
       {/* Progress chart */}
-      <div className="h-[380px]">
+      <div className="h-[380px] min-w-0 w-full">
         <ProgressChart data={chartData} />
       </div>
     </div>
@@ -381,6 +390,7 @@ function FeesTab({ fees, loading }: { fees: FeeRecord[]; loading: boolean }) {
               <th className="px-5 py-3">Fee</th>
               <th className="px-5 py-3">Paid</th>
               <th className="px-5 py-3">Due</th>
+              <th className="px-5 py-3">Last Payment</th>
               <th className="px-5 py-3">Status</th>
             </tr>
           </thead>
@@ -395,6 +405,15 @@ function FeesTab({ fees, loading }: { fees: FeeRecord[]; loading: boolean }) {
                 </td>
                 <td className="px-5 py-4 text-red-600 font-medium">
                   ₹{(f.total_amount - f.paid_amount).toLocaleString()}
+                </td>
+                <td className="px-5 py-4 text-slate-600 text-xs">
+                  {f.last_payment_date
+                    ? new Date(f.last_payment_date).toLocaleDateString("en-IN", {
+                        year: "numeric",
+                        month: "short",
+                        day: "numeric",
+                      })
+                    : "—"}
                 </td>
                 <td className="px-5 py-4">
                   <span
@@ -413,93 +432,6 @@ function FeesTab({ fees, loading }: { fees: FeeRecord[]; loading: boolean }) {
           </tbody>
         </table>
       </div>
-    </div>
-  );
-}
-
-// ─── Schedule Tab ─────────────────────────────────────────────────────────────
-function ScheduleTab({
-  sessions,
-  loading,
-}: {
-  sessions: CoachingSession[];
-  loading: boolean;
-}) {
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-48 gap-3 text-slate-400">
-        <Loader2 className="w-6 h-6 animate-spin" />
-        <span className="text-sm">Loading sessions…</span>
-      </div>
-    );
-  }
-
-  const now = new Date();
-  const upcoming = sessions
-    .filter((s) => new Date(s.scheduled_datetime) > now)
-    .sort(
-      (a, b) =>
-        new Date(a.scheduled_datetime).getTime() -
-        new Date(b.scheduled_datetime).getTime(),
-    );
-
-  return (
-    <div className="space-y-6 max-w-3xl mx-auto">
-      <h2 className="text-2xl font-bold text-slate-800">Upcoming Classes</h2>
-      {upcoming.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-16 text-slate-400 bg-white rounded-2xl border">
-          <Calendar className="w-10 h-10 mb-3 opacity-40" />
-          <p className="font-medium text-slate-700">No upcoming sessions</p>
-          <p className="text-sm mt-1">Check back later.</p>
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {upcoming.map((s) => {
-            const dt = new Date(s.scheduled_datetime);
-            const isToday = dt.toDateString() === now.toDateString();
-            return (
-              <div
-                key={s.id}
-                className={`bg-white rounded-2xl border shadow-sm p-5 flex items-center gap-4 ${isToday ? "border-indigo-300 ring-1 ring-indigo-300" : ""}`}>
-                <div className="shrink-0 w-14 h-14 rounded-xl bg-indigo-50 flex flex-col items-center justify-center">
-                  <span className="text-xs font-bold text-indigo-600 uppercase">
-                    {dt.toLocaleDateString("en-IN", { month: "short" })}
-                  </span>
-                  <span className="text-2xl font-bold text-slate-800 leading-none">
-                    {dt.getDate()}
-                  </span>
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="font-bold text-slate-800 truncate">
-                    {s.class_name}
-                  </p>
-                  <p className="text-sm text-slate-500 flex items-center gap-1">
-                    <Clock className="w-3 h-3" />
-                    {dt.toLocaleTimeString("en-IN", {
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
-                    {isToday && (
-                      <span className="ml-2 px-2 py-0.5 bg-indigo-100 text-indigo-700 rounded-full text-xs font-bold">
-                        Today
-                      </span>
-                    )}
-                  </p>
-                </div>
-                {s.session_link && (
-                  <a
-                    href={s.session_link}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="shrink-0 px-3 py-1.5 bg-indigo-600 text-white rounded-lg text-xs font-bold hover:bg-indigo-700">
-                    Join
-                  </a>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
     </div>
   );
 }
@@ -573,21 +505,151 @@ function NoticesTab({ fees, announcements }: { fees: FeeRecord[]; announcements:
   );
 }
 
+// ─── Settings Tab ─────────────────────────────────────────────────────────────
+function SettingsTab({ token }: { token: string | undefined }) {
+  const [pwModal, setPwModal] = useState(false);
+  const [pwForm, setPwForm] = useState({ current: "", newPw: "", confirm: "" });
+  const [pwError, setPwError] = useState<string | null>(null);
+  const [pwSaving, setPwSaving] = useState(false);
+  const [showCurrent, setShowCurrent] = useState(false);
+  const [showNew, setShowNew] = useState(false);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  const submitPasswordChange = async () => {
+    setPwError(null);
+    if (!pwForm.current) { setPwError("Current password is required."); return; }
+    if (pwForm.newPw.length < 6) { setPwError("New password must be at least 6 characters."); return; }
+    if (pwForm.newPw !== pwForm.confirm) { setPwError("New passwords do not match."); return; }
+    setPwSaving(true);
+    try {
+      const res = await fetch("/backend/api/profile/password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ current_password: pwForm.current, new_password: pwForm.newPw }),
+      });
+      if (res.ok) {
+        setSuccessMsg("Password changed successfully!");
+        setTimeout(() => setSuccessMsg(null), 3000);
+        setPwModal(false);
+        setPwForm({ current: "", newPw: "", confirm: "" });
+      } else {
+        const err = await res.json().catch(() => null);
+        setPwError(err?.message || "Failed to change password.");
+      }
+    } catch {
+      setPwError("Failed to change password.");
+    } finally {
+      setPwSaving(false);
+    }
+  };
+
+  return (
+    <div className="max-w-2xl mx-auto space-y-6">
+      <h2 className="text-2xl font-bold text-slate-800">Settings</h2>
+
+      {successMsg && (
+        <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center gap-3">
+          <div className="w-5 h-5 bg-emerald-600 rounded-full flex items-center justify-center text-white text-sm">✓</div>
+          <p className="text-emerald-700 font-medium">{successMsg}</p>
+        </div>
+      )}
+
+      {/* Security */}
+      <div className="bg-white rounded-2xl border shadow-sm p-6">
+        <h3 className="font-bold text-slate-800 mb-4 flex items-center gap-2">
+          <Shield className="w-5 h-5 text-slate-400" /> Security
+        </h3>
+        <button
+          onClick={() => { setPwModal(true); setPwError(null); setPwForm({ current: "", newPw: "", confirm: "" }); }}
+          className="w-full flex items-center justify-between p-4 border rounded-xl hover:bg-slate-50 transition-colors">
+          <div className="flex items-center gap-3">
+            <RotateCcw className="w-5 h-5 text-slate-400" />
+            <span className="font-medium">Change Password</span>
+          </div>
+          <span className="text-slate-400">→</span>
+        </button>
+      </div>
+
+      {/* Change Password Modal */}
+      {pwModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 p-6 space-y-5">
+            <div className="flex justify-between items-center">
+              <h2 className="text-xl font-bold text-slate-900">Change Password</h2>
+              <button onClick={() => setPwModal(false)} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1.5">Current Password</label>
+                <div className="relative">
+                  <input type={showCurrent ? "text" : "password"} value={pwForm.current} onChange={(e) => setPwForm({ ...pwForm, current: e.target.value })} className="w-full px-4 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 pr-10" />
+                  <button type="button" onClick={() => setShowCurrent(!showCurrent)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+                    {showCurrent ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1.5">New Password</label>
+                <div className="relative">
+                  <input type={showNew ? "text" : "password"} value={pwForm.newPw} onChange={(e) => setPwForm({ ...pwForm, newPw: e.target.value })} placeholder="Min. 6 characters" className="w-full px-4 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 pr-10" />
+                  <button type="button" onClick={() => setShowNew(!showNew)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+                    {showNew ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1.5">Confirm New Password</label>
+                <input type="password" value={pwForm.confirm} onChange={(e) => setPwForm({ ...pwForm, confirm: e.target.value })} className="w-full px-4 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
+              </div>
+            </div>
+            {pwError && (
+              <div className="flex items-center gap-2 text-red-600 text-sm bg-red-50 p-3 rounded-xl">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{pwError}</span>
+              </div>
+            )}
+            <button onClick={submitPasswordChange} disabled={pwSaving} className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold rounded-xl transition-colors flex items-center justify-center gap-2">
+              {pwSaving ? (<><Loader2 className="w-4 h-4 animate-spin" /> Changing…</>) : (<><Shield className="w-4 h-4" /> Change Password</>)}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ─── Main Page ────────────────────────────────────────────────────────────────
 export default function ParentDashboard() {
-  const { data: session, status } = useSession();
+  const { data: session, status, update } = useSession();
+
+  // Force session refetch if authenticated but token is missing (stale cache after login redirect)
+  useEffect(() => {
+    if (status !== "loading" && status === "authenticated" && !session?.user?.token) {
+      update();
+    }
+  }, [status, session?.user?.token, update]);
   const [activeTab, setActiveTab] = useState("Overview");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [fees, setFees] = useState<FeeRecord[]>([]);
-  const [sessions, setSessions] = useState<CoachingSession[]>([]);
   const [feesLoading, setFeesLoading] = useState(true);
-  const [schedLoading, setSchedLoading] = useState(true);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
+  const [children, setChildren] = useState<{ id: number; name: string; class_name: string | null }[]>([]);
 
-  const studentName = session?.user?.name ?? "Student";
-  const initials = getInitials(studentName);
   const unreadNotices =
     announcements.length + (fees.some((f) => f.status === "overdue") ? 1 : 0);
+
+  // Fetch children info
+  useEffect(() => {
+    if (status === "loading" || !session?.user?.token) return;
+    fetch("/backend/api/profile/children", {
+      headers: { Authorization: `Bearer ${session.user.token}` },
+    })
+      .then((r) => (r.ok ? r.json() : []))
+      .then((d) => setChildren(Array.isArray(d) ? d : []))
+      .catch(() => setChildren([]));
+  }, [session?.user?.token, status]);
 
   // Fetch announcements from API
   useEffect(() => {
@@ -612,23 +674,13 @@ export default function ParentDashboard() {
       .finally(() => setFeesLoading(false));
   }, [session?.user?.token, status]);
 
-  // Fetch coaching sessions
-  useEffect(() => {
-    if (status === "loading" || !session?.user?.token) return;
-    fetch("/backend/api/coaching/all", {
-      headers: { Authorization: `Bearer ${session.user.token}` },
-    })
-      .then((r) => (r.ok ? r.json() : { sessions: [] }))
-      .then((d) => setSessions(d.sessions ?? []))
-      .catch(() => setSessions([]))
-      .finally(() => setSchedLoading(false));
-  }, [session?.user?.token, status]);
-
   // Fetch performance data
   const [performanceData, setPerformanceData] = useState<{
+    student_name?: string;
     assignment_average?: number;
     experiment_average?: number;
     overall_average?: number;
+    class_name?: string;
   } | null>(null);
 
   useEffect(() => {
@@ -637,9 +689,36 @@ export default function ParentDashboard() {
       headers: { Authorization: `Bearer ${session.user.token}` },
     })
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => setPerformanceData(d))
+      .then((d) => {
+        if (d?.performances && d.performances.length > 0) {
+          // Use first child's performance for the overview
+          setPerformanceData(d.performances[0]);
+        } else {
+          setPerformanceData(d);
+        }
+      })
       .catch(() => setPerformanceData(null));
   }, [session?.user?.token, status]);
+
+  // Fetch attendance data for children
+  const [attendanceData, setAttendanceData] = useState<AttendanceChild[]>([]);
+
+  useEffect(() => {
+    if (status === "loading" || !session?.user?.token) return;
+    const now = new Date();
+    const month = now.getMonth() + 1;
+    const year = now.getFullYear();
+    fetch(`/backend/api/attendance/children-calendar?month=${month}&year=${year}`, {
+      headers: { Authorization: `Bearer ${session.user.token}` },
+    })
+      .then((r) => (r.ok ? r.json() : { children: [] }))
+      .then((d) => setAttendanceData(d.children ?? []))
+      .catch(() => setAttendanceData([]));
+  }, [session?.user?.token, status]);
+
+  const childName = children[0]?.name || performanceData?.student_name || attendanceData[0]?.student_name || "";
+  const studentName = childName || "Student";
+  const initials = getInitials(studentName);
 
   return (
     <ParentOnly>
@@ -716,13 +795,12 @@ export default function ParentDashboard() {
                 studentName={studentName}
                 fees={fees}
                 performanceData={performanceData}
+                attendanceData={attendanceData}
+                className={children[0]?.class_name || ""}
               />
             )}
             {activeTab === "Fees" && (
               <FeesTab fees={fees} loading={feesLoading} />
-            )}
-            {activeTab === "Schedule" && (
-              <ScheduleTab sessions={sessions} loading={schedLoading} />
             )}
             {activeTab === "Notices" && <NoticesTab fees={fees} announcements={announcements} />}
             {activeTab === "Book Meeting" && (
@@ -733,6 +811,9 @@ export default function ParentDashboard() {
                 <PTMScheduler />
                 <MyMeetings />
               </div>
+            )}
+            {activeTab === "Settings" && (
+              <SettingsTab token={session?.user?.token} />
             )}
           </div>
         </main>

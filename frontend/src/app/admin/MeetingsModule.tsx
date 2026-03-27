@@ -28,6 +28,7 @@ type Meeting = {
   notes: string;
   organizer_name: string;
   participant_name: string;
+  counterpart_name?: string;
 };
 
 type AvailabilitySlot = {
@@ -73,6 +74,11 @@ export function MeetingsModule({
   const [notesId, setNotesId] = useState<number | null>(null);
   const [notesText, setNotesText] = useState("");
 
+  // Participant options for the dropdown
+  const [participantOptions, setParticipantOptions] = useState<
+    { id: number; name: string; email: string; role: string }[]
+  >([]);
+
   const headers = useMemo(
     () => (token ? { Authorization: `Bearer ${token}` } : {}),
     [token],
@@ -100,6 +106,39 @@ export function MeetingsModule({
   useEffect(() => {
     fetchData();
   }, [fetchData]);
+
+  // Fetch students + parents for participant dropdown
+  useEffect(() => {
+    if (!token) return;
+    Promise.all([
+      fetch("/backend/api/students/all", { headers }).then((r) =>
+        r.ok ? r.json() : [],
+      ),
+      fetch("/backend/api/students/parents", { headers }).then((r) =>
+        r.ok ? r.json() : [],
+      ),
+    ]).then(([students, parents]) => {
+      const opts = [
+        ...(Array.isArray(students)
+          ? students.map((s: any) => ({
+              id: s.id,
+              name: s.name,
+              email: s.email,
+              role: "Student",
+            }))
+          : []),
+        ...(Array.isArray(parents)
+          ? parents.map((p: any) => ({
+              id: p.id,
+              name: p.name,
+              email: p.email,
+              role: "Parent",
+            }))
+          : []),
+      ];
+      setParticipantOptions(opts);
+    });
+  }, [token, headers]);
 
   const handleAddSlot = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -248,7 +287,7 @@ export function MeetingsModule({
       const q = searchQuery.toLowerCase();
       return (
         m.meeting_name.toLowerCase().includes(q) ||
-        m.participant_name.toLowerCase().includes(q)
+        (m.counterpart_name || m.participant_name).toLowerCase().includes(q)
       );
     }
     return true;
@@ -412,7 +451,7 @@ export function MeetingsModule({
                         )}
                       </td>
                       <td className="px-5 py-4 text-slate-600 text-sm">
-                        {m.participant_name}
+                        {m.counterpart_name || m.participant_name}
                       </td>
                       <td className="px-5 py-4 text-slate-600">
                         {new Date(m.scheduled_at).toLocaleDateString("en-IN", {
@@ -539,53 +578,77 @@ export function MeetingsModule({
         onClose={() => setMeetingModalOpen(false)}
         title="Schedule Meeting">
         <form onSubmit={handleCreateMeeting} className="space-y-4">
-          {[
-            {
-              label: "Meeting Title",
-              value: meetingName,
-              set: setMeetingName,
-              type: "text",
-              placeholder: "e.g. Q3 Progress Review",
-              required: true,
-            },
-            {
-              label: "Scheduled At",
-              value: scheduledAt,
-              set: setScheduledAt,
-              type: "datetime-local",
-              required: true,
-            },
-            {
-              label: "Participant User ID",
-              value: participantId,
-              set: setParticipantId,
-              type: "number",
-              placeholder: "Student or parent user ID",
-              required: true,
-            },
-            {
-              label: "Meeting Link (optional)",
-              value: meetingLink,
-              set: setMeetingLink,
-              type: "url",
-              placeholder: "https://meet.google.com/...",
-              required: false,
-            },
-          ].map(({ label, value, set, type, placeholder, required }) => (
-            <div key={label}>
-              <label className="block text-sm font-medium text-slate-700 mb-1">
-                {label}
-              </label>
-              <input
-                type={type}
-                required={required}
-                value={value}
-                onChange={(e) => set(e.target.value)}
-                placeholder={placeholder}
-                className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
-              />
-            </div>
-          ))}
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">
+              Meeting Title
+            </label>
+            <input
+              type="text"
+              required
+              value={meetingName}
+              onChange={(e) => setMeetingName(e.target.value)}
+              placeholder="e.g. Q3 Progress Review"
+              className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">
+              Scheduled At
+            </label>
+            <input
+              type="datetime-local"
+              required
+              value={scheduledAt}
+              onChange={(e) => setScheduledAt(e.target.value)}
+              className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">
+              Participant
+            </label>
+            <select
+              required
+              value={participantId}
+              onChange={(e) => setParticipantId(e.target.value)}
+              className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+              <option value="">— Select participant —</option>
+              {participantOptions.filter((p) => p.role === "Student").length > 0 && (
+                <optgroup label="Students">
+                  {participantOptions
+                    .filter((p) => p.role === "Student")
+                    .map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} ({p.email})
+                      </option>
+                    ))}
+                </optgroup>
+              )}
+              {participantOptions.filter((p) => p.role === "Parent").length > 0 && (
+                <optgroup label="Parents">
+                  {participantOptions
+                    .filter((p) => p.role === "Parent")
+                    .map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} ({p.email})
+                      </option>
+                    ))}
+                </optgroup>
+              )}
+            </select>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">
+              Meeting Link (optional)
+            </label>
+            <input
+              type="url"
+              value={meetingLink}
+              onChange={(e) => setMeetingLink(e.target.value)}
+              placeholder="https://meet.google.com/..."
+              className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+            />
+          </div>
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">
               Duration (minutes)

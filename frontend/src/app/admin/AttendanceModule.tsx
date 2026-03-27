@@ -8,9 +8,11 @@ import {
   StopCircle,
   RefreshCw,
   CheckCircle2,
+  XCircle,
   Clock,
   ChevronDown,
   CalendarDays,
+  BookOpen,
 } from "lucide-react";
 import { useSession } from "next-auth/react";
 import {
@@ -36,6 +38,17 @@ type ActiveSession = {
   expiry_time: string;
 };
 
+type ScheduleEntry = {
+  id: number;
+  subject: string;
+  batch: string;
+  time_start: string;
+  time_end: string;
+  teacher: string;
+  room: string;
+  class_id: number | null;
+};
+
 export function AttendanceModule({
   showToast,
 }: {
@@ -53,6 +66,10 @@ export function AttendanceModule({
   const [loading, setLoading] = useState(false);
   const [rosterLoading, setRosterLoading] = useState(false);
 
+  // Today's schedule
+  const [todaySchedule, setTodaySchedule] = useState<ScheduleEntry[]>([]);
+  const [scheduleLoading, setScheduleLoading] = useState(false);
+
   // Calendar state
   const now = new Date();
   const [calMonth, setCalMonth] = useState(now.getMonth() + 1);
@@ -61,7 +78,7 @@ export function AttendanceModule({
   const [calDays, setCalDays] = useState<TeacherCalendarDay[]>([]);
   const [calLoading, setCalLoading] = useState(false);
 
-  // Fetch coaching classes on mount
+  // Fetch coaching classes, today's schedule, and any active session on mount
   useEffect(() => {
     if (!token) return;
     fetch("/backend/api/coaching/all", {
@@ -70,6 +87,32 @@ export function AttendanceModule({
       .then((r) => r.json())
       .then((d) => setClasses(d.sessions ?? []))
       .catch(() => setClasses([]));
+
+    setScheduleLoading(true);
+    fetch("/backend/api/attendance/today-schedule", {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((r) => r.json())
+      .then((d) => setTodaySchedule(d.schedule ?? []))
+      .catch(() => setTodaySchedule([]))
+      .finally(() => setScheduleLoading(false));
+
+    // Restore any active session (persists OTP across page reloads)
+    fetch("/backend/api/attendance/active-session", {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.active_session) {
+          setActiveSession({
+            session_id: d.active_session.session_id,
+            otp: d.active_session.otp,
+            expiry_time: d.active_session.expiry_time,
+          });
+          setSelectedClass(d.active_session.class_id);
+        }
+      })
+      .catch(() => {});
   }, [token]);
 
   // Fetch calendar data whenever calClass/calMonth/calYear change
@@ -121,8 +164,9 @@ export function AttendanceModule({
     return () => clearInterval(interval);
   }, [activeSession, fetchRoster]);
 
-  const startSession = async () => {
-    if (!selectedClass || !token) return;
+  const startSession = async (classId?: number) => {
+    const targetClass = classId ?? selectedClass;
+    if (!targetClass || !token) return;
     setLoading(true);
     try {
       const res = await fetch("/backend/api/attendance/session", {
@@ -131,13 +175,14 @@ export function AttendanceModule({
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ class_id: selectedClass }),
+        body: JSON.stringify({ class_id: targetClass }),
       });
       if (!res.ok) {
         showToast("Failed to start session.");
         return;
       }
       const data = await res.json();
+      setSelectedClass(targetClass);
       setActiveSession(data);
       setRoster([]);
       showToast("✅ Attendance session started!");
@@ -182,9 +227,50 @@ export function AttendanceModule({
         </p>
       </div>
 
-      {/* Class selector + Start */}
+      {/* Today's Schedule */}
       <div className="bg-white rounded-2xl border shadow-sm p-6 space-y-4">
-        <h3 className="font-bold text-slate-700">Select Class</h3>
+        <h3 className="font-bold text-slate-700 flex items-center gap-2">
+          <BookOpen className="w-5 h-5 text-indigo-500" />
+          Today&apos;s Schedule
+        </h3>
+
+        {scheduleLoading ? (
+          <p className="text-sm text-slate-400">Loading schedule…</p>
+        ) : todaySchedule.length === 0 ? (
+          <p className="text-sm text-slate-400 italic">No classes scheduled for today.</p>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {todaySchedule.map((entry) => (
+              <div key={entry.id} className="border rounded-xl p-4 bg-slate-50 flex flex-col gap-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-slate-800">{entry.subject}</span>
+                  <span className="text-xs text-slate-500">{entry.time_start} – {entry.time_end}</span>
+                </div>
+                <div className="text-xs text-slate-500">
+                  {entry.batch && <span>Batch: {entry.batch}</span>}
+                  {entry.room && <span className="ml-3">Room: {entry.room}</span>}
+                </div>
+                {entry.class_id && !activeSession && (
+                  <button
+                    onClick={() => startSession(entry.class_id!)}
+                    disabled={loading}
+                    className="mt-1 flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 text-white text-xs rounded-lg font-bold hover:bg-indigo-700 disabled:opacity-50 transition-colors w-fit">
+                    <PlayCircle className="w-3.5 h-3.5" />
+                    Start Session
+                  </button>
+                )}
+                {!entry.class_id && (
+                  <p className="text-xs text-amber-600 italic">No matching class found for this batch.</p>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Manual class selector + Start */}
+      <div className="bg-white rounded-2xl border shadow-sm p-6 space-y-4">
+        <h3 className="font-bold text-slate-700">Or Select Class Manually</h3>
 
         <div className="relative">
           <select
@@ -205,7 +291,7 @@ export function AttendanceModule({
 
         {!activeSession ? (
           <button
-            onClick={startSession}
+            onClick={() => startSession()}
             disabled={!selectedClass || loading}
             className="flex items-center gap-2 px-5 py-2.5 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors">
             <PlayCircle className="w-4 h-4" />
@@ -294,18 +380,27 @@ export function AttendanceModule({
         <div className="bg-white rounded-2xl border shadow-sm p-6">
           <h3 className="font-bold text-slate-700 mb-4 flex items-center gap-2">
             <CheckCircle2 className="w-5 h-5 text-green-500" />
-            Last Session Summary — {roster.length} present
+            Last Session Summary — {roster.filter(r => r.status === "present").length} present, {roster.filter(r => r.status === "absent").length} absent
           </h3>
           <ul className="divide-y border rounded-xl overflow-hidden">
             {roster.map((r) => (
               <li
                 key={r.student_id}
                 className="flex items-center gap-3 px-4 py-3 text-sm">
+                {r.status === "present" ? (
+                  <CheckCircle2 className="w-4 h-4 text-green-500 shrink-0" />
+                ) : (
+                  <XCircle className="w-4 h-4 text-red-500 shrink-0" />
+                )}
                 <span className="font-medium text-slate-800">
                   {r.student_name}
                 </span>
-                <span className="ml-auto text-xs px-2 py-0.5 bg-green-100 text-green-700 rounded-full font-bold">
-                  Present
+                <span className={`ml-auto text-xs px-2 py-0.5 rounded-full font-bold ${
+                  r.status === "present"
+                    ? "bg-green-100 text-green-700"
+                    : "bg-red-100 text-red-700"
+                }`}>
+                  {r.status === "present" ? "Present" : "Absent"}
                 </span>
               </li>
             ))}

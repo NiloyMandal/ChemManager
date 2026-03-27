@@ -21,5 +21,5 @@ class Task(db.Model):
 
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
 
-    student_id = db.Column(db.Integer, db.ForeignKey("users.id"), index=True)
+    student_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), index=True)
     student = db.relationship("User", backref="tasks")

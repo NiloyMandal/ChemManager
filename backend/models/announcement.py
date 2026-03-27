@@ -9,10 +9,10 @@ class Announcement(db.Model):
     title = db.Column(db.String(255), nullable=False)
     body = db.Column(db.Text, default="")
     batch_id = db.Column(
-        db.Integer, db.ForeignKey("coaching_classes.id"), nullable=True
+        db.Integer, db.ForeignKey("coaching_classes.id", ondelete="SET NULL"), nullable=True, index=True
     )
     created_by = db.Column(
-        db.Integer, db.ForeignKey("users.id"), nullable=False
+        db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )
     created_at = db.Column(
         db.DateTime, default=lambda: datetime.now(timezone.utc)

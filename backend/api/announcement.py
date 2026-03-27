@@ -1,6 +1,7 @@
 from flask import request
 from flask_restx import Namespace, Resource, fields
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
+from sqlalchemy.orm import selectinload
 
 from extensions import db
 from models import Announcement, User, CoachingClass
@@ -76,6 +77,7 @@ def _serialize(ann):
 class AnnouncementListAPI(Resource):
 
     @announcement_ns.doc(security="Bearer")
+    @announcement_ns.response(200, "Success", [announcement_model])
     @jwt_required()
     def get(self):
         """
@@ -89,13 +91,19 @@ class AnnouncementListAPI(Resource):
         user_id = int(get_jwt_identity())
 
         if role == "teacher":
-            anns = Announcement.query.order_by(
+            anns = Announcement.query.options(
+                selectinload(Announcement.batch),
+                selectinload(Announcement.author),
+            ).order_by(
                 Announcement.created_at.desc()
             ).all()
         elif role == "student":
             user = db.session.get(User, user_id)
             batch_id = user.class_id if user else None
-            anns = Announcement.query.filter(
+            anns = Announcement.query.options(
+                selectinload(Announcement.batch),
+                selectinload(Announcement.author),
+            ).filter(
                 db.or_(
                     Announcement.batch_id.is_(None),
                     Announcement.batch_id == batch_id,
@@ -106,14 +114,20 @@ class AnnouncementListAPI(Resource):
             child_batch_ids = [
                 c.class_id for c in (parent.children if parent else []) if c.class_id
             ]
-            anns = Announcement.query.filter(
+            anns = Announcement.query.options(
+                selectinload(Announcement.batch),
+                selectinload(Announcement.author),
+            ).filter(
                 db.or_(
                     Announcement.batch_id.is_(None),
                     Announcement.batch_id.in_(child_batch_ids) if child_batch_ids else False,
                 )
             ).order_by(Announcement.created_at.desc()).all()
         else:
-            anns = Announcement.query.filter(
+            anns = Announcement.query.options(
+                selectinload(Announcement.batch),
+                selectinload(Announcement.author),
+            ).filter(
                 Announcement.batch_id.is_(None)
             ).order_by(Announcement.created_at.desc()).all()
 
@@ -121,6 +135,7 @@ class AnnouncementListAPI(Resource):
 
     @announcement_ns.doc(security="Bearer")
     @announcement_ns.expect(create_announcement_model)
+    @announcement_ns.response(201, "Created", announcement_model)
     @jwt_required()
     def post(self):
         """Create a new announcement (teacher only)."""
@@ -157,6 +172,7 @@ class AnnouncementListAPI(Resource):
 class AnnouncementDetailAPI(Resource):
 
     @announcement_ns.doc(security="Bearer")
+    @announcement_ns.response(200, "Success", message_response_model)
     @jwt_required()
     def delete(self, ann_id):
         """Delete an announcement (teacher only)."""

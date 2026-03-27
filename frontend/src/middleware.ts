@@ -94,7 +94,7 @@ export default auth((req) => {
     if (!req.auth?.user) {
       // Redirect unauthenticated users to login
       const loginUrl = new URL("/login", req.nextUrl.origin);
-      loginUrl.searchParams.set("callbackUrl", pathname);
+      loginUrl.searchParams.set("callbackUrl", pathname + req.nextUrl.search);
       return NextResponse.redirect(loginUrl);
     }
 
@@ -122,5 +122,5 @@ export default auth((req) => {
 });
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|api/auth).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|api/auth|backend/).*)"],
 };

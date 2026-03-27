@@ -1,4 +1,4 @@
-from marshmallow import Schema, fields
+from marshmallow import Schema, fields, validate
 
 
 class ProfileResponseSchema(Schema):
@@ -12,6 +12,7 @@ class ProfileResponseSchema(Schema):
     roll_number = fields.String()
     class_id = fields.Int()
     class_name = fields.Method("get_class_name")
+    created_at = fields.DateTime()
 
     def get_class_name(self, obj):
         return obj.coaching_class.class_name if obj.coaching_class else None
@@ -21,5 +22,17 @@ class ProfileResponseSchema(Schema):
 
 
 class ProfileUpdateSchema(Schema):
-    name = fields.String(required=False)
-    bio = fields.String(required=False)
+    name = fields.String(required=False, validate=validate.Length(min=1, max=120))
+    bio = fields.String(required=False, validate=validate.Length(max=5000))
+    phone = fields.String(required=False, validate=validate.Length(min=7, max=20))
+
+
+class ChangePasswordSchema(Schema):
+    current_password = fields.String(
+        required=True,
+        validate=validate.Length(min=1, max=255)
+    )
+    new_password = fields.String(
+        required=True,
+        validate=validate.Length(min=6, max=128)
+    )

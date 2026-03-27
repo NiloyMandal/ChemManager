@@ -49,21 +49,21 @@ class TestLogin:
         assert "name" in body
 
     def test_login_user_not_found(self, client):
-        """Non-existent email returns 404."""
+        """Non-existent email returns 401 (generic error to prevent user enumeration)."""
         resp = _post_json(client, "/api/auth/login", {
             "email": "nobody@study.com",
             "password": "whatever",
         })
-        assert resp.status_code == 404
+        assert resp.status_code == 401
 
     def test_login_wrong_password(self, app, client):
-        """Existing user with wrong password returns 400."""
+        """Existing user with wrong password returns 401 (generic error to prevent user enumeration)."""
         _seed_user(app, "wrongpw@test.com", "RealPassword")
         resp = _post_json(client, "/api/auth/login", {
             "email": "wrongpw@test.com",
             "password": "WrongPassword",
         })
-        assert resp.status_code == 400
+        assert resp.status_code == 401
 
 
 # ── Register Tests ──────────────────────────────────────────────────
@@ -77,6 +77,7 @@ class TestRegister:
             "email": "newstudent@study.com",
             "password": "securepass",
             "role": "student",
+            "phone": "9876543210",
         })
         assert resp.status_code == 201
         body = resp.get_json()
@@ -90,18 +91,20 @@ class TestRegister:
             "email": "dup@test.com",
             "password": "securepass",
             "role": "student",
+            "phone": "9876543210",
         })
         assert resp.status_code == 409
 
     def test_register_as_teacher_forbidden(self, client):
-        """Cannot self-register as a teacher — returns 403."""
+        """Cannot self-register as a teacher — rejected by schema validation (400)."""
         resp = _post_json(client, "/api/auth/register", {
             "name": "Sneaky Teacher",
             "email": "sneaky@study.com",
             "password": "securepass",
             "role": "teacher",
+            "phone": "9876543210",
         })
-        assert resp.status_code == 403
+        assert resp.status_code == 400
 
     def test_register_invalid_role(self, client):
         """Registering with a non-existent role returns 400."""
@@ -110,8 +113,41 @@ class TestRegister:
             "email": "badrole@study.com",
             "password": "securepass",
             "role": "superadmin",
+            "phone": "9876543210",
         })
         assert resp.status_code == 400
+
+    def test_register_missing_phone(self, client):
+        """Registering without phone returns 400."""
+        resp = _post_json(client, "/api/auth/register", {
+            "name": "No Phone",
+            "email": "nophone@study.com",
+            "password": "securepass",
+            "role": "student",
+        })
+        assert resp.status_code == 400
+
+    def test_register_invalid_phone(self, client):
+        """Registering with a too-short phone number returns 400."""
+        resp = _post_json(client, "/api/auth/register", {
+            "name": "Short Phone",
+            "email": "shortphone@study.com",
+            "password": "securepass",
+            "role": "student",
+            "phone": "123",
+        })
+        assert resp.status_code == 400
+
+    def test_register_parent_success(self, client):
+        """Registering a new parent with phone returns 201."""
+        resp = _post_json(client, "/api/auth/register", {
+            "name": "New Parent",
+            "email": "newparent@study.com",
+            "password": "securepass",
+            "role": "parent",
+            "phone": "+91 9876543210",
+        })
+        assert resp.status_code == 201
 
     def test_login_missing_fields(self, client):
         """Login with empty body returns 400 with validation errors."""

@@ -1,10 +1,11 @@
 from flask import request
 from flask_restx import Namespace, Resource, fields
-from flask_jwt_extended import jwt_required
+from flask_jwt_extended import jwt_required, get_jwt
+from werkzeug.security import check_password_hash, generate_password_hash
 
 from extensions import db, get_user_id
 from models import User
-from schemas.profile_schema import ProfileResponseSchema, ProfileUpdateSchema
+from schemas.profile_schema import ProfileResponseSchema, ProfileUpdateSchema, ChangePasswordSchema
 
 import re
 import base64
@@ -27,11 +28,13 @@ profile_response_model = profile_ns.model("ProfileResponse", {
     "roll_number": fields.String,
     "class_id": fields.Integer,
     "class_name": fields.String,
+    "created_at": fields.DateTime,
 })
 
 profile_update_model = profile_ns.model("ProfileUpdate", {
     "name": fields.String(required=False),
     "bio": fields.String(required=False),
+    "phone": fields.String(required=False),
 })
 
 message_response_model = profile_ns.model("MessageResponse", {
@@ -44,6 +47,7 @@ message_response_model = profile_ns.model("MessageResponse", {
 
 profile_response_schema = ProfileResponseSchema()
 profile_update_schema = ProfileUpdateSchema()
+change_password_schema = ChangePasswordSchema()
 
 
 # =====================================================
@@ -113,7 +117,7 @@ class ProfileAPI(Resource):
         if not user:
             profile_ns.abort(404, "User not found")
 
-        return profile_response_schema.dump(user), 200
+        return user, 200
 
     @profile_ns.doc(security="Bearer")
     @profile_ns.expect(profile_update_model)
@@ -135,8 +139,48 @@ class ProfileAPI(Resource):
         if "bio" in data:
             user.bio = data["bio"]
 
+        if "phone" in data:
+            user.phone = data["phone"]
+
         db.session.commit()
         return {"message": "Profile updated successfully"}, 200
+
+
+# =====================================================
+# CHANGE PASSWORD
+# =====================================================
+
+change_password_model = profile_ns.model("ChangePassword", {
+    "current_password": fields.String(required=True),
+    "new_password": fields.String(required=True),
+})
+
+
+@profile_ns.route("/password")
+class ChangePasswordAPI(Resource):
+
+    @profile_ns.doc(security="Bearer")
+    @profile_ns.expect(change_password_model)
+    @jwt_required()
+    @profile_ns.marshal_with(message_response_model, code=200)
+    @profile_ns.response(400, "Validation error")
+    @profile_ns.response(401, "Current password is incorrect")
+    def post(self):
+        """Change the authenticated user's password."""
+
+        user = db.session.get(User, get_user_id())
+        if not user:
+            profile_ns.abort(404, "User not found")
+
+        data = change_password_schema.load(request.get_json())
+
+        if not check_password_hash(user.password_hash, data["current_password"]):
+            profile_ns.abort(401, "Current password is incorrect")
+
+        user.password_hash = generate_password_hash(data["new_password"])
+        db.session.commit()
+
+        return {"message": "Password changed successfully"}, 200
 
 
 picture_upload_model = profile_ns.model("PictureUpload", {
@@ -183,3 +227,31 @@ class ProfilePictureAPI(Resource):
         user.profile_picture_url = None
         db.session.commit()
         return {"message": "Picture deleted successfully"}, 200
+
+
+# =====================================================
+# PARENT: GET CHILDREN
+# =====================================================
+
+child_model = profile_ns.model("Child", {
+    "id": fields.Integer,
+    "name": fields.String,
+    "email": fields.String,
+    "class_name": fields.String,
+})
+
+
+@profile_ns.route("/children")
+class ParentChildrenAPI(Resource):
+
+    @profile_ns.doc(security="Bearer")
+    @jwt_required()
+    @profile_ns.marshal_list_with(child_model)
+    def get(self):
+        """Parent: list children linked to this account."""
+        if get_jwt().get("role") != "parent":
+            profile_ns.abort(403, "Only parents can access this")
+
+        parent_id = get_user_id()
+        children = User.query.filter_by(parent_id=parent_id).all()
+        return children, 200

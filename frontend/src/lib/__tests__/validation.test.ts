@@ -47,6 +47,7 @@ describe("RegisterSchema", () => {
       password: "password123",
       fullName: "John Doe",
       role: "STUDENT",
+      contactNumber: "9876543210",
     });
     expect(result.success).toBe(true);
   });
@@ -57,6 +58,7 @@ describe("RegisterSchema", () => {
       password: "password123",
       fullName: "John Doe",
       role: "SUPERADMIN",
+      contactNumber: "9876543210",
     });
     expect(result.success).toBe(false);
   });
@@ -67,11 +69,33 @@ describe("RegisterSchema", () => {
       password: "password123",
       fullName: "A",
       role: "STUDENT",
+      contactNumber: "9876543210",
     });
     expect(result.success).toBe(false);
     if (!result.success) {
       const messages = result.error.issues.map((i) => i.message);
       expect(messages.some((m) => m.includes("2"))).toBe(true);
     }
+  });
+
+  it("rejects missing contact number", () => {
+    const result = RegisterSchema.safeParse({
+      email: "student@study.com",
+      password: "password123",
+      fullName: "John Doe",
+      role: "STUDENT",
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it("rejects contact number shorter than 7 characters", () => {
+    const result = RegisterSchema.safeParse({
+      email: "student@study.com",
+      password: "password123",
+      fullName: "John Doe",
+      role: "STUDENT",
+      contactNumber: "123",
+    });
+    expect(result.success).toBe(false);
   });
 });

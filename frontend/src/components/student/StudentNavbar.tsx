@@ -21,6 +21,7 @@ import {
   Megaphone,
   CheckCheck,
   Check,
+  CreditCard,
 } from "lucide-react";
 
 const READ_IDS_KEY = "chemmastery_read_announcements";
@@ -84,6 +85,11 @@ const LEARNING_MODULES = [
     icon: <CalendarDays className="w-4 h-4" />,
     label: "Study Planner",
     href: "/student/study-planner",
+  },
+  {
+    icon: <CreditCard className="w-4 h-4" />,
+    label: "Fees",
+    href: "/student/fees",
   },
 ];
 

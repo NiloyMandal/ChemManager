@@ -21,14 +21,30 @@ student_response_model = student_mgmt_ns.model("StudentResponse", {
     "roll_number": fields.String,
     "class_id": fields.Integer,
     "class_name": fields.String,
-    "role": fields.String
+    "role": fields.String,
+    "parent_id": fields.Integer,
+    "parent_name": fields.String,
+    "parent_email": fields.String,
+    "parent_phone": fields.String
 })
 
 student_update_model = student_mgmt_ns.model("StudentUpdate", {
     "class_id": fields.Integer(required=False),
     "roll_number": fields.String(required=False),
     "phone": fields.String(required=False),
-    "name": fields.String(required=False)
+    "name": fields.String(required=False),
+    "parent_id": fields.Integer(required=False, description="ID of the parent user")
+})
+
+message_response_model = student_mgmt_ns.model("MessageResponse", {
+    "message": fields.String
+})
+
+parent_response_model = student_mgmt_ns.model("ParentResponse", {
+    "id": fields.Integer,
+    "name": fields.String,
+    "email": fields.String,
+    "phone": fields.String,
 })
 
 # =====================================================
@@ -45,8 +61,8 @@ profile_response_schema = ProfileResponseSchema()
 class StudentListAPI(Resource):
 
     @student_mgmt_ns.doc(security="Bearer")
+    @student_mgmt_ns.response(200, "Success", [student_response_model])
     @jwt_required()
-    @student_mgmt_ns.marshal_list_with(student_response_model, code=200)
     def get(self):
         """Admin: List all students."""
 
@@ -59,35 +75,72 @@ class StudentListAPI(Resource):
             User.query.options(
                 selectinload(User.coaching_class),
                 selectinload(User.role),
+                selectinload(User.parent),
             )
             .join(Role)
             .filter(Role.name == "student")
             .all()
         )
-        return profile_response_schema.dump(students, many=True), 200
+
+        result = []
+        for s in students:
+            result.append({
+                "id": s.id,
+                "name": s.name,
+                "email": s.email,
+                "phone": s.phone,
+                "roll_number": s.roll_number,
+                "class_id": s.class_id,
+                "class_name": s.coaching_class.class_name if s.coaching_class else None,
+                "role": s.role.name if s.role else None,
+                "parent_id": s.parent_id,
+                "parent_name": s.parent.name if s.parent else None,
+                "parent_email": s.parent.email if s.parent else None,
+                "parent_phone": s.parent.phone if s.parent else None,
+            })
+        return result, 200
 
 
 @student_mgmt_ns.route("/<int:student_id>")
 class StudentDetailAPI(Resource):
 
     @student_mgmt_ns.doc(security="Bearer")
+    @student_mgmt_ns.response(200, "Success", student_response_model)
     @jwt_required()
-    @student_mgmt_ns.marshal_with(student_response_model, code=200)
     def get(self, student_id):
         """Admin: Get student details."""
         claims = get_jwt()
         if claims.get("role") != "teacher":
             student_mgmt_ns.abort(403, "Teacher access required")
 
-        student = db.session.get(User, student_id)
+        student = db.session.query(User).options(
+            selectinload(User.coaching_class),
+            selectinload(User.role),
+            selectinload(User.parent),
+        ).get(student_id)
         if not student:
             student_mgmt_ns.abort(404, "Student not found")
         if student.role.name != "student":
             student_mgmt_ns.abort(400, "User is not a student")
-        return profile_response_schema.dump(student), 200
+
+        return {
+            "id": student.id,
+            "name": student.name,
+            "email": student.email,
+            "phone": student.phone,
+            "roll_number": student.roll_number,
+            "class_id": student.class_id,
+            "class_name": student.coaching_class.class_name if student.coaching_class else None,
+            "role": student.role.name if student.role else None,
+            "parent_id": student.parent_id,
+            "parent_name": student.parent.name if student.parent else None,
+            "parent_email": student.parent.email if student.parent else None,
+            "parent_phone": student.parent.phone if student.parent else None,
+        }, 200
 
     @student_mgmt_ns.doc(security="Bearer")
     @student_mgmt_ns.expect(student_update_model)
+    @student_mgmt_ns.response(200, "Success", message_response_model)
     @jwt_required()
     def put(self, student_id):
         """Admin: Update student (batch, roll, etc)."""
@@ -121,5 +174,50 @@ class StudentDetailAPI(Resource):
         if "name" in data:
             student.name = data["name"]
 
+        if "parent_id" in data:
+            if data["parent_id"] is None:
+                student.parent_id = None
+            else:
+                parent = db.session.get(User, data["parent_id"])
+                if not parent:
+                    student_mgmt_ns.abort(400, "Parent user not found")
+                if parent.role.name != "parent":
+                    student_mgmt_ns.abort(400, "User is not a parent")
+                student.parent_id = data["parent_id"]
+
         db.session.commit()
-        return profile_response_schema.dump(student), 200
+        return {"message": "Student updated successfully"}, 200
+
+
+# =====================================================
+# Admin API: List Parents
+# =====================================================
+
+@student_mgmt_ns.route("/parents")
+class ParentListAPI(Resource):
+
+    @student_mgmt_ns.doc(security="Bearer")
+    @student_mgmt_ns.response(200, "Success", [parent_response_model])
+    @jwt_required()
+    def get(self):
+        """Admin: List all parent users."""
+        claims = get_jwt()
+        if claims.get("role") != "teacher":
+            student_mgmt_ns.abort(403, "Teacher access required")
+
+        parents = (
+            User.query.options(selectinload(User.role))
+            .join(Role)
+            .filter(Role.name == "parent")
+            .all()
+        )
+
+        return [
+            {
+                "id": p.id,
+                "name": p.name,
+                "email": p.email,
+                "phone": p.phone,
+            }
+            for p in parents
+        ], 200

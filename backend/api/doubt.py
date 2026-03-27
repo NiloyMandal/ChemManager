@@ -82,7 +82,7 @@ class CreateDoubtAPI(Resource):
         db.session.add(doubt)
         db.session.commit()
 
-        return response_schema.dump(doubt), 201
+        return doubt, 201
 
 
 # =====================================================
@@ -103,10 +103,7 @@ class ViewPendingDoubtsAPI(Resource):
         doubts = Doubt.query.filter_by(status="pending").all()
 
         return {
-            "pending_doubts": [
-                response_schema.dump(d)
-                for d in doubts
-            ]
+            "pending_doubts": doubts
         }, 200
 
 
@@ -141,7 +138,7 @@ class ReplyDoubtAPI(Resource):
 
         db.session.commit()
 
-        return response_schema.dump(doubt), 200
+        return doubt, 200
 
 
 # =====================================================
@@ -164,9 +161,6 @@ class ViewMyDoubtsAPI(Resource):
         ).all()
 
         return {
-            "my_doubts": [
-                response_schema.dump(d)
-                for d in doubts
-            ]
+            "my_doubts": doubts
         }, 200
 

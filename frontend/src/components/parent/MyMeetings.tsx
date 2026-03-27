@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, useMemo } from "react";
 import { useSession } from "next-auth/react";
-import { AlertCircle, Loader2, XCircle } from "lucide-react";
+import { AlertCircle, Loader2, Video, XCircle } from "lucide-react";
 
 type Meeting = {
   id: number;
@@ -87,6 +87,15 @@ export default function MyMeetings() {
             <div key={m.id} className="border rounded-lg p-3 text-sm">
               <p className="font-medium text-slate-800">{m.meeting_name}</p>
               <p className="text-xs text-slate-500">{new Date(m.scheduled_at).toLocaleString("en-IN")}</p>
+              {m.meeting_link && m.status === "scheduled" && (
+                <a
+                  href={m.meeting_link}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-1 text-xs text-indigo-600 hover:underline inline-flex items-center gap-1">
+                  <Video className="w-3 h-3" /> Join Meeting
+                </a>
+              )}
               <div className="mt-2 flex items-center justify-between">
                 <span className="text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">{m.status}</span>
                 {m.status === "scheduled" && (

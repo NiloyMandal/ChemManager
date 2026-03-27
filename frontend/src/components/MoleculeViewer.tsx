@@ -12,7 +12,6 @@ import { Canvas, useFrame } from "@react-three/fiber";
 import {
   OrbitControls,
   Float,
-  Environment,
   ContactShadows,
   Html,
   Center,
@@ -26,8 +25,17 @@ import {
   ELEMENTS,
   AtomData,
   BondData,
-  getMoleculeKeys,
+  MoleculeData,
 } from "./molecularData";
+
+// Type for API molecule data
+export interface APIMolecule {
+  id: number;
+  name: string;
+  formula?: string;
+  atoms_data?: Array<{ elem: string; pos: [number, number, number] }>;
+  bonds_data?: Array<[number, number]>;
+}
 
 // --- Shared WebGL Resources (managed via React to avoid memory leaks) ---
 
@@ -305,15 +313,42 @@ const Legend = ({ atoms }: { atoms: AtomData[] }) => {
 
 // --- Main Viewer Component ---
 
-export default function MoleculeViewer() {
-  const [activeMolecule, setActiveMolecule] =
-    useState<keyof typeof MOLECULES>("benzene");
+export default function MoleculeViewer({ molecules: apiMolecules }: { molecules?: APIMolecule[] } = {}) {
+  // Build molecule map: prefer API data if available, fall back to hardcoded
+  const moleculeMap = useMemo(() => {
+    if (apiMolecules && apiMolecules.length > 0) {
+      const map: Record<string, MoleculeData> = {};
+      for (const mol of apiMolecules) {
+        if (mol.atoms_data && mol.atoms_data.length > 0) {
+          const key = mol.name.toLowerCase().replace(/\s+/g, "_");
+          map[key] = {
+            name: mol.name,
+            formula: mol.formula || mol.name,
+            atoms: mol.atoms_data.map((a) => ({ elem: a.elem, pos: a.pos })),
+            bonds: (mol.bonds_data || []) as BondData[],
+          };
+        }
+      }
+      if (Object.keys(map).length > 0) return map;
+    }
+    return MOLECULES;
+  }, [apiMolecules]);
+
+  const moleculeKeys = useMemo(() => Object.keys(moleculeMap), [moleculeMap]);
+  const [activeMolecule, setActiveMolecule] = useState<string>(moleculeKeys[0] || "benzene");
+
+  // Reset active molecule when keys change (e.g. API data loaded)
+  useEffect(() => {
+    if (moleculeKeys.length > 0 && !moleculeMap[activeMolecule]) {
+      setActiveMolecule(moleculeKeys[0]);
+    }
+  }, [moleculeKeys, moleculeMap, activeMolecule]);
   const [autoRotate, setAutoRotate] = useState(true);
   const [explosion, setExplosion] = useState(1); // 1 = normal, >1 = exploded
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const controlsRef = useRef<any>(null); // Ignore type issue here for OrbitControls from Drei since we don't have its specific type imported
 
-  const moleculeData = MOLECULES[activeMolecule];
+  const moleculeData = moleculeMap[activeMolecule] || Object.values(moleculeMap)[0];
 
   const handleResetCamera = () => {
     if (
@@ -338,7 +373,7 @@ export default function MoleculeViewer() {
         </div>
 
         <div className="flex flex-wrap gap-2">
-          {getMoleculeKeys().map((key) => (
+          {moleculeKeys.map((key) => (
             <button
               key={key}
               onClick={() => {
@@ -350,7 +385,7 @@ export default function MoleculeViewer() {
                   ? "bg-blue-600/20 border-blue-500 text-blue-100"
                   : "bg-slate-800/50 border-slate-700 text-slate-400 hover:bg-slate-800"
               }`}>
-              {MOLECULES[key].name}
+              {moleculeMap[key].name}
             </button>
           ))}
         </div>
@@ -466,7 +501,9 @@ export default function MoleculeViewer() {
             far={5}
             color="#000000"
           />
-          <Environment preset="city" />
+          <ambientLight intensity={0.4} />
+          <directionalLight position={[10, 10, 5]} intensity={0.8} />
+          <directionalLight position={[-10, -10, -5]} intensity={0.3} />
 
           <OrbitControls
             ref={controlsRef}

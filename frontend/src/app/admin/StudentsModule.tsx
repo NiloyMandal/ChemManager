@@ -13,9 +13,17 @@ import {
   GraduationCap,
   CheckCircle2,
   Clock,
+  UserCircle,
 } from "lucide-react";
 import { Modal } from "@/components/admin/Modals";
 import { Student, FeeRecord } from "./types";
+
+type ParentOption = {
+  id: number;
+  name: string;
+  email: string;
+  phone: string;
+};
 
 export function StudentsModule({
   students,
@@ -38,6 +46,7 @@ export function StudentsModule({
   const [editStudent, setEditStudent] = useState<Student | null>(null);
   const [deleteId, setDeleteId] = useState<number | null>(null);
   const [filterBatch, setFilterBatch] = useState("All");
+  const [parentsList, setParentsList] = useState<ParentOption[]>([]);
   const [form, setForm] = useState({
     name: "",
     roll: "",
@@ -45,7 +54,19 @@ export function StudentsModule({
     class_id: "" as number | string,
     phone: "",
     email: "",
+    parent_id: "" as number | string,
   });
+
+  // Fetch parents list on mount
+  React.useEffect(() => {
+    if (!token) return;
+    fetch("/backend/api/students/parents", {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((r) => r.json())
+      .then((d) => setParentsList(Array.isArray(d) ? d : []))
+      .catch(() => setParentsList([]));
+  }, [token]);
 
   const batchList = ["All", ...(batches?.map((b) => b.class_name) ?? [])];
   const filtered = students.filter(
@@ -63,6 +84,7 @@ export function StudentsModule({
       class_id: "",
       phone: "",
       email: "",
+      parent_id: "",
     });
     setEditStudent(null);
     setModalOpen(true);
@@ -75,6 +97,7 @@ export function StudentsModule({
       class_id: s.class_id ?? "",
       phone: s.phone ?? "",
       email: s.email ?? "",
+      parent_id: s.parent_id ?? "",
     });
     setEditStudent(s);
     setModalOpen(true);
@@ -97,25 +120,36 @@ export function StudentsModule({
               roll_number: form.roll,
               phone: form.phone,
               class_id: form.class_id === "" ? null : Number(form.class_id),
+              parent_id: form.parent_id === "" ? null : Number(form.parent_id),
             }),
           });
           if (res.ok) {
-            const updated = await res.json();
-            setStudents((prev) =>
-              prev.map((s) =>
-                s.id === editStudent.id
-                  ? {
-                      ...s,
-                      name: updated.name,
-                      roll: updated.roll_number || s.roll,
-                      roll_number: updated.roll_number,
-                      phone: updated.phone,
-                      class_id: updated.class_id,
-                      batch: updated.class_name || "Unassigned",
-                    }
-                  : s,
-              ),
-            );
+            // Re-fetch the updated student to get parent details
+            const detailRes = await fetch(`/backend/api/students/${editStudent.id}`, {
+              headers: { Authorization: `Bearer ${token}` },
+            });
+            const updated = detailRes.ok ? await detailRes.json() : null;
+            if (updated) {
+              setStudents((prev) =>
+                prev.map((s) =>
+                  s.id === editStudent.id
+                    ? {
+                        ...s,
+                        name: updated.name,
+                        roll: updated.roll_number || s.roll,
+                        roll_number: updated.roll_number,
+                        phone: updated.phone,
+                        class_id: updated.class_id,
+                        batch: updated.class_name || "Unassigned",
+                        parent_id: updated.parent_id,
+                        parent_name: updated.parent_name,
+                        parent_email: updated.parent_email,
+                        parent_phone: updated.parent_phone,
+                      }
+                    : s,
+                ),
+              );
+            }
             showToast("Student updated!");
           } else {
             showToast("Failed to update student");
@@ -136,6 +170,10 @@ export function StudentsModule({
           class_id: null,
           class_name: null,
           roll_number: form.roll,
+          parent_id: null,
+          parent_name: null,
+          parent_email: null,
+          parent_phone: null,
         },
       ]);
       showToast("Student added (Local only)!");
@@ -223,6 +261,7 @@ export function StudentsModule({
               <th className="px-6 py-4">Student</th>
               <th className="px-6 py-4">Contact</th>
               <th className="px-6 py-4">Batch</th>
+              <th className="px-6 py-4">Parent</th>
               <th className="px-6 py-4">Attendance</th>
               <th className="px-6 py-4">Fee</th>
               <th className="px-6 py-4">Actions</th>
@@ -232,7 +271,7 @@ export function StudentsModule({
             {filtered.length === 0 ? (
               <tr>
                 <td
-                  colSpan={6}
+                  colSpan={7}
                   className="px-6 py-12 text-center text-slate-400">
                   <Users className="w-10 h-10 mx-auto mb-2 opacity-50" />
                   <p className="font-medium">No students found</p>
@@ -264,6 +303,16 @@ export function StudentsModule({
                     <span className="px-2 py-1 bg-indigo-100 text-indigo-700 rounded-full text-xs font-bold">
                       {s.batch}
                     </span>
+                  </td>
+                  <td className="px-6 py-4">
+                    {s.parent_name ? (
+                      <div>
+                        <p className="font-medium text-slate-700 text-xs">{s.parent_name}</p>
+                        <p className="text-xs text-slate-400">{s.parent_phone || s.parent_email || ""}</p>
+                      </div>
+                    ) : (
+                      <span className="text-xs text-slate-400 italic">—</span>
+                    )}
                   </td>
                   <td className="px-6 py-4">
                     <span
@@ -380,6 +429,22 @@ export function StudentsModule({
               className="w-full px-4 py-2 border rounded-lg"
             />
           </div>
+          <div>
+            <label className="block text-sm font-medium mb-1">Parent</label>
+            <select
+              id="parentId"
+              name="parentId"
+              value={form.parent_id ?? ""}
+              onChange={(e) => setForm({ ...form, parent_id: e.target.value })}
+              className="w-full px-4 py-2 border rounded-lg">
+              <option value="">— No parent —</option>
+              {parentsList.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} ({p.email})
+                </option>
+              ))}
+            </select>
+          </div>
           <div className="flex gap-3 pt-4">
             <button
               onClick={() => setModalOpen(false)}
@@ -493,6 +558,33 @@ export function StudentsModule({
                     {profileStudent.phone || "—"}
                   </p>
                 </div>
+              </div>
+
+              {/* Fee history */}
+              <div>
+                <h4 className="font-bold text-slate-700 mb-3">Parent / Guardian</h4>
+                {profileStudent.parent_name ? (
+                  <div className="bg-slate-50 rounded-xl p-4 space-y-2">
+                    <div className="flex items-center gap-2">
+                      <UserCircle className="w-4 h-4 text-indigo-500" />
+                      <span className="font-medium text-slate-800 text-sm">{profileStudent.parent_name}</span>
+                    </div>
+                    {profileStudent.parent_email && (
+                      <div className="flex items-center gap-2 text-xs text-slate-500">
+                        <Mail className="w-3 h-3" />
+                        {profileStudent.parent_email}
+                      </div>
+                    )}
+                    {profileStudent.parent_phone && (
+                      <div className="flex items-center gap-2 text-xs text-slate-500">
+                        <Phone className="w-3 h-3" />
+                        {profileStudent.parent_phone}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-sm text-slate-400 italic">No parent linked.</p>
+                )}
               </div>
 
               {/* Fee history */}

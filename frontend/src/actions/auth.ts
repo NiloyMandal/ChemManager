@@ -2,6 +2,7 @@
 
 import { signIn } from "@/auth";
 import { AuthError } from "next-auth";
+import { isRedirectError } from "next/dist/client/components/redirect";
 import { LoginSchema, RegisterSchema } from "@/lib/validation";
 
 const BACKEND_URL = process.env.BACKEND_URL || "http://127.0.0.1:5000";
@@ -37,21 +38,22 @@ export async function login(
           return "Invalid email or password.";
         case "AccessDenied":
           return "Access denied.";
-        case "OAuthSignin":
+        case "OAuthSignInError":
           return "OAuth sign in failed.";
-        case "OAuthCallback":
+        case "OAuthCallbackError":
           return "OAuth callback failed.";
         case "EmailSignInError":
           return "Email sign in failed.";
-        case "Callback":
+        case "CallbackRouteError":
           return "Callback error.";
-        case "Default":
-          return error.message || "An error occurred during sign in.";
         default:
-          return "Something went wrong.";
+          return error.message || "Something went wrong.";
       }
     }
-    throw error; // Re-throw redirect
+    if (isRedirectError(error)) {
+      throw error; // Re-throw NextAuth redirect
+    }
+    return "Something went wrong.";
   }
 }
 
@@ -63,12 +65,14 @@ export async function register(
   const password = formData.get("password");
   const fullName = formData.get("fullName");
   const role = (formData.get("role") || "STUDENT") as string;
+  const contactNumber = formData.get("contactNumber");
 
   const parsed = RegisterSchema.safeParse({
     email,
     password,
     fullName,
     role,
+    contactNumber,
   });
 
   if (!parsed.success) {
@@ -86,6 +90,7 @@ export async function register(
         email: parsed.data.email,
         password: parsed.data.password,
         role: parsed.data.role,
+        phone: parsed.data.contactNumber,
       }),
     });
 
@@ -94,11 +99,6 @@ export async function register(
       return errorData.message || "Registration failed.";
     }
 
-    await signIn("credentials", {
-      email: parsed.data.email,
-      password: parsed.data.password,
-      redirectTo: "/", // Redirect to root so middleware can catch it and route appropriately
-    });
     return "Success";
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error);
@@ -108,14 +108,6 @@ export async function register(
       return "Backend server is not running. Please start the backend with: cd backend && python -m flask run";
     }
     
-    if (error instanceof AuthError) {
-      switch (error.type) {
-        case "CredentialsSignin":
-          return "Registration successful but login failed. Please try logging in manually.";
-        default:
-          return "Something went wrong during registration.";
-      }
-    }
-    throw error; // Re-throw redirect
+    return "Something went wrong during registration.";
   }
 }

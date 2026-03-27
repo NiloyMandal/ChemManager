@@ -78,8 +78,8 @@ describe("AttendanceModule", () => {
     render(<AttendanceModule showToast={mockShowToast} />);
 
     await waitFor(() => {
-      expect(screen.getByText("JEE Advanced")).toBeInTheDocument();
-      expect(screen.getByText("NEET Batch")).toBeInTheDocument();
+      expect(screen.getAllByText("JEE Advanced").length).toBeGreaterThanOrEqual(1);
+      expect(screen.getAllByText("NEET Batch").length).toBeGreaterThanOrEqual(1);
     });
   });
 
@@ -88,10 +88,11 @@ describe("AttendanceModule", () => {
     render(<AttendanceModule showToast={mockShowToast} />);
 
     // Wait for classes to load
-    await waitFor(() => expect(screen.getByText("JEE Advanced")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getAllByText("JEE Advanced").length).toBeGreaterThanOrEqual(1));
 
     // Select a class
-    const select = screen.getByRole("combobox");
+    const selects = screen.getAllByRole("combobox");
+    const select = selects[0];
     await user.selectOptions(select, "1");
 
     // Click Start Session
@@ -120,9 +121,10 @@ describe("AttendanceModule", () => {
     const user = userEvent.setup();
     render(<AttendanceModule showToast={mockShowToast} />);
 
-    await waitFor(() => expect(screen.getByText("JEE Advanced")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getAllByText("JEE Advanced").length).toBeGreaterThanOrEqual(1));
 
-    const select = screen.getByRole("combobox");
+    const selects = screen.getAllByRole("combobox");
+    const select = selects[0];
     await user.selectOptions(select, "1");
 
     const startBtn = screen.getByRole("button", { name: /start session/i });

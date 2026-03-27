@@ -2,14 +2,17 @@ from flask import request
 from flask_restx import Namespace, Resource, fields
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 from datetime import datetime, timezone
+from sqlalchemy.orm.attributes import flag_modified
 
 from extensions import db
-from models import Experiment, ExperimentAttempt
+from models import Experiment, ExperimentAttempt, Chemical, Reaction
 from schemas.experiment_schema import (
     CreateExperimentSchema,
     StartExperimentSchema,
     MixChemicalsSchema,
-    ExperimentCollectionSchema
+    ExperimentCollectionSchema,
+    CreateChemicalSchema,
+    CreateReactionSchema,
 )
 
 simulation_ns = Namespace("simulation", description="Virtual Lab APIs")
@@ -62,6 +65,47 @@ message_response_model = simulation_ns.model("MessageResponse", {
     "message": fields.String
 })
 
+create_experiment_response_model = simulation_ns.model("CreateExperimentResponse", {
+    "message": fields.String,
+    "id": fields.Integer,
+})
+
+# RESTX models for Chemicals & Reactions
+chemical_response_model = simulation_ns.model("ChemicalResponse", {
+    "id": fields.Integer,
+    "slug": fields.String,
+    "name": fields.String,
+    "chemical_type": fields.String,
+    "color": fields.String,
+    "hex_color": fields.String,
+    "formula": fields.String,
+    "state": fields.String,
+    "ph_value": fields.Float,
+})
+
+chemical_list_model = simulation_ns.model("ChemicalList", {
+    "chemicals": fields.List(fields.Nested(chemical_response_model))
+})
+
+reaction_response_model = simulation_ns.model("ReactionResponse", {
+    "id": fields.Integer,
+    "reactant_slugs": fields.String,
+    "equation": fields.String,
+    "description": fields.String,
+    "result_color": fields.String,
+    "result_hex": fields.String,
+    "bubbles": fields.Boolean,
+    "precipitate": fields.String,
+    "heat": fields.Integer,
+    "ph_change": fields.Float,
+    "consumes_solids": fields.Boolean,
+    "safety_warning": fields.String,
+})
+
+reaction_list_model = simulation_ns.model("ReactionList", {
+    "reactions": fields.List(fields.Nested(reaction_response_model))
+})
+
 # =====================================================
 # Marshmallow Schemas
 # =====================================================
@@ -70,6 +114,8 @@ create_exp_schema = CreateExperimentSchema()
 start_schema = StartExperimentSchema()
 mix_schema = MixChemicalsSchema()
 collection_schema = ExperimentCollectionSchema()
+create_chemical_schema = CreateChemicalSchema()
+create_reaction_schema = CreateReactionSchema()
 
 
 # =====================================================
@@ -80,7 +126,7 @@ collection_schema = ExperimentCollectionSchema()
 class CreateExperimentAPI(Resource):
 
     @simulation_ns.expect(create_experiment_model)
-    @simulation_ns.marshal_with(message_response_model, code=201)
+    @simulation_ns.marshal_with(create_experiment_response_model, code=201)
     @simulation_ns.response(403, "Unauthorized")
     @jwt_required()
     def post(self):
@@ -123,7 +169,7 @@ class ListExperimentsAPI(Resource):
             ]
         }
 
-        return collection_schema.dump(result), 200
+        return result, 200
 
 
 # =====================================================
@@ -181,6 +227,9 @@ class MixChemicalsAPI(Resource):
         if not attempt:
             simulation_ns.abort(404, "Attempt not found")
 
+        if attempt.student_id != int(get_jwt_identity()):
+            simulation_ns.abort(403, "Unauthorized")
+
         if attempt.is_submitted:
             simulation_ns.abort(400, "Experiment already submitted")
 
@@ -216,7 +265,8 @@ class MixChemicalsAPI(Resource):
             "penalty": penalty
         }
 
-        attempt.actions_log.append(log_entry)
+        attempt.actions_log = (attempt.actions_log or []) + [log_entry]
+        flag_modified(attempt, "actions_log")
         db.session.commit()
 
         return {
@@ -243,6 +293,9 @@ class SubmitExperimentAPI(Resource):
         if not attempt:
             simulation_ns.abort(404, "Attempt not found")
 
+        if attempt.student_id != int(get_jwt_identity()):
+            simulation_ns.abort(403, "Unauthorized")
+
         if attempt.is_submitted:
             simulation_ns.abort(400, "Already submitted")
 
@@ -250,16 +303,19 @@ class SubmitExperimentAPI(Resource):
         max_score = config.get("max_score", 100)
         negative_mark = config.get("negative_mark_per_wrong", 10)
 
-        score = max_score
+        score = 0
 
         for action in attempt.actions_log or []:
-            score += action.get("marks_awarded", 0)
-            score -= action.get("penalty", 0)
+            marks = action.get("marks_awarded", 0)
+            penalty = action.get("penalty", 0)
+            score += marks
+            score -= penalty
 
-            if action.get("marks_awarded", 0) == 0 and action.get("penalty", 0) == 0:
+            if marks == 0 and penalty == 0:
                 score -= negative_mark
 
         score = max(score, 0)
+        score = min(score, max_score)
 
         if attempt.mode == "demo":
             score = None
@@ -274,6 +330,151 @@ class SubmitExperimentAPI(Resource):
         db.session.commit()
 
         return {"final_score": score}, 200
+
+
+# =====================================================
+# CHEMICAL CRUD
+# =====================================================
+
+@simulation_ns.route("/chemicals/all")
+class ListChemicalsAPI(Resource):
+
+    @simulation_ns.marshal_with(chemical_list_model)
+    @jwt_required()
+    def get(self):
+        chemicals = Chemical.query.order_by(Chemical.name).all()
+        return {
+            "chemicals": [
+                {
+                    "id": c.id,
+                    "slug": c.slug,
+                    "name": c.name,
+                    "chemical_type": c.chemical_type,
+                    "color": c.color,
+                    "hex_color": c.hex_color,
+                    "formula": c.formula,
+                    "state": c.state,
+                    "ph_value": c.ph_value,
+                }
+                for c in chemicals
+            ]
+        }, 200
+
+
+@simulation_ns.route("/chemicals")
+class CreateChemicalAPI(Resource):
+
+    @simulation_ns.marshal_with(message_response_model, code=201)
+    @jwt_required()
+    def post(self):
+        if get_jwt().get("role") != "teacher":
+            simulation_ns.abort(403, "Only teacher allowed")
+
+        data = create_chemical_schema.load(request.get_json())
+
+        if Chemical.query.filter_by(slug=data["slug"]).first():
+            simulation_ns.abort(400, "Chemical with this slug already exists")
+
+        chemical = Chemical(**data)
+        db.session.add(chemical)
+        db.session.commit()
+
+        return {"message": "Chemical created"}, 201
+
+
+@simulation_ns.route("/chemicals/<int:chemical_id>")
+class DeleteChemicalAPI(Resource):
+
+    @simulation_ns.marshal_with(message_response_model)
+    @jwt_required()
+    def delete(self, chemical_id):
+        if get_jwt().get("role") != "teacher":
+            simulation_ns.abort(403, "Only teacher allowed")
+
+        chemical = db.session.get(Chemical, chemical_id)
+        if not chemical:
+            simulation_ns.abort(404, "Chemical not found")
+
+        db.session.delete(chemical)
+        db.session.commit()
+
+        return {"message": "Chemical deleted"}, 200
+
+
+# =====================================================
+# REACTION CRUD
+# =====================================================
+
+@simulation_ns.route("/reactions/all")
+class ListReactionsAPI(Resource):
+
+    @simulation_ns.marshal_with(reaction_list_model)
+    @jwt_required()
+    def get(self):
+        reactions = Reaction.query.order_by(Reaction.reactant_slugs).all()
+        return {
+            "reactions": [
+                {
+                    "id": r.id,
+                    "reactant_slugs": r.reactant_slugs,
+                    "equation": r.equation,
+                    "description": r.description,
+                    "result_color": r.result_color,
+                    "result_hex": r.result_hex,
+                    "bubbles": r.bubbles,
+                    "precipitate": r.precipitate,
+                    "heat": r.heat,
+                    "ph_change": r.ph_change,
+                    "consumes_solids": r.consumes_solids,
+                    "safety_warning": r.safety_warning,
+                }
+                for r in reactions
+            ]
+        }, 200
+
+
+@simulation_ns.route("/reactions")
+class CreateReactionAPI(Resource):
+
+    @simulation_ns.marshal_with(message_response_model, code=201)
+    @jwt_required()
+    def post(self):
+        if get_jwt().get("role") != "teacher":
+            simulation_ns.abort(403, "Only teacher allowed")
+
+        data = create_reaction_schema.load(request.get_json())
+
+        # Sort and join slugs to create the key
+        slugs = sorted(data.pop("reactant_slugs"))
+        key = "+".join(slugs)
+
+        if Reaction.query.filter_by(reactant_slugs=key).first():
+            simulation_ns.abort(400, "Reaction with these reactants already exists")
+
+        reaction = Reaction(reactant_slugs=key, **data)
+        db.session.add(reaction)
+        db.session.commit()
+
+        return {"message": "Reaction created"}, 201
+
+
+@simulation_ns.route("/reactions/<int:reaction_id>")
+class DeleteReactionAPI(Resource):
+
+    @simulation_ns.marshal_with(message_response_model)
+    @jwt_required()
+    def delete(self, reaction_id):
+        if get_jwt().get("role") != "teacher":
+            simulation_ns.abort(403, "Only teacher allowed")
+
+        reaction = db.session.get(Reaction, reaction_id)
+        if not reaction:
+            simulation_ns.abort(404, "Reaction not found")
+
+        db.session.delete(reaction)
+        db.session.commit()
+
+        return {"message": "Reaction deleted"}, 200
 
 
 

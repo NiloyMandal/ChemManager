@@ -1,6 +1,7 @@
 from flask import request
 from flask_restx import Namespace, Resource, fields
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
+from werkzeug.exceptions import HTTPException
 
 import logging
 import traceback
@@ -38,7 +39,8 @@ assignment_response_model = assignment_ns.model("AssignmentResponse", {
     "allow_multiple_attempts": fields.Boolean,
     "class_id": fields.Integer,
     "class_name": fields.String,
-    "created_at": fields.DateTime
+    "created_at": fields.DateTime,
+    "attempted": fields.Boolean(default=False),
 })
 
 question_create_model = assignment_ns.model("QuestionCreate", {
@@ -61,6 +63,56 @@ submit_response_model = assignment_ns.model("SubmitResponse", {
     "score": fields.Float,
     "max_score": fields.Float,
     "percentage": fields.Float
+})
+
+option_response_model = assignment_ns.model("OptionResponse", {
+    "id": fields.Integer,
+    "option_text": fields.String,
+})
+
+question_response_model = assignment_ns.model("QuestionResponse", {
+    "id": fields.Integer,
+    "text": fields.String,
+    "options": fields.List(fields.Nested(option_response_model)),
+})
+
+assignment_detail_model = assignment_ns.model("AssignmentDetail", {
+    "id": fields.Integer,
+    "title": fields.String,
+    "level": fields.Integer,
+    "deadline": fields.DateTime,
+    "allow_multiple_attempts": fields.Boolean,
+    "questions": fields.List(fields.Nested(question_response_model)),
+    "has_attempted": fields.Boolean(default=False),
+    "previous_score": fields.Float,
+    "previous_max_score": fields.Float,
+    "previous_percentage": fields.Float,
+})
+
+attempt_detail_model = assignment_ns.model("AttemptDetail", {
+    "id": fields.Integer,
+    "student_id": fields.Integer,
+    "student_name": fields.String,
+    "student_email": fields.String,
+    "attempt_number": fields.Integer,
+    "score": fields.Float,
+    "max_score": fields.Float,
+    "percentage": fields.Float,
+    "attempted_at": fields.DateTime,
+})
+
+attempts_list_model = assignment_ns.model("AttemptsList", {
+    "attempts": fields.List(fields.Nested(attempt_detail_model)),
+})
+
+performance_summary_model = assignment_ns.model("PerformanceSummary", {
+    "total_score": fields.Float,
+    "total_attempts": fields.Integer,
+})
+
+check_answer_model = assignment_ns.model("CheckAnswer", {
+    "correct": fields.Boolean,
+    "score": fields.Float,
 })
 
 # =====================================================
@@ -136,6 +188,32 @@ class AssignmentsByLevelAPI(Resource):
                 query = query.filter(Assignment.class_id.is_(None))
 
         assignments = query.all()
+
+        # For students, annotate each assignment with attempt status
+        if get_jwt().get("role") == "student":
+            student_id = int(get_jwt_identity())
+            assignment_ids = [a.id for a in assignments]
+            attempts = AssignmentAttempt.query.filter(
+                AssignmentAttempt.student_id == student_id,
+                AssignmentAttempt.assignment_id.in_(assignment_ids)
+            ).all()
+            attempted_set = {a.assignment_id for a in attempts}
+
+            results = []
+            for a in assignments:
+                results.append({
+                    "id": a.id,
+                    "title": a.title,
+                    "level": a.level,
+                    "deadline": a.deadline.isoformat() if a.deadline else None,
+                    "allow_multiple_attempts": a.allow_multiple_attempts,
+                    "class_id": a.class_id,
+                    "class_name": a.coaching_class.class_name if a.coaching_class else None,
+                    "created_at": a.created_at.isoformat() if a.created_at else None,
+                    "attempted": a.id in attempted_set,
+                })
+            return results, 200
+
         return assignments, 200
 
 
@@ -146,6 +224,7 @@ class AssignmentsByLevelAPI(Resource):
 @assignment_ns.route("/<int:assignment_id>")
 class GetAssignmentAPI(Resource):
 
+    @assignment_ns.response(200, "Success", assignment_detail_model)
     @assignment_ns.response(404, "Assignment not found")
     @jwt_required()
     def get(self, assignment_id):
@@ -153,6 +232,14 @@ class GetAssignmentAPI(Resource):
         assignment = db.session.get(Assignment, assignment_id)
         if not assignment:
             assignment_ns.abort(404, "Assignment not found")
+
+        # Check student can access this assignment
+        role = get_jwt().get("role")
+        if role == "student":
+            student_id = int(get_jwt_identity())
+            student = db.session.get(User, student_id)
+            if assignment.class_id and student and student.class_id != assignment.class_id:
+                assignment_ns.abort(403, "Assignment not accessible")
 
         questions_data = []
         for q in assignment.questions:
@@ -167,13 +254,29 @@ class GetAssignmentAPI(Resource):
                 ]
             })
 
-        return {
+        result = {
             "id": assignment.id,
             "title": assignment.title,
             "level": assignment.level,
             "deadline": assignment.deadline.isoformat() if assignment.deadline else None,
+            "allow_multiple_attempts": assignment.allow_multiple_attempts,
             "questions": questions_data
-        }, 200
+        }
+
+        # For students, include attempt history
+        if role == "student":
+            student_id = int(get_jwt_identity())
+            latest = AssignmentAttempt.query.filter_by(
+                student_id=student_id,
+                assignment_id=assignment.id
+            ).order_by(AssignmentAttempt.attempt_number.desc()).first()
+            result["has_attempted"] = latest is not None
+            if latest:
+                result["previous_score"] = latest.score
+                result["previous_max_score"] = latest.max_score
+                result["previous_percentage"] = latest.percentage
+
+        return result, 200
 
 
 # =====================================================
@@ -252,6 +355,7 @@ class AddOptionAPI(Resource):
 @assignment_ns.route("/<int:assignment_id>/attempts")
 class AssignmentAttemptsAPI(Resource):
 
+    @assignment_ns.response(200, "Success", attempts_list_model)
     @jwt_required()
     def get(self, assignment_id):
         if get_jwt().get("role") != "teacher":
@@ -291,6 +395,7 @@ class AssignmentAttemptsAPI(Resource):
 @assignment_ns.route("/performance")
 class AssignmentPerformanceAPI(Resource):
 
+    @assignment_ns.response(200, "Success", performance_summary_model)
     @jwt_required()
     def get(self):
         if get_jwt().get("role") != "student":
@@ -299,7 +404,7 @@ class AssignmentPerformanceAPI(Resource):
         student_id = int(get_jwt_identity())
         attempts = AssignmentAttempt.query.filter_by(student_id=student_id).all()
 
-        total_score = sum(a.score for a in attempts)
+        total_score = sum(a.score for a in attempts if a.score is not None)
         total_attempts = len(attempts)
 
         return {
@@ -315,6 +420,7 @@ class AssignmentPerformanceAPI(Resource):
 @assignment_ns.route("/attempt")
 class AttemptQuestionAPI(Resource):
 
+    @assignment_ns.response(200, "Success", check_answer_model)
     @jwt_required()
     def post(self):
         if get_jwt().get("role") != "student":
@@ -327,6 +433,13 @@ class AttemptQuestionAPI(Resource):
         question = db.session.get(Question, question_id)
         if not question:
             assignment_ns.abort(404, "Question not found")
+
+        # Verify the question's assignment is accessible to this student
+        student_id = int(get_jwt_identity())
+        student = db.session.get(User, student_id)
+        assignment = db.session.get(Assignment, question.assignment_id)
+        if assignment and assignment.class_id and student and student.class_id != assignment.class_id:
+            assignment_ns.abort(403, "Question not accessible")
 
         option = db.session.get(AnswerOption, selected_option_id)
         if not option or option.question_id != question.id:
@@ -345,6 +458,7 @@ class AttemptQuestionAPI(Resource):
 @assignment_ns.route("/submit")
 class SubmitAssignmentAPI(Resource):
 
+    @assignment_ns.marshal_with(submit_response_model)
     @assignment_ns.response(403, "Only students allowed")
     @assignment_ns.response(404, "Assignment not found")
     @jwt_required()
@@ -432,8 +546,14 @@ class SubmitAssignmentAPI(Resource):
                 db.session.add(performance)
 
             if previous_attempt:
-                performance.total_assignment_score -= previous_attempt.score
-                performance.total_assignment_max_score -= previous_attempt.max_score
+                # Subtract the score that was originally counted (first attempt's values)
+                first_attempt = AssignmentAttempt.query.filter_by(
+                    student_id=student_id,
+                    assignment_id=assignment_id
+                ).order_by(AssignmentAttempt.attempt_number.asc()).first()
+                if first_attempt and first_attempt.id != new_attempt.id:
+                    performance.total_assignment_score -= first_attempt.score
+                    performance.total_assignment_max_score -= first_attempt.max_score
 
             performance.total_assignment_score += total_score
             performance.total_assignment_max_score += total_max_score
@@ -469,10 +589,10 @@ class SubmitAssignmentAPI(Resource):
                 "percentage": percentage
             }, 200
 
+        except HTTPException:
+            raise
         except Exception:
             db.session.rollback()
             tb = traceback.format_exc()
             logging.error("Error while submitting assignment:\n%s", tb)
-            return {
-                "message": "An internal server error occurred while submitting the assignment."
-            }, 500
+            assignment_ns.abort(500, "An internal server error occurred while submitting the assignment.")

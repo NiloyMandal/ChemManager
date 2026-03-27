@@ -1,4 +1,4 @@
-from marshmallow import Schema, fields
+from marshmallow import Schema, fields, validate
 
 class PerformanceResponseSchema(Schema):
 
@@ -8,15 +8,15 @@ class PerformanceResponseSchema(Schema):
     student_name = fields.Method("get_student_name")
     class_name = fields.Method("get_class_name")
 
-    total_assignment_score = fields.Float()
-    total_assignment_max_score = fields.Float()
-    assignment_average = fields.Float()
+    total_assignment_score = fields.Float(validate=validate.Range(min=0))
+    total_assignment_max_score = fields.Float(validate=validate.Range(min=0))
+    assignment_average = fields.Float(validate=validate.Range(min=0, max=100))
 
-    total_experiment_score = fields.Float()
-    total_experiment_max_score = fields.Float()
-    experiment_average = fields.Float()
+    total_experiment_score = fields.Float(validate=validate.Range(min=0))
+    total_experiment_max_score = fields.Float(validate=validate.Range(min=0))
+    experiment_average = fields.Float(validate=validate.Range(min=0, max=100))
 
-    overall_average = fields.Float()
+    overall_average = fields.Float(validate=validate.Range(min=0, max=100))
 
     last_updated = fields.DateTime()
 

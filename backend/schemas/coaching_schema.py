@@ -6,7 +6,7 @@ from marshmallow import Schema, fields, validate
 # ----------------------------
 
 class CoachingClassCreateSchema(Schema):
-    class_name = fields.String(required=True)
+    class_name = fields.String(required=True, validate=validate.Length(min=1, max=120))
     session_link = fields.Url(load_default=None)
     scheduled_datetime = fields.DateTime(load_default=None)
 

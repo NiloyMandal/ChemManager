@@ -11,12 +11,20 @@ import {
   X,
   Camera,
   AlertCircle,
+  Phone,
+  Trash2,
+  Shield,
+  RotateCcw,
+  Eye,
+  EyeOff,
+  Loader2,
 } from "lucide-react";
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 import {
   updateUserProfile,
   fetchUserProfile,
   uploadProfilePicture,
+  deleteProfilePicture,
 } from "./actions";
 
 export default function ProfilePage() {
@@ -27,6 +35,11 @@ export default function ProfilePage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [bio, setBio] = useState("");
+  const [phone, setPhone] = useState("");
+  const [role, setRole] = useState("");
+  const [rollNumber, setRollNumber] = useState("");
+  const [className, setClassName] = useState("");
+  const [createdAt, setCreatedAt] = useState("");
   const [profilePictureUrl, setProfilePictureUrl] = useState<string | null>(
     null,
   );
@@ -35,10 +48,20 @@ export default function ProfilePage() {
   const [isEditing, setIsEditing] = useState(false);
   const [tempName, setTempName] = useState(name);
   const [tempBio, setTempBio] = useState(bio);
+  const [tempPhone, setTempPhone] = useState(phone);
   const [isLoading, setIsLoading] = useState(false);
   const [uploadingPicture, setUploadingPicture] = useState(false);
+  const [deletingPicture, setDeletingPicture] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+
+  // Password change state
+  const [pwModal, setPwModal] = useState(false);
+  const [pwForm, setPwForm] = useState({ current: "", newPw: "", confirm: "" });
+  const [pwError, setPwError] = useState<string | null>(null);
+  const [pwSaving, setPwSaving] = useState(false);
+  const [showCurrent, setShowCurrent] = useState(false);
+  const [showNew, setShowNew] = useState(false);
 
   // Load profile data on mount or when session changes
   useEffect(() => {
@@ -53,6 +76,11 @@ export default function ProfilePage() {
           setName(profile.name);
           setEmail(profile.email);
           setBio(profile.bio || "");
+          setPhone(profile.phone || "");
+          setRole(profile.role || "");
+          setRollNumber(profile.roll_number || "");
+          setClassName(profile.class_name || "");
+          setCreatedAt(profile.created_at || "");
           setProfilePictureUrl(profile.profile_picture_url || null);
         } catch (err) {
           // Fall back to session data
@@ -70,10 +98,11 @@ export default function ProfilePage() {
     if (isEditing) {
       setTempName(name);
       setTempBio(bio);
+      setTempPhone(phone);
       setError(null);
       setSuccess(false);
     }
-  }, [isEditing, name, bio]);
+  }, [isEditing, name, bio, phone]);
 
   const handleSave = async () => {
     if (!tempName.trim()) {
@@ -81,14 +110,17 @@ export default function ProfilePage() {
       return;
     }
 
+    if (isLoading) return;
+
     setIsLoading(true);
     setError(null);
     setSuccess(false);
 
     try {
-      await updateUserProfile(tempName, tempBio);
+      await updateUserProfile(tempName, tempBio, tempPhone);
       setName(tempName);
       setBio(tempBio);
+      setPhone(tempPhone);
       setIsEditing(false);
       setSuccess(true);
 
@@ -106,6 +138,7 @@ export default function ProfilePage() {
   const handleCancel = () => {
     setTempName(name);
     setTempBio(bio);
+    setTempPhone(phone);
     setIsEditing(false);
     setError(null);
   };
@@ -170,6 +203,53 @@ export default function ProfilePage() {
   // user can never reach this page. Treat both "loading" and the brief
   // "unauthenticated" phase (that occurs during client-side navigation
   // before the session refetch completes) as loading.
+
+  const submitPasswordChange = async () => {
+    setPwError(null);
+    if (!pwForm.current) { setPwError("Current password is required."); return; }
+    if (pwForm.newPw.length < 6) { setPwError("New password must be at least 6 characters."); return; }
+    if (pwForm.newPw !== pwForm.confirm) { setPwError("New passwords do not match."); return; }
+    setPwSaving(true);
+    try {
+      const token = session?.user?.token;
+      const res = await fetch("/backend/api/profile/password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ current_password: pwForm.current, new_password: pwForm.newPw }),
+      });
+      if (res.ok) {
+        setSuccess(true);
+        setTimeout(() => setSuccess(false), 3000);
+        setPwModal(false);
+        setPwForm({ current: "", newPw: "", confirm: "" });
+      } else {
+        const err = await res.json().catch(() => null);
+        setPwError(err?.message || "Failed to change password.");
+      }
+    } catch {
+      setPwError("Failed to change password.");
+    } finally {
+      setPwSaving(false);
+    }
+  };
+
+  const handleDeletePicture = async () => {
+    setDeletingPicture(true);
+    setError(null);
+    try {
+      await deleteProfilePicture();
+      setProfilePictureUrl(null);
+      setSuccess(true);
+      setTimeout(() => setSuccess(false), 3000);
+    } catch (err) {
+      const errorMessage =
+        err instanceof Error ? err.message : "Failed to delete picture";
+      setError(errorMessage);
+    } finally {
+      setDeletingPicture(false);
+    }
+  };
+
   if (status !== "authenticated") {
     return (
       <div className="min-h-screen bg-gradient-to-br from-slate-50 to-blue-50 p-6 font-sans text-slate-900 flex items-center justify-center">
@@ -201,6 +281,7 @@ export default function ProfilePage() {
         </Link>
 
         {/* Error Message */}
+        <AnimatePresence>
         {error && (
           <motion.div
             initial={{ opacity: 0, y: -10 }}
@@ -211,8 +292,10 @@ export default function ProfilePage() {
             <p className="text-red-700">{error}</p>
           </motion.div>
         )}
+        </AnimatePresence>
 
         {/* Success Message */}
+        <AnimatePresence>
         {success && (
           <motion.div
             initial={{ opacity: 0, y: -10 }}
@@ -225,6 +308,7 @@ export default function ProfilePage() {
             <p className="text-emerald-700">Profile updated successfully!</p>
           </motion.div>
         )}
+        </AnimatePresence>
 
         {/* Profile Card */}
         <motion.div
@@ -273,6 +357,21 @@ export default function ProfilePage() {
               className="hidden"
               disabled={uploadingPicture}
             />
+            {profilePictureUrl && (
+              <motion.button
+                whileHover={{ scale: deletingPicture ? 1 : 1.05 }}
+                whileTap={{ scale: deletingPicture ? 1 : 0.95 }}
+                onClick={handleDeletePicture}
+                disabled={deletingPicture || uploadingPicture}
+                className="ml-4 mt-auto mb-2 px-3 py-1.5 text-sm bg-red-50 text-red-600 border border-red-200 rounded-lg hover:bg-red-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5">
+                {deletingPicture ? (
+                  <div className="w-4 h-4 border-2 border-red-400 border-t-transparent rounded-full animate-spin" />
+                ) : (
+                  <Trash2 className="w-4 h-4" />
+                )}
+                Remove Photo
+              </motion.button>
+            )}
           </div>
 
           {/* Profile Information */}
@@ -357,6 +456,28 @@ export default function ProfilePage() {
                 )}
               </div>
 
+              {/* Phone Field */}
+              <div>
+                <label className="text-sm font-semibold text-slate-700 mb-2 flex items-center gap-2">
+                  <Phone className="w-4 h-4" />
+                  Phone Number
+                </label>
+                {isEditing ? (
+                  <input
+                    type="tel"
+                    value={tempPhone}
+                    onChange={(e) => setTempPhone(e.target.value)}
+                    disabled={isLoading}
+                    className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all disabled:bg-slate-100 disabled:cursor-not-allowed"
+                    placeholder="Enter your phone number"
+                  />
+                ) : (
+                  <p className="text-lg text-slate-900 px-4 py-3 bg-slate-50 rounded-xl">
+                    {phone || "Not provided"}
+                  </p>
+                )}
+              </div>
+
               {/* Action Buttons (shown when editing) */}
               {isEditing && (
                 <div className="flex gap-3 pt-4">
@@ -382,27 +503,113 @@ export default function ProfilePage() {
               )}
             </div>
 
+            {/* Security Section */}
+            <div className="mt-8 pt-8 border-t border-slate-100">
+              <h3 className="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2">
+                <Shield className="w-5 h-5 text-slate-400" /> Security
+              </h3>
+              <button
+                onClick={() => { setPwModal(true); setPwError(null); setPwForm({ current: "", newPw: "", confirm: "" }); }}
+                className="w-full flex items-center justify-between p-4 border rounded-xl hover:bg-slate-50 transition-colors">
+                <div className="flex items-center gap-3">
+                  <RotateCcw className="w-5 h-5 text-slate-400" />
+                  <span className="font-medium">Change Password</span>
+                </div>
+                <span className="text-slate-400">→</span>
+              </button>
+            </div>
+
             {/* Additional Info Section */}
             <div className="mt-8 pt-8 border-t border-slate-100">
               <h3 className="text-lg font-bold text-slate-800 mb-4">
                 Account Information
               </h3>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="p-4 bg-gradient-to-br from-blue-50 to-indigo-50 rounded-xl border border-blue-100">
-                  <p className="text-sm text-slate-600 mb-1">Role</p>
-                  <p className="text-lg font-bold text-indigo-600">Student</p>
-                </div>
                 <div className="p-4 bg-gradient-to-br from-purple-50 to-pink-50 rounded-xl border border-purple-100">
                   <p className="text-sm text-slate-600 mb-1">Member Since</p>
                   <p className="text-lg font-bold text-purple-600">
-                    January 2026
+                    {createdAt
+                      ? new Date(createdAt).toLocaleDateString("en-US", {
+                          month: "long",
+                          year: "numeric",
+                        })
+                      : "—"}
                   </p>
                 </div>
+                {rollNumber && (
+                  <div className="p-4 bg-gradient-to-br from-amber-50 to-orange-50 rounded-xl border border-amber-100">
+                    <p className="text-sm text-slate-600 mb-1">Roll Number</p>
+                    <p className="text-lg font-bold text-amber-600">{rollNumber}</p>
+                  </div>
+                )}
+                {className && (
+                  <div className="p-4 bg-gradient-to-br from-teal-50 to-emerald-50 rounded-xl border border-teal-100">
+                    <p className="text-sm text-slate-600 mb-1">Class</p>
+                    <p className="text-lg font-bold text-teal-600">{className}</p>
+                  </div>
+                )}
               </div>
             </div>
           </div>
         </motion.div>
       </div>
+
+      {/* Change Password Modal */}
+      <AnimatePresence>
+        {pwModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 p-6 space-y-5">
+              <div className="flex justify-between items-center">
+                <h2 className="text-xl font-bold text-slate-900">Change Password</h2>
+                <button onClick={() => setPwModal(false)} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors">
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1.5">Current Password</label>
+                  <div className="relative">
+                    <input type={showCurrent ? "text" : "password"} value={pwForm.current} onChange={(e) => setPwForm({ ...pwForm, current: e.target.value })} className="w-full px-4 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 pr-10" />
+                    <button type="button" onClick={() => setShowCurrent(!showCurrent)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+                      {showCurrent ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1.5">New Password</label>
+                  <div className="relative">
+                    <input type={showNew ? "text" : "password"} value={pwForm.newPw} onChange={(e) => setPwForm({ ...pwForm, newPw: e.target.value })} placeholder="Min. 6 characters" className="w-full px-4 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 pr-10" />
+                    <button type="button" onClick={() => setShowNew(!showNew)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+                      {showNew ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1.5">Confirm New Password</label>
+                  <input type="password" value={pwForm.confirm} onChange={(e) => setPwForm({ ...pwForm, confirm: e.target.value })} className="w-full px-4 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
+                </div>
+              </div>
+              {pwError && (
+                <div className="flex items-center gap-2 text-red-600 text-sm bg-red-50 p-3 rounded-xl">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{pwError}</span>
+                </div>
+              )}
+              <button onClick={submitPasswordChange} disabled={pwSaving} className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold rounded-xl transition-colors flex items-center justify-center gap-2">
+                {pwSaving ? (<><Loader2 className="w-4 h-4 animate-spin" /> Changing…</>) : (<><Shield className="w-4 h-4" /> Change Password</>)}
+              </button>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

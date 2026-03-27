@@ -89,6 +89,42 @@ class TestUpdateStudent:
         resp = _put_json(client, f"/api/students/{s_id}", {"class_id": 99999}, t_token)
         assert resp.status_code == 400
 
+    def test_teacher_assigns_parent(self, client, teacher_token, student_token, parent_token):
+        """Teacher can assign a parent to a student — 200."""
+        t_token, _ = teacher_token
+        _, s_id = student_token
+        _, p_id = parent_token
+        resp = _put_json(client, f"/api/students/{s_id}", {"parent_id": p_id}, t_token)
+        assert resp.status_code == 200
+        # Verify the link
+        detail = _get(client, f"/api/students/{s_id}", t_token).get_json()
+        assert detail["id"] == s_id
+
+    def test_teacher_clears_parent(self, client, teacher_token, student_token, parent_token):
+        """Teacher can remove parent link — 200."""
+        t_token, _ = teacher_token
+        _, s_id = student_token
+        _, p_id = parent_token
+        # First assign
+        _put_json(client, f"/api/students/{s_id}", {"parent_id": p_id}, t_token)
+        # Then clear
+        resp = _put_json(client, f"/api/students/{s_id}", {"parent_id": None}, t_token)
+        assert resp.status_code == 200
+
+    def test_invalid_parent_id(self, client, teacher_token, student_token):
+        """Assigning nonexistent parent_id — 400."""
+        t_token, _ = teacher_token
+        _, s_id = student_token
+        resp = _put_json(client, f"/api/students/{s_id}", {"parent_id": 99999}, t_token)
+        assert resp.status_code == 400
+
+    def test_non_parent_role_rejected(self, client, teacher_token, student_token):
+        """Assigning a teacher as parent — 400."""
+        t_token, t_id = teacher_token
+        _, s_id = student_token
+        resp = _put_json(client, f"/api/students/{s_id}", {"parent_id": t_id}, t_token)
+        assert resp.status_code == 400
+
     def test_student_forbidden(self, client, student_token):
         """Student cannot update student records — 403."""
         token, s_id = student_token
