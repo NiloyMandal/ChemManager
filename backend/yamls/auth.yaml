@@ -1,0 +1,220 @@
+openapi: 3.0.3
+info:
+  title: Auth API
+  version: 1.0.0
+  description: 'Authentication endpoints for user registration and login.
+
+    Public routes are available for new users to register and existing users to obtain
+    JWT tokens.
+
+    '
+servers:
+- url: http://localhost:5000
+  description: Local development server
+tags:
+- name: Auth
+  description: Authentication and authorization endpoints
+paths:
+  /api/auth/login:
+    post:
+      tags:
+      - Auth
+      summary: Authenticate a user and obtain a JWT token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+            examples:
+              credentials:
+                value:
+                  email: student@example.com
+                  password: P@ssw0rd
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+              examples:
+                success:
+                  value:
+                    message: Login successful
+                    data:
+                      token: eyJhbGci...
+                      email: student@example.com
+                      role: student
+                      id: 21
+                      name: Aarav
+        '400':
+          description: Invalid login data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: post_api_auth_login
+  /api/auth/register:
+    post:
+      tags:
+      - Auth
+      summary: Register a new student or parent user
+      description: New users may register with a valid role of student or parent.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+            examples:
+              new_user:
+                value:
+                  name: Mira Sharma
+                  email: mira@example.com
+                  password: StrongPass123
+                  role: parent
+                  phone: '+919876543210'
+      responses:
+        '201':
+          description: Registration successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+              examples:
+                success:
+                  value:
+                    message: Registered Successfully
+                    data: null
+        '400':
+          description: Invalid registration details or invalid role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden registration role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: User already exists
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: post_api_auth_register
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    LoginRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          description: Registered user email address
+        password:
+          type: string
+          description: User password
+      required:
+      - email
+      - password
+    RegisterRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          description: Full name of the user
+          example: Mira Sharma
+        email:
+          type: string
+          format: email
+          description: Email address for login
+          example: mira@example.com
+        password:
+          type: string
+          description: Secure password with minimum length 6
+          example: StrongPass123
+        role:
+          type: string
+          description: User role, must be either student or parent
+          enum:
+          - student
+          - parent
+        phone:
+          type: string
+          description: Contact phone number
+          example: '+919876543210'
+      required:
+      - name
+      - email
+      - password
+      - role
+      - phone
+    AuthData:
+      type: object
+      properties:
+        token:
+          type: string
+          description: JWT bearer token
+        email:
+          type: string
+          format: email
+          description: Authenticated user email
+        role:
+          type: string
+          description: Authenticated user role
+        id:
+          type: integer
+          description: User identifier
+        name:
+          type: string
+          description: User full name
+    AuthResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          description: Response summary
+        data:
+          $ref: '#/components/schemas/AuthData'
+      required:
+      - message
+      - data
+    MessageResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          description: Response summary
+        data:
+          nullable: true
+          type: object
+      required:
+      - message
+      - data
+    ErrorResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          description: Error message
+        error_code:
+          type: string
+          description: Application-specific error code
+      required:
+      - message
+      - error_code

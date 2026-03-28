@@ -1,0 +1,165 @@
+openapi: 3.0.3
+info:
+  title: Weekly Study Planner User Story 6
+  version: 1.0.0
+  description: "User Story: As a student with heavy workload, I want a weekly study\
+    \ planner that can be used to break assignments into daily tasks,\nso that I can\
+    \ manage my time effectively.\n\nThis YAML documents the backend weekly study\
+    \ planner feature implemented by:\n  - backend/api/task.py\n  - backend/models/task.py\n\
+    \  - backend/schemas/task_schema.py\n"
+servers:
+- url: http://localhost:5000
+  description: Local development server
+paths:
+  /api/tasks/weekly-plan:
+    post:
+      summary: Generate a weekly study plan based on assignments and student preferences
+      tags:
+      - Study Planner
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WeeklyPlanCreateRequest'
+      responses:
+        '201':
+          description: Weekly study plan generated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WeeklyPlanResponse'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Only students can generate weekly plans
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Failed to generate weekly plan
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: post_api_tasks_weekly_plan
+  /api/tasks/latest:
+    get:
+      summary: Retrieve the latest saved weekly study plan for the current student
+      tags:
+      - Study Planner
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Latest weekly plan retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WeeklyPlanResponse'
+        '403':
+          description: Only students can view weekly plans
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No weekly plan found
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_tasks_latest
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    AssignmentInput:
+      type: object
+      required:
+      - title
+      - deadline
+      properties:
+        title:
+          type: string
+        deadline:
+          type: string
+          format: date
+    WeeklyPlanCreateRequest:
+      type: object
+      properties:
+        week_start:
+          type: string
+          format: date
+        preferences:
+          type: string
+        performance_summary:
+          type: string
+        issues:
+          type: string
+        subject_priorities:
+          type: object
+          additionalProperties:
+            type: integer
+        daily_available_hours:
+          type: object
+          additionalProperties:
+            type: number
+            format: float
+            minimum: 0.0
+            maximum: 24.0
+        assignments:
+          type: array
+          items:
+            $ref: '#/components/schemas/AssignmentInput'
+    WeeklyPlanResponse:
+      type: object
+      properties:
+        task_id:
+          type: integer
+        student_id:
+          type: integer
+        week_start:
+          type: string
+          format: date
+        week_end:
+          type: string
+          format: date
+        weekly_plan:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+        raw_text:
+          type: string
+          nullable: true
+    ErrorResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          description: Error message
+        error_code:
+          type: string
+          description: Application-specific error code
+      required:
+      - message
+      - error_code
+tags:
+- name: Study Planner
+  description: Weekly study planner endpoints

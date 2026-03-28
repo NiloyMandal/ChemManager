@@ -1,0 +1,238 @@
+openapi: 3.0.3
+info:
+  title: Digital Doubt Clearing User Story 3
+  version: 1.0.0
+  description: "User Story: As a student, I want a digital doubt-clearing platform\
+    \ where my questions are answered within 24 hours,\nso that I do not accumulate\
+    \ unresolved concepts.\n\nThis YAML documents the backend doubt-clearing feature\
+    \ implemented by:\n  - backend/api/doubt.py\n  - backend/models/doubt.py\n  -\
+    \ backend/schemas/doubt_schema.py\n"
+servers:
+- url: http://localhost:5000
+  description: Local development server
+paths:
+  /api/doubts:
+    post:
+      summary: Submit a new doubt question
+      tags:
+      - Doubts
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DoubtCreateRequest'
+      responses:
+        '201':
+          description: Doubt submitted successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DoubtResponse'
+        '403':
+          description: Only students can post doubts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Bad request or validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: post_api_doubts
+  /api/doubts/pending:
+    get:
+      summary: Retrieve all pending doubts for tutors
+      tags:
+      - Doubts
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Pending doubts retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PendingDoubtListResponse'
+        '403':
+          description: Only tutor allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_doubts_pending
+  /api/doubts/{doubt_id}/reply:
+    put:
+      summary: Reply to a pending doubt
+      tags:
+      - Doubts
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: doubt_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DoubtReplyRequest'
+      responses:
+        '200':
+          description: Doubt replied successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DoubtResponse'
+        '403':
+          description: Only tutor allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Doubt not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Bad request or validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: put_api_doubts_doubt_id_reply
+  /api/doubts/my:
+    get:
+      summary: Retrieve doubts submitted by the current student
+      tags:
+      - Doubts
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Student doubts retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyDoubtListResponse'
+        '403':
+          description: Only students allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_doubts_my
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    DoubtCreateRequest:
+      type: object
+      required:
+      - question_text
+      properties:
+        question_text:
+          type: string
+          minLength: 1
+          maxLength: 2000
+    DoubtReplyRequest:
+      type: object
+      required:
+      - tutor_reply
+      properties:
+        tutor_reply:
+          type: string
+          minLength: 1
+          maxLength: 2000
+    DoubtResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+        question_text:
+          type: string
+        tutor_reply:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum:
+          - pending
+          - resolved
+        student_id:
+          type: integer
+        tutor_id:
+          type: integer
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        replied_at:
+          type: string
+          format: date-time
+          nullable: true
+    PendingDoubtListResponse:
+      type: object
+      properties:
+        pending_doubts:
+          type: array
+          items:
+            $ref: '#/components/schemas/DoubtResponse'
+    MyDoubtListResponse:
+      type: object
+      properties:
+        my_doubts:
+          type: array
+          items:
+            $ref: '#/components/schemas/DoubtResponse'
+    ErrorResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          description: Error message
+        error_code:
+          type: string
+          description: Application-specific error code
+      required:
+      - message
+      - error_code
+tags:
+- name: Doubts
+  description: Doubt clearing endpoints

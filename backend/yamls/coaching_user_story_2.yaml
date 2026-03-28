@@ -1,0 +1,269 @@
+openapi: 3.0.3
+info:
+  title: Remote Coaching Sessions User Story 2
+  version: 1.0.0
+  description: "User Story: As a student who travels long distances, I want remote\
+    \ access to live or recorded coaching sessions and study materials,\nso that I\
+    \ can continue learning without commuting fatigue.\n\nThis YAML documents the\
+    \ backend coaching session feature implemented by:\n  - backend/api/coaching_class.py\n\
+    \  - backend/models/coaching_class.py\n  - backend/schemas/coaching_schema.py\n"
+servers:
+- url: http://localhost:5000
+  description: Local development server
+paths:
+  /api/coaching:
+    post:
+      summary: Create a new coaching session
+      tags:
+      - Coaching
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CoachingCreateRequest'
+      responses:
+        '201':
+          description: Coaching session created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoachingResponse'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Only tutor can create sessions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: post_api_coaching
+  /api/coaching/all:
+    get:
+      summary: Retrieve all coaching sessions available to the current user
+      tags:
+      - Coaching
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Coaching sessions retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoachingListResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden - insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_coaching_all
+  /api/coaching/{session_id}:
+    get:
+      summary: Retrieve a coaching session by ID
+      tags:
+      - Coaching
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Coaching session retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoachingResponse'
+        '404':
+          description: Session not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden - insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Bad request or validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_coaching_session_id
+    delete:
+      summary: Delete a coaching session
+      tags:
+      - Coaching
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Coaching session deleted successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '403':
+          description: Only tutor can delete sessions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Session not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Bad request or validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: delete_api_coaching_session_id
+  /api/coaching/stats:
+    get:
+      summary: Retrieve batch student distribution statistics for coaching classes
+      tags:
+      - Coaching
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Batch statistics retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BatchStat'
+        '403':
+          description: Only tutor allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_coaching_stats
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    CoachingCreateRequest:
+      type: object
+      required:
+      - class_name
+      properties:
+        class_name:
+          type: string
+        session_link:
+          type: string
+          format: uri
+        scheduled_datetime:
+          type: string
+          format: date-time
+    CoachingResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+        class_name:
+          type: string
+        session_link:
+          type: string
+          format: uri
+        scheduled_datetime:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+    CoachingListResponse:
+      type: object
+      properties:
+        sessions:
+          type: array
+          items:
+            $ref: '#/components/schemas/CoachingResponse'
+    MessageResponse:
+      type: object
+      properties:
+        message:
+          type: string
+    BatchStat:
+      type: object
+      properties:
+        id:
+          type: integer
+        class_name:
+          type: string
+        student_count:
+          type: integer
+    ErrorResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          description: Error message
+        error_code:
+          type: string
+          description: Application-specific error code
+      required:
+      - message
+      - error_code
+tags:
+- name: Coaching
+  description: Coaching session endpoints
