@@ -1,19 +1,19 @@
-# controllers/celery/tasks.py
+# backend/celery/tasks.py
 
+import logging
 from celery import shared_task
-from sqlalchemy.orm import joinedload
 
-from celery.services.email_service import send_email
-from celery.services.fee_service import (
+from .services.email_service import send_email
+from .services.fee_service import (
     get_pending_fees,
-    build_fee_email
+    build_fee_email,
 )
-from celery.services.performance_service import (
+from .services.performance_service import (
     get_current_month_performances,
-    build_performance_email
+    build_performance_email,
 )
 
-from models.user import User
+logger = logging.getLogger(__name__)
 
 
 # =====================================================
@@ -24,27 +24,26 @@ from models.user import User
     bind=True,
     autoretry_for=(Exception,),
     retry_backoff=5,
-    retry_kwargs={"max_retries": 3}
+    retry_kwargs={"max_retries": 3},
 )
 def monthly_fee_reminder(self):
+    logger.info("Running monthly fee reminder task")
 
     fees = get_pending_fees()
 
     for fee in fees:
-        student = fee.student
-
+        student = getattr(fee, "student", None)
         if not student:
+            logger.warning("Skipping fee record without student")
             continue
 
         content = build_fee_email(student, fee)
 
-        # Send to student
         if student.email:
             send_email(student.email, "Monthly Fee Reminder", content)
 
-        # Send to parent as well
-        parent = student.parent
-        if parent and parent.email:
+        parent = getattr(student, "parent", None)
+        if parent and getattr(parent, "email", None):
             send_email(parent.email, "Monthly Fee Reminder", content)
 
 
@@ -56,27 +55,23 @@ def monthly_fee_reminder(self):
     bind=True,
     autoretry_for=(Exception,),
     retry_backoff=5,
-    retry_kwargs={"max_retries": 3}
+    retry_kwargs={"max_retries": 3},
 )
 def monthly_performance_report(self):
+    logger.info("Running monthly performance report task")
 
     performances = get_current_month_performances()
 
     for perf in performances:
-        student = perf.student
-
+        student = getattr(perf, "student", None)
         if not student:
+            logger.warning("Skipping performance record without student")
             continue
 
-        parent = student.parent
-
-        if not parent or not parent.email:
+        parent = getattr(student, "parent", None)
+        if not parent or not getattr(parent, "email", None):
+            logger.warning("Skipping performance report due to missing parent email")
             continue
 
         content = build_performance_email(student, perf)
-
-        send_email(
-            parent.email,
-            "Monthly Performance Report",
-            content
-        )
+        send_email(parent.email, "Monthly Performance Report", content)

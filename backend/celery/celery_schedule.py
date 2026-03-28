@@ -1,29 +1,28 @@
-# controllers/celery/celery_schedule.py
+# backend/celery/celery_schedule.py
 
 from celery.schedules import crontab
-from flask import current_app as app
 
-from celery.tasks import (
-    monthly_fee_reminder,
-    monthly_performance_report
-)
-
-celery_app = app.extensions["celery"]
+from .celery_tasks import monthly_fee_reminder, monthly_performance_report
 
 
-@celery_app.on_after_configure.connect
-def setup_periodic_tasks(sender, **kwargs):
+def register_periodic_tasks(celery_app):
+    """Register periodic Celery beat schedules for the application."""
+    beat_schedule = celery_app.conf.get("beat_schedule", {}) or {}
 
-    # LAST DAY OF MONTH → Fee Reminder
-    sender.add_periodic_task(
-        crontab(hour=10, minute=0, day_of_month='last'),
-        monthly_fee_reminder.s(),
-        name="monthly fee reminder"
+    beat_schedule.update(
+        {
+            "monthly_fee_reminder": {
+                "task": monthly_fee_reminder.name,
+                "schedule": crontab(hour=10, minute=0, day_of_month="last"),
+                "options": {"queue": "default"},
+            },
+            "monthly_performance_report": {
+                "task": monthly_performance_report.name,
+                "schedule": crontab(hour=10, minute=0, day_of_month=1),
+                "options": {"queue": "default"},
+            },
+        }
     )
 
-    # 1st DAY → Performance Report
-    sender.add_periodic_task(
-        crontab(hour=10, minute=0, day_of_month=1),
-        monthly_performance_report.s(),
-        name="monthly performance report"
-    )
+    celery_app.conf.beat_schedule = beat_schedule
+
