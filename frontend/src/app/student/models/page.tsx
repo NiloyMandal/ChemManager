@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useState, useMemo } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import {
   AlertCircle,
@@ -56,8 +56,7 @@ type Tab = "viewer" | "library";
 
 // ── Page ─────────────────────────────────────────────────────────────────────
 export default function StudentModelsPage() {
-  const { data: session } = useSession();
-  const token = session?.user?.token;
+  const { status } = useSession();
 
   const [activeTab, setActiveTab] = useState<Tab>("viewer");
   const [models, setModels] = useState<Model3D[]>([]);
@@ -65,8 +64,6 @@ export default function StudentModelsPage() {
   const [selected, setSelected] = useState<Model3D | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-
-  const headers = useMemo(() => (token ? { Authorization: `Bearer ${token}` } : {} as Record<string, string>), [token]);
 
   const loadModels = useCallback(async () => {
     setLoading(true);
@@ -93,7 +90,7 @@ export default function StudentModelsPage() {
 
   // Fetch molecules for the 3D viewer
   useEffect(() => {
-    if (!token) return;
+    if (status !== "authenticated") return;
     fetch("/api/backend/models/all")
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
@@ -105,10 +102,10 @@ export default function StudentModelsPage() {
         }
       })
       .catch(() => {});
-  }, [token, headers]);
+  }, [status]);
 
   const openDetails = async (id: number) => {
-    if (!token) return;
+    if (status !== "authenticated") return;
     try {
       const res = await fetch(`/api/backend/models/${id}`);
       if (!res.ok) return;

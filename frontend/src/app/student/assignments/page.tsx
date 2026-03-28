@@ -5,7 +5,6 @@ import React, {
   useEffect,
   useCallback,
   useRef,
-  useMemo,
 } from "react";
 import { useSession } from "next-auth/react";
 import {
@@ -253,8 +252,7 @@ function QuizView({
 
 // ─── Main Page ───────────────────────────────────────────────────────────────
 export default function AssignmentsPage() {
-  const { data: session, status } = useSession();
-  const token = session?.user?.token ?? "";
+  const { status } = useSession();
 
   const [selectedLevel, setSelectedLevel] = useState(1);
   const [assignments, setAssignments] = useState<AssignmentSummary[]>([]);
@@ -272,31 +270,22 @@ export default function AssignmentsPage() {
     total: number;
   } | null>(null);
 
-  const headers = useMemo(
-    () => ({ Authorization: `Bearer ${token}` }),
-    [token],
-  );
-
   // Fetch performance summary
   const fetchPerformance = useCallback(async () => {
-    if (!token) return;
+    if (status !== "authenticated") return;
     try {
-      const res = await fetch("/api/backend/assignments/performance", {
-        headers,
-      });
+      const res = await fetch("/api/backend/assignments/performance");
       if (res.ok) setPerformance(await res.json());
     } catch {}
-  }, [token, headers]);
+  }, [status]);
 
   // Fetch assignments by level
   const fetchAssignments = useCallback(
     async (level: number) => {
-      if (!token) return;
+      if (status !== "authenticated") return;
       setLoading(true);
       try {
-        const res = await fetch(`/api/backend/assignments/level/${level}`, {
-          headers,
-        });
+        const res = await fetch(`/api/backend/assignments/level/${level}`);
         if (res.ok) {
           const data = await res.json();
           setAssignments(
@@ -311,7 +300,7 @@ export default function AssignmentsPage() {
         setLoading(false);
       }
     },
-    [token, headers],
+    [status],
   );
 
   useEffect(() => {
@@ -329,7 +318,7 @@ export default function AssignmentsPage() {
     setQuizLoading(true);
     setQuizDone(null);
     try {
-      const res = await fetch(`/api/backend/assignments/${id}`, { headers });
+      const res = await fetch(`/api/backend/assignments/${id}`);
       if (res.ok) {
         const data: Assignment = await res.json();
         if (data.has_attempted && !data.allow_multiple_attempts) return;

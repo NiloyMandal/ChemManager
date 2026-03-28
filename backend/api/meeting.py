@@ -1,6 +1,7 @@
 from flask import request
 from flask_restx import Namespace, Resource, fields
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
+from marshmallow import ValidationError
 from sqlalchemy import or_
 from sqlalchemy.orm import selectinload
 from datetime import datetime, timedelta, timezone
@@ -138,7 +139,7 @@ class CreateAvailabilityAPI(Resource):
 
         try:
             data = create_availability_schema.load(request.get_json())
-        except Exception as err:
+        except ValidationError as err:
             meeting_ns.abort(400, str(err))
 
         slot = TutorAvailability(
@@ -196,7 +197,7 @@ class BookMeetingAPI(Resource):
 
         try:
             data = book_meeting_schema.load(request.get_json())
-        except Exception as err:
+        except ValidationError as err:
             meeting_ns.abort(400, str(err))
 
         slot_id = data["slot_id"]
@@ -417,7 +418,7 @@ class RescheduleMeetingAPI(Resource):
 
         try:
             data = reschedule_meeting_schema.load(request.get_json() or {})
-        except Exception as err:
+        except ValidationError as err:
             meeting_ns.abort(400, str(err))
 
         meeting.scheduled_at = data["scheduled_at"]

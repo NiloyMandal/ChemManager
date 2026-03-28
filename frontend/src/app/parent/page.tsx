@@ -506,7 +506,7 @@ function NoticesTab({ fees, announcements }: { fees: FeeRecord[]; announcements:
 }
 
 // ─── Settings Tab ─────────────────────────────────────────────────────────────
-function SettingsTab({ token }: { token: string | undefined }) {
+function SettingsTab() {
   const [pwModal, setPwModal] = useState(false);
   const [pwForm, setPwForm] = useState({ current: "", newPw: "", confirm: "" });
   const [pwError, setPwError] = useState<string | null>(null);
@@ -524,7 +524,7 @@ function SettingsTab({ token }: { token: string | undefined }) {
     try {
       const res = await fetch("/api/backend/profile/password", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ current_password: pwForm.current, new_password: pwForm.newPw }),
       });
       if (res.ok) {
@@ -622,7 +622,7 @@ function SettingsTab({ token }: { token: string | undefined }) {
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
 export default function ParentDashboard() {
-  const { data: session, status } = useSession();
+  const { status } = useSession();
   const [activeTab, setActiveTab] = useState("Overview");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [fees, setFees] = useState<FeeRecord[]>([]);
@@ -797,7 +797,7 @@ export default function ParentDashboard() {
               </div>
             )}
             {activeTab === "Settings" && (
-              <SettingsTab token={session?.user?.token} />
+              <SettingsTab />
             )}
           </div>
         </main>

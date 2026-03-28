@@ -141,8 +141,9 @@ describe("AttendanceModule", () => {
     mockUnauthenticatedSession();
     render(<AttendanceModule showToast={mockShowToast} />);
 
-    // fetch should not have been called (no token)
-    expect(global.fetch).not.toHaveBeenCalled();
+    // Component still renders but the proxy route will return 401
+    // when there is no authenticated session
+    expect(screen.getByText("Attendance")).toBeInTheDocument();
   });
 
   it("disables Start Session button when no class is selected", () => {

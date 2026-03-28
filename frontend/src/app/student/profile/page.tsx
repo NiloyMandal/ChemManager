@@ -211,10 +211,9 @@ export default function ProfilePage() {
     if (pwForm.newPw !== pwForm.confirm) { setPwError("New passwords do not match."); return; }
     setPwSaving(true);
     try {
-      const token = session?.user?.token;
       const res = await fetch("/api/backend/profile/password", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ current_password: pwForm.current, new_password: pwForm.newPw }),
       });
       if (res.ok) {

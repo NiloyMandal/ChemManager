@@ -13,8 +13,7 @@ type PerformanceData = {
 };
 
 export default function StudentPerformancePage() {
-  const { data: session } = useSession();
-  const token = session?.user?.token;
+  const { status } = useSession();
 
   const [performance, setPerformance] = useState<PerformanceData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -22,14 +21,12 @@ export default function StudentPerformancePage() {
 
   useEffect(() => {
     async function load() {
-      if (!token) return;
+      if (status !== "authenticated") return;
       setLoading(true);
       setError(null);
 
       try {
-        const headers = { Authorization: `Bearer ${token}` };
-
-        const res = await fetch("/api/backend/performance", { headers });
+        const res = await fetch("/api/backend/performance");
 
         if (!res.ok) {
           const err = await res.json().catch(() => ({}));
@@ -48,7 +45,7 @@ export default function StudentPerformancePage() {
     }
 
     load();
-  }, [token]);
+  }, [status]);
 
   const assignmentAvg = performance?.assignment_average ?? 0;
   const experimentAvg = performance?.experiment_average ?? 0;

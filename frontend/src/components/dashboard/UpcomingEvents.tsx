@@ -78,12 +78,12 @@ function formatTime(dt: Date) {
 }
 
 export default function UpcomingEvents() {
-  const { data: session, status } = useSession();
+  const { status } = useSession();
   const [loading, setLoading] = useState(true);
   const [events, setEvents] = useState<EventData[]>([]);
 
   useEffect(() => {
-    if (status !== "authenticated" || !session?.user?.token) return;
+    if (status !== "authenticated") return;
     const now = Date.now();
     const weekAhead = now + 7 * 24 * 60 * 60 * 1000;
 
@@ -224,7 +224,7 @@ export default function UpcomingEvents() {
     }
 
     fetchSchedule();
-  }, [session?.user?.token, status]);
+  }, [status]);
 
   if (loading) {
     return (
