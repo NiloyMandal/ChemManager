@@ -140,7 +140,7 @@ class CreateAvailabilityAPI(Resource):
         try:
             data = create_availability_schema.load(request.get_json())
         except ValidationError as err:
-            meeting_ns.abort(400, str(err))
+            meeting_ns.abort(400, "Validation error", errors=err.messages)
 
         slot = TutorAvailability(
             tutor_id=int(get_jwt_identity()),
@@ -198,7 +198,7 @@ class BookMeetingAPI(Resource):
         try:
             data = book_meeting_schema.load(request.get_json())
         except ValidationError as err:
-            meeting_ns.abort(400, str(err))
+            meeting_ns.abort(400, "Validation error", errors=err.messages)
 
         slot_id = data["slot_id"]
         meeting_name = data["meeting_name"]
@@ -419,7 +419,7 @@ class RescheduleMeetingAPI(Resource):
         try:
             data = reschedule_meeting_schema.load(request.get_json() or {})
         except ValidationError as err:
-            meeting_ns.abort(400, str(err))
+            meeting_ns.abort(400, "Validation error", errors=err.messages)
 
         meeting.scheduled_at = data["scheduled_at"]
 

@@ -17,7 +17,7 @@ def create_app(config_class=None):
 
     db.init_app(app)
     jwt.init_app(app)
-    migrate.init_app(app, db)
+    migrate.init_app(app, db, render_as_batch=True)
     CORS(app, origins=app.config.get("CORS_ORIGINS", "http://localhost:3000").split(","), supports_credentials=True)
     register_namespaces(app)
 

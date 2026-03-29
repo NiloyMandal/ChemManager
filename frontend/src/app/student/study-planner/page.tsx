@@ -36,8 +36,7 @@ const DAY_ORDER = [
 ] as const;
 
 export default function StudyPlannerPage() {
-  const { data: session } = useSession();
-  const token = session?.user?.token;
+  const { status } = useSession();
 
   const [preferences, setPreferences] = useState("");
   const [performanceSummary, setPerformanceSummary] = useState("");
@@ -67,7 +66,7 @@ export default function StudyPlannerPage() {
 
   useEffect(() => {
     async function loadLatest() {
-      if (!token) {
+      if (status !== "authenticated") {
         setLoadingLatest(false);
         return;
       }
@@ -79,6 +78,9 @@ export default function StudyPlannerPage() {
         if (res.status === 404) {
           setPlan(null);
           return;
+        }
+        if (res.status === 401) {
+          throw new Error("Session expired. Please log in again.");
         }
         if (!res.ok) {
           const data = await res.json().catch(() => ({}));
@@ -95,7 +97,7 @@ export default function StudyPlannerPage() {
     }
 
     loadLatest();
-  }, [token]);
+  }, [status]);
 
   const subjectPriorityMap = useMemo(() => {
     const out: Record<string, number> = {};

@@ -72,7 +72,7 @@ class CreateCoachingClassAPI(Resource):
         try:
             data = create_schema.load(request.get_json())
         except MarshmallowValidationError as err:
-            coaching_ns.abort(400, str(err.messages))
+            coaching_ns.abort(400, "Validation error", errors=err.messages)
 
         session = CoachingClass(
             class_name=data["class_name"],

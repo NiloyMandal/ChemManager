@@ -164,7 +164,7 @@ class StudentDetailAPI(Resource):
         try:
             data = student_update_schema.load(request.get_json() or {})
         except ValidationError as err:
-            student_mgmt_ns.abort(400, str(err.messages))
+            student_mgmt_ns.abort(400, "Validation error", errors=err.messages)
 
         if "class_id" in data:
             if data["class_id"] is None:
