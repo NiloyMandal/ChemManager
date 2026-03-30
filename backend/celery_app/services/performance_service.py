@@ -1,5 +1,6 @@
 # controllers/celery/services/performance_service.py
 
+from html import escape
 from models.performance import Performance
 from sqlalchemy.orm import joinedload
 from datetime import datetime, timezone
@@ -24,14 +25,14 @@ def get_current_month_performances():
 
 def build_performance_email(student, perf):
 
-    month_str = datetime.now().strftime("%B %Y")
+    month_str = datetime.now(timezone.utc).strftime("%B %Y")
 
     return f"""
     <h2>Performance Report - {month_str}</h2>
 
     <p>Dear Parent,</p>
 
-    <p>Your child <b>{student.name}</b> has the following performance:</p>
+    <p>Your child <b>{escape(student.name or "")}</b> has the following performance:</p>
 
     <ul>
         <li>Assignment Average: {perf.assignment_average}</li>

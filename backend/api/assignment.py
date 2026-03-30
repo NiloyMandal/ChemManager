@@ -2,6 +2,7 @@ from flask import request
 from flask_restx import Namespace, Resource, fields
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 from werkzeug.exceptions import HTTPException
+from marshmallow import ValidationError
 from services.genai_service import generate_assignment_content
 
 import logging
@@ -636,8 +637,8 @@ class GenerateAssignmentAPI(Resource):
 
         try:
             data = ai_generate_schema.load(request.get_json())
-        except Exception as e:
-            assignment_ns.abort(400, str(e))
+        except ValidationError as e:
+            assignment_ns.abort(400, e.messages)
 
         try:
             ai_result = generate_assignment_content(data)
@@ -668,8 +669,8 @@ class PublishAIAssignmentAPI(Resource):
         # 2. Data Validation
         try:
             data = ai_publish_schema.load(request.get_json())
-        except Exception as e:
-            assignment_ns.abort(400, str(e))
+        except ValidationError as e:
+            assignment_ns.abort(400, e.messages)
 
         # 3. Database Transaction
         try:
@@ -748,6 +749,8 @@ class PublishAIAssignmentAPI(Resource):
                 "valid_questions": valid_question_count
             }, 201
 
+        except HTTPException:
+            raise
         except Exception:
             db.session.rollback()
             logging.exception("Error while publishing AI assignment")

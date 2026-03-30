@@ -4,6 +4,7 @@ from extensions import db, jwt
 from flask_migrate import Migrate
 from flask_cors import CORS
 from api import register_namespaces
+from celery_app import celery_init_app
 import models
 from dotenv import load_dotenv
 
@@ -22,6 +23,7 @@ def create_app(config_class=None):
     jwt.init_app(app)
     migrate.init_app(app, db)
     CORS(app, origins=app.config.get("CORS_ORIGINS", "http://localhost:3000").split(","), supports_credentials=True)
+    celery_init_app(app)
     register_namespaces(app)
 
     from flask_jwt_extended.exceptions import (

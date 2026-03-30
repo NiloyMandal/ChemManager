@@ -13,7 +13,7 @@ def register_periodic_tasks(celery_app):
         {
             "monthly_fee_reminder": {
                 "task": monthly_fee_reminder.name,
-                "schedule": crontab(hour=10, minute=0, day_of_month="last"),
+                "schedule": crontab(hour=10, minute=0, day_of_month="28,29,30,31"),
                 "options": {"queue": "default"},
             },
             "monthly_performance_report": {

@@ -545,12 +545,10 @@ components:
         message:
           type: string
           description: Error message
-        error_code:
           type: string
           description: Application-specific error code
       required:
       - message
-      - error_code
 tags:
 - name: Assignments
   description: Assignment and assessment endpoints

@@ -1,4 +1,4 @@
-# backend/celery/tasks.py
+# backend/celery_app/celery_tasks.py
 
 import logging
 from celery import shared_task
@@ -21,12 +21,11 @@ logger = logging.getLogger(__name__)
 # =====================================================
 
 @shared_task(
-    bind=True,
     autoretry_for=(Exception,),
     retry_backoff=5,
     retry_kwargs={"max_retries": 3},
 )
-def monthly_fee_reminder(self):
+def monthly_fee_reminder():
     logger.info("Running monthly fee reminder task")
 
     fees = get_pending_fees()
@@ -52,12 +51,11 @@ def monthly_fee_reminder(self):
 # =====================================================
 
 @shared_task(
-    bind=True,
     autoretry_for=(Exception,),
     retry_backoff=5,
     retry_kwargs={"max_retries": 3},
 )
-def monthly_performance_report(self):
+def monthly_performance_report():
     logger.info("Running monthly performance report task")
 
     performances = get_current_month_performances()

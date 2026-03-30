@@ -52,5 +52,3 @@ def celery_init_app(app: Flask) -> Celery:
 
     return celery_app
 
-def create_celery(app: Flask) -> Celery:
-    return celery_init_app(app)

@@ -165,6 +165,23 @@ def generate_assignment_content(payload: Dict[str, Any]) -> Dict[str, Any]:
 
     url = f"https://aipipe.org/geminiv1beta/models/{model}:generateContent"
 
+    sanitized_payload = {}
+    for key, value in payload.items():
+        if isinstance(value, str):
+            sanitized_payload[key] = _sanitize_user_input(value)
+        elif isinstance(value, dict):
+            sanitized_payload[key] = {
+                k: _sanitize_user_input(v) if isinstance(v, str) else v
+                for k, v in value.items()
+            }
+        elif isinstance(value, list):
+            sanitized_payload[key] = [
+                _sanitize_user_input(v) if isinstance(v, str) else v
+                for v in value
+            ]
+        else:
+            sanitized_payload[key] = value
+
     prompt = f"""
 You are an expert educator.
 
@@ -194,7 +211,7 @@ Rules:
 - Questions must be clear and non-ambiguous
 
 Input:
-{json.dumps(payload, indent=2)}
+{json.dumps(sanitized_payload, indent=2)}
 """
 
     body = {

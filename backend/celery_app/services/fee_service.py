@@ -1,5 +1,6 @@
 # controllers/celery/services/fee_service.py
 
+from html import escape
 from models.fee import Fee
 from sqlalchemy.orm import joinedload
 
@@ -21,9 +22,9 @@ def build_fee_email(student, fee):
     return f"""
     <h2>Monthly Fee Reminder</h2>
 
-    <p>Dear {student.name},</p>
+    <p>Dear {escape(student.name or "")},</p>
 
-    <p>Your fee status is <b>{fee.status.upper()}</b>.</p>
+    <p>Your fee status is <b>{escape((fee.status or "").upper())}</b>.</p>
 
     <ul>
         <li>Total Amount: ₹{fee.total_amount}</li>

@@ -270,12 +270,10 @@ components:
         message:
           type: string
           description: Error message
-        error_code:
           type: string
           description: Application-specific error code
       required:
       - message
-      - error_code
 tags:
 - name: 3D Visualization
   description: 3D model visualization endpoints
