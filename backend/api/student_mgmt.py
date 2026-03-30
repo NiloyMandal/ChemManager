@@ -1,13 +1,20 @@
 from flask import request
 from flask_restx import Namespace, Resource, fields
 from flask_jwt_extended import jwt_required, get_jwt
+from marshmallow import ValidationError
 
 from extensions import db
 from models import User, Role, CoachingClass
 from schemas.profile_schema import ProfileResponseSchema
+from schemas.student_management_schema import StudentUpdateSchema
 from sqlalchemy.orm import selectinload
 
 student_mgmt_ns = Namespace("students", description="Admin Student Management APIs")
+
+# =====================================================
+# SCHEMA INSTANTIATION
+# =====================================================
+student_update_schema = StudentUpdateSchema()
 
 # =====================================================
 # RESTX MODELS (Documentation Only)
@@ -153,7 +160,11 @@ class StudentDetailAPI(Resource):
             student_mgmt_ns.abort(404, "Student not found")
         if student.role.name != "student":
             student_mgmt_ns.abort(400, "User is not a student")
-        data = request.get_json() or {}
+
+        try:
+            data = student_update_schema.load(request.get_json() or {})
+        except ValidationError as err:
+            student_mgmt_ns.abort(400, "Validation error", errors=err.messages)
 
         if "class_id" in data:
             if data["class_id"] is None:

@@ -95,7 +95,7 @@ const LEARNING_MODULES = [
 
 export default function StudentNavbar({ userName }: { userName: string }) {
   const pathname = usePathname();
-  const { data: session, status } = useSession();
+  const { status } = useSession();
   const [toolsOpen, setToolsOpen] = useState(false);
   const [learningOpen, setLearningOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -114,14 +114,14 @@ export default function StudentNavbar({ userName }: { userName: string }) {
 
   const persistReadIds = useCallback((ids: Set<number>) => {
     setReadIds(ids);
-    localStorage.setItem(READ_IDS_KEY, JSON.stringify([...ids]));
+    localStorage.setItem(READ_IDS_KEY, JSON.stringify(Array.from(ids)));
   }, []);
 
   const markAsRead = useCallback((id: number) => {
     setReadIds((prev) => {
       const next = new Set(prev);
       next.add(id);
-      localStorage.setItem(READ_IDS_KEY, JSON.stringify([...next]));
+      localStorage.setItem(READ_IDS_KEY, JSON.stringify(Array.from(next)));
       return next;
     });
   }, []);
@@ -135,14 +135,12 @@ export default function StudentNavbar({ userName }: { userName: string }) {
 
   // Fetch announcements
   useEffect(() => {
-    if (status !== "authenticated" || !session?.user?.token) return;
-    fetch("/backend/api/announcements", {
-      headers: { Authorization: `Bearer ${session.user.token}` },
-    })
+    if (status !== "authenticated") return;
+    fetch("/api/backend/announcements")
       .then((r) => (r.ok ? r.json() : []))
       .then((d) => setAnnouncements(Array.isArray(d) ? d : []))
       .catch(() => setAnnouncements([]));
-  }, [session?.user?.token, status]);
+  }, [status]);
 
   // Close bell dropdown on outside click
   useEffect(() => {

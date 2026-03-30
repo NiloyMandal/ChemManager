@@ -1,7 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useSession } from "next-auth/react";
+import { useCallback, useEffect, useState } from "react";
 import {
   AlertCircle,
   BookOpen,
@@ -44,9 +43,6 @@ export function AssignmentsModule({
 }: {
   showToast: (m: string) => void;
 }) {
-  const { data: session } = useSession();
-  const token = session?.user?.token;
-
   const [levelFilter, setLevelFilter] = useState(1);
   const [assignments, setAssignments] = useState<AssignmentSummary[]>([]);
   const [activeAssignment, setActiveAssignment] =
@@ -71,21 +67,12 @@ export function AssignmentsModule({
     Record<number, { option_text: string; is_correct: boolean }>
   >({});
 
-  const headers = useMemo<Record<string, string>>(() => {
-    const h: Record<string, string> = {};
-    if (token) h.Authorization = `Bearer ${token}`;
-    return h;
-  }, [token]);
-
   const loadAssignments = useCallback(
     async (level: number) => {
-      if (!token) return;
       setLoading(true);
       setError(null);
       try {
-        const res = await fetch(`/backend/api/assignments/level/${level}`, {
-          headers,
-        });
+        const res = await fetch(`/api/backend/assignments/level/${level}`);
         if (!res.ok) {
           const err = await res.json().catch(() => ({}));
           throw new Error(err.message ?? `Failed (${res.status})`);
@@ -107,15 +94,14 @@ export function AssignmentsModule({
         setLoading(false);
       }
     },
-    [headers, token],
+    [],
   );
 
   const openAssignment = useCallback(
     async (id: number) => {
-      if (!token) return;
       setError(null);
       try {
-        const res = await fetch(`/backend/api/assignments/${id}`, { headers });
+        const res = await fetch(`/api/backend/assignments/${id}`);
         if (!res.ok) {
           const err = await res.json().catch(() => ({}));
           throw new Error(err.message ?? `Failed (${res.status})`);
@@ -125,8 +111,7 @@ export function AssignmentsModule({
         // Fetch attempts for this assignment
         try {
           const attRes = await fetch(
-            `/backend/api/assignments/${id}/attempts`,
-            { headers },
+            `/api/backend/assignments/${id}/attempts`,
           );
           if (attRes.ok) {
             const attData = await attRes.json();
@@ -147,19 +132,18 @@ export function AssignmentsModule({
         setAttempts([]);
       }
     },
-    [headers, token],
+    [],
   );
 
   const loadBatches = useCallback(async () => {
-    if (!token) return;
     try {
-      const res = await fetch("/backend/api/coaching/all", { headers });
+      const res = await fetch("/api/backend/coaching/all");
       if (res.ok) {
         const data = await res.json();
         setBatches(data.sessions ?? []);
       }
     } catch {}
-  }, [headers, token]);
+  }, []);
 
   useEffect(() => {
     loadAssignments(levelFilter);
@@ -168,13 +152,12 @@ export function AssignmentsModule({
 
   const createAssignment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!token) return;
     setSaving(true);
     setError(null);
     try {
-      const res = await fetch("/backend/api/assignments", {
+      const res = await fetch("/api/backend/assignments", {
         method: "POST",
-        headers: { ...headers, "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title: createForm.title,
           level: createForm.level,
@@ -206,16 +189,16 @@ export function AssignmentsModule({
 
   const addQuestion = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!token || !activeAssignment || !questionText.trim()) return;
+    if (!activeAssignment || !questionText.trim()) return;
 
     setSaving(true);
     setError(null);
     try {
       const res = await fetch(
-        `/backend/api/assignments/${activeAssignment.id}/question`,
+        `/api/backend/assignments/${activeAssignment.id}/question`,
         {
           method: "POST",
-          headers: { ...headers, "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ text: questionText.trim() }),
         },
       );
@@ -235,7 +218,7 @@ export function AssignmentsModule({
   };
 
   const addOption = async (questionId: number) => {
-    if (!token || !activeAssignment) return;
+    if (!activeAssignment) return;
     const draft = optionDraftByQuestion[questionId];
     if (!draft?.option_text.trim()) return;
 
@@ -243,10 +226,10 @@ export function AssignmentsModule({
     setError(null);
     try {
       const res = await fetch(
-        `/backend/api/assignments/question/${questionId}/option`,
+        `/api/backend/assignments/question/${questionId}/option`,
         {
           method: "POST",
-          headers: { ...headers, "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             option_text: draft.option_text.trim(),
             is_correct: draft.is_correct,

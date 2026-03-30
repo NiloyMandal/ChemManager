@@ -41,7 +41,6 @@ function formatTimestamp(dateString: string): string {
 
 export default function DoubtForum() {
   const { data: session } = useSession();
-  const token = session?.user?.token;
 
   const [posts, setPosts] = useState<Post[]>([]);
   const [searchTerm, setSearchTerm] = useState("");
@@ -53,13 +52,10 @@ export default function DoubtForum() {
   const [error, setError] = useState<string | null>(null);
 
   const loadMyDoubts = useCallback(async () => {
-    if (!token) return;
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/backend/api/doubts/my", {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await fetch("/api/backend/doubts/my");
 
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
@@ -88,7 +84,7 @@ export default function DoubtForum() {
     } finally {
       setLoading(false);
     }
-  }, [token, session?.user?.name]);
+  }, [session?.user?.name]);
 
   useEffect(() => {
     loadMyDoubts();
@@ -96,15 +92,13 @@ export default function DoubtForum() {
 
   const handlePost = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!token) return;
     setSubmitting(true);
     setError(null);
 
-    fetch("/backend/api/doubts", {
+    fetch("/api/backend/doubts", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
       },
       body: JSON.stringify({
         question_text:

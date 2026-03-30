@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useState, useMemo } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import {
   AlertCircle,
@@ -56,8 +56,7 @@ type Tab = "viewer" | "library";
 
 // ── Page ─────────────────────────────────────────────────────────────────────
 export default function StudentModelsPage() {
-  const { data: session } = useSession();
-  const token = session?.user?.token;
+  const { status } = useSession();
 
   const [activeTab, setActiveTab] = useState<Tab>("viewer");
   const [models, setModels] = useState<Model3D[]>([]);
@@ -66,14 +65,11 @@ export default function StudentModelsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const headers = useMemo(() => (token ? { Authorization: `Bearer ${token}` } : {} as Record<string, string>), [token]);
-
   const loadModels = useCallback(async () => {
-    if (!token) return;
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/backend/api/models/all", { headers });
+      const res = await fetch("/api/backend/models/all");
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         throw new Error(err.message ?? `Failed (${res.status})`);
@@ -86,7 +82,7 @@ export default function StudentModelsPage() {
     } finally {
       setLoading(false);
     }
-  }, [token, headers]);
+  }, []);
 
   useEffect(() => {
     if (activeTab === "library") loadModels();
@@ -94,8 +90,8 @@ export default function StudentModelsPage() {
 
   // Fetch molecules for the 3D viewer
   useEffect(() => {
-    if (!token) return;
-    fetch("/backend/api/models/all", { headers })
+    if (status !== "authenticated") return;
+    fetch("/api/backend/models/all")
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data?.models) {
@@ -106,12 +102,12 @@ export default function StudentModelsPage() {
         }
       })
       .catch(() => {});
-  }, [token, headers]);
+  }, [status]);
 
   const openDetails = async (id: number) => {
-    if (!token) return;
+    if (status !== "authenticated") return;
     try {
-      const res = await fetch(`/backend/api/models/${id}`, { headers });
+      const res = await fetch(`/api/backend/models/${id}`);
       if (!res.ok) return;
       setSelected(await res.json());
     } catch {

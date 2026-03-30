@@ -1,6 +1,7 @@
 from flask import request
 from flask_restx import Namespace, Resource, fields
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
+from marshmallow import ValidationError
 from sqlalchemy import or_
 from sqlalchemy.orm import selectinload
 from datetime import datetime, timedelta, timezone
@@ -18,7 +19,10 @@ def _parse_dt(value):
 from schemas.meeting_schema import (
     CreateMeetingSchema,
     MeetingSchema,
-    MeetingCollectionSchema
+    MeetingCollectionSchema,
+    CreateAvailabilitySchema,
+    BookMeetingSchema,
+    RescheduleMeetingSchema,
 )
 
 meeting_ns = Namespace("meetings", description="Meeting Scheduling APIs")
@@ -91,6 +95,9 @@ notes_update_response_model = meeting_ns.model("NotesUpdateResponse", {
 create_meeting_schema = CreateMeetingSchema()
 meeting_schema = MeetingSchema()
 meeting_collection_schema = MeetingCollectionSchema()
+create_availability_schema = CreateAvailabilitySchema()
+book_meeting_schema = BookMeetingSchema()
+reschedule_meeting_schema = RescheduleMeetingSchema()
 
 # =====================================================
 # Helper: auto-complete past meetings
@@ -130,24 +137,15 @@ class CreateAvailabilityAPI(Resource):
         if get_jwt().get("role") != "teacher":
             meeting_ns.abort(403, "Only tutor can create availability slots")
 
-        data = request.get_json()
-
-        available_from = data.get("available_from")
-        available_to = data.get("available_to")
-
-        if not available_from or not available_to:
-            meeting_ns.abort(400, "available_from and available_to required")
-
-        parsed_from = _parse_dt(available_from)
-        parsed_to = _parse_dt(available_to)
-
-        if parsed_from >= parsed_to:
-            meeting_ns.abort(400, "available_from must be before available_to")
+        try:
+            data = create_availability_schema.load(request.get_json())
+        except ValidationError as err:
+            meeting_ns.abort(400, "Validation error", errors=err.messages)
 
         slot = TutorAvailability(
             tutor_id=int(get_jwt_identity()),
-            available_from=parsed_from,
-            available_to=parsed_to
+            available_from=data["available_from"],
+            available_to=data["available_to"]
         )
 
         db.session.add(slot)
@@ -197,13 +195,14 @@ class BookMeetingAPI(Resource):
     @jwt_required()
     def post(self):
 
-        data = request.get_json()
-        slot_id = data.get("slot_id")
-        meeting_name = data.get("meeting_name")
-        meeting_link = data.get("meeting_link")
+        try:
+            data = book_meeting_schema.load(request.get_json())
+        except ValidationError as err:
+            meeting_ns.abort(400, "Validation error", errors=err.messages)
 
-        if not slot_id or not meeting_name:
-            meeting_ns.abort(400, "slot_id and meeting_name required")
+        slot_id = data["slot_id"]
+        meeting_name = data["meeting_name"]
+        meeting_link = data.get("meeting_link")
 
         # Use SELECT ... FOR UPDATE to prevent double-booking race condition
         slot = db.session.get(TutorAvailability, slot_id, with_for_update=True)
@@ -417,17 +416,15 @@ class RescheduleMeetingAPI(Resource):
         if meeting.status != "scheduled":
             meeting_ns.abort(400, "Only scheduled meetings can be rescheduled")
 
-        data = request.get_json()
+        try:
+            data = reschedule_meeting_schema.load(request.get_json() or {})
+        except ValidationError as err:
+            meeting_ns.abort(400, "Validation error", errors=err.messages)
 
-        new_time = data.get("scheduled_at")
-        if not new_time:
-            meeting_ns.abort(400, "scheduled_at is required")
+        meeting.scheduled_at = data["scheduled_at"]
 
-        meeting.scheduled_at = _parse_dt(new_time)
-
-        new_duration = data.get("duration_minutes")
-        if new_duration:
-            meeting.duration_minutes = new_duration
+        if "duration_minutes" in data:
+            meeting.duration_minutes = data["duration_minutes"]
 
         db.session.commit()
 

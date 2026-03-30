@@ -13,7 +13,6 @@ import {
   EyeOff,
   AlertCircle,
 } from "lucide-react";
-import { useSession } from "next-auth/react";
 
 const DARK_MODE_KEY = "chemmastery_dark_mode";
 
@@ -22,7 +21,6 @@ export function SettingsModule({
 }: {
   showToast: (m: string) => void;
 }) {
-  const { data: session } = useSession();
   const [darkMode, setDarkMode] = useState(false);
   const [profile, setProfile] = useState({ name: "", email: "", phone: "" });
   const [loading, setLoading] = useState(true);
@@ -36,15 +34,10 @@ export function SettingsModule({
   const [showCurrent, setShowCurrent] = useState(false);
   const [showNew, setShowNew] = useState(false);
 
-  const token = session?.user?.token;
-
   // Fetch profile from backend
   const fetchProfile = useCallback(async () => {
-    if (!token) return;
     try {
-      const res = await fetch("/backend/api/profile/", {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await fetch("/api/backend/profile/");
       if (res.ok) {
         const data = await res.json();
         setProfile({
@@ -58,15 +51,11 @@ export function SettingsModule({
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, []);
 
   useEffect(() => {
-    if (!token) {
-      setLoading(false);
-      return;
-    }
     fetchProfile();
-  }, [token, fetchProfile]);
+  }, [fetchProfile]);
 
   // Init dark mode from localStorage
   useEffect(() => {
@@ -90,18 +79,16 @@ export function SettingsModule({
 
   // Save profile to backend
   const saveSettings = async () => {
-    if (!token) return;
     if (!profile.name.trim()) {
       showToast("Name cannot be empty.");
       return;
     }
     setSaving(true);
     try {
-      const res = await fetch("/backend/api/profile/", {
+      const res = await fetch("/api/backend/profile/", {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({ name: profile.name, phone: profile.phone }),
       });
@@ -135,11 +122,10 @@ export function SettingsModule({
     }
     setPwSaving(true);
     try {
-      const res = await fetch("/backend/api/profile/password", {
+      const res = await fetch("/api/backend/profile/password", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
           current_password: pwForm.current,

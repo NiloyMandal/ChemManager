@@ -142,3 +142,71 @@ class TestPerformanceAfterAttempt:
         # 5. Check performance
         resp = _get(client, "/api/performance", s_token)
         assert resp.status_code == 200
+
+    def test_multiple_attempts_do_not_exceed_100_percent(self, client, teacher_token, student_token, sample_class):
+        """Repeated attempts should keep assignment/overall averages within 0..100."""
+        t_token, _ = teacher_token
+        s_token, _ = student_token
+
+        # Create assignment with multiple attempts enabled
+        resp = _post_json(client, "/api/assignments", {
+            "title": "Multi Attempt Performance Test",
+            "level": 2,
+            "class_id": sample_class,
+            "allow_multiple_attempts": True,
+        }, token=t_token)
+        assert resp.status_code == 201
+        assignment_id = resp.get_json()["id"]
+
+        # Add one question
+        resp = _post_json(client, f"/api/assignments/{assignment_id}/question", {
+            "text": "Water formula?",
+            "marks": 5.0,
+        }, token=t_token)
+        assert resp.status_code == 201
+
+        # Resolve question and options
+        detail = _get(client, f"/api/assignments/{assignment_id}", s_token).get_json()
+        q_id = detail["questions"][0]["id"]
+
+        _post_json(client, f"/api/assignments/question/{q_id}/option", {
+            "option_text": "H2O",
+            "is_correct": True,
+        }, token=t_token)
+        _post_json(client, f"/api/assignments/question/{q_id}/option", {
+            "option_text": "CO2",
+            "is_correct": False,
+        }, token=t_token)
+
+        detail = _get(client, f"/api/assignments/{assignment_id}", s_token).get_json()
+        options = detail["questions"][0]["options"]
+        correct_option_id = next(o["id"] for o in options if o["option_text"] == "H2O")
+        wrong_option_id = next(o["id"] for o in options if o["option_text"] == "CO2")
+
+        # Attempt 1: wrong answer (0%)
+        resp = _post_json(client, "/api/assignments/submit", {
+            "assignment_id": assignment_id,
+            "answers": [{"question_id": q_id, "selected_option_id": wrong_option_id}],
+        }, token=s_token)
+        assert resp.status_code == 200
+
+        # Attempt 2: correct answer (100%)
+        resp = _post_json(client, "/api/assignments/submit", {
+            "assignment_id": assignment_id,
+            "answers": [{"question_id": q_id, "selected_option_id": correct_option_id}],
+        }, token=s_token)
+        assert resp.status_code == 200
+
+        # Attempt 3: correct answer again (historically caused 200% with bad aggregation)
+        resp = _post_json(client, "/api/assignments/submit", {
+            "assignment_id": assignment_id,
+            "answers": [{"question_id": q_id, "selected_option_id": correct_option_id}],
+        }, token=s_token)
+        assert resp.status_code == 200
+
+        perf = _get(client, "/api/performance", s_token)
+        assert perf.status_code == 200
+        body = perf.get_json()
+
+        assert body["assignment_average"] <= 100
+        assert body["overall_average"] <= 100

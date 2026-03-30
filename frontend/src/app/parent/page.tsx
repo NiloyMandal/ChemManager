@@ -506,7 +506,7 @@ function NoticesTab({ fees, announcements }: { fees: FeeRecord[]; announcements:
 }
 
 // ─── Settings Tab ─────────────────────────────────────────────────────────────
-function SettingsTab({ token }: { token: string | undefined }) {
+function SettingsTab() {
   const [pwModal, setPwModal] = useState(false);
   const [pwForm, setPwForm] = useState({ current: "", newPw: "", confirm: "" });
   const [pwError, setPwError] = useState<string | null>(null);
@@ -522,9 +522,9 @@ function SettingsTab({ token }: { token: string | undefined }) {
     if (pwForm.newPw !== pwForm.confirm) { setPwError("New passwords do not match."); return; }
     setPwSaving(true);
     try {
-      const res = await fetch("/backend/api/profile/password", {
+      const res = await fetch("/api/backend/profile/password", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ current_password: pwForm.current, new_password: pwForm.newPw }),
       });
       if (res.ok) {
@@ -622,14 +622,7 @@ function SettingsTab({ token }: { token: string | undefined }) {
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
 export default function ParentDashboard() {
-  const { data: session, status, update } = useSession();
-
-  // Force session refetch if authenticated but token is missing (stale cache after login redirect)
-  useEffect(() => {
-    if (status !== "loading" && status === "authenticated" && !session?.user?.token) {
-      update();
-    }
-  }, [status, session?.user?.token, update]);
+  const { status } = useSession();
   const [activeTab, setActiveTab] = useState("Overview");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [fees, setFees] = useState<FeeRecord[]>([]);
@@ -642,37 +635,31 @@ export default function ParentDashboard() {
 
   // Fetch children info
   useEffect(() => {
-    if (status === "loading" || !session?.user?.token) return;
-    fetch("/backend/api/profile/children", {
-      headers: { Authorization: `Bearer ${session.user.token}` },
-    })
+    if (status === "loading" || status !== "authenticated") return;
+    fetch("/api/backend/profile/children")
       .then((r) => (r.ok ? r.json() : []))
       .then((d) => setChildren(Array.isArray(d) ? d : []))
       .catch(() => setChildren([]));
-  }, [session?.user?.token, status]);
+  }, [status]);
 
   // Fetch announcements from API
   useEffect(() => {
-    if (status === "loading" || !session?.user?.token) return;
-    fetch("/backend/api/announcements", {
-      headers: { Authorization: `Bearer ${session.user.token}` },
-    })
+    if (status === "loading" || status !== "authenticated") return;
+    fetch("/api/backend/announcements")
       .then((r) => (r.ok ? r.json() : []))
       .then((d) => setAnnouncements(Array.isArray(d) ? d : []))
       .catch(() => setAnnouncements([]));
-  }, [session?.user?.token, status]);
+  }, [status]);
 
   // Fetch fees
   useEffect(() => {
-    if (status === "loading" || !session?.user?.token) return;
-    fetch("/backend/api/fees/my", {
-      headers: { Authorization: `Bearer ${session.user.token}` },
-    })
+    if (status === "loading" || status !== "authenticated") return;
+    fetch("/api/backend/fees/my")
       .then((r) => (r.ok ? r.json() : []))
       .then((d) => setFees(Array.isArray(d) ? d : []))
       .catch(() => setFees([]))
       .finally(() => setFeesLoading(false));
-  }, [session?.user?.token, status]);
+  }, [status]);
 
   // Fetch performance data
   const [performanceData, setPerformanceData] = useState<{
@@ -684,9 +671,8 @@ export default function ParentDashboard() {
   } | null>(null);
 
   useEffect(() => {
-    if (status === "loading" || !session?.user?.token) return;
-    fetch("/backend/api/performance", {
-      headers: { Authorization: `Bearer ${session.user.token}` },
+    if (status === "loading" || status !== "authenticated") return;
+    fetch("/api/backend/performance", {
     })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
@@ -698,23 +684,21 @@ export default function ParentDashboard() {
         }
       })
       .catch(() => setPerformanceData(null));
-  }, [session?.user?.token, status]);
+  }, [status]);
 
   // Fetch attendance data for children
   const [attendanceData, setAttendanceData] = useState<AttendanceChild[]>([]);
 
   useEffect(() => {
-    if (status === "loading" || !session?.user?.token) return;
+    if (status === "loading" || status !== "authenticated") return;
     const now = new Date();
     const month = now.getMonth() + 1;
     const year = now.getFullYear();
-    fetch(`/backend/api/attendance/children-calendar?month=${month}&year=${year}`, {
-      headers: { Authorization: `Bearer ${session.user.token}` },
-    })
+    fetch(`/api/backend/attendance/children-calendar?month=${month}&year=${year}`)
       .then((r) => (r.ok ? r.json() : { children: [] }))
       .then((d) => setAttendanceData(d.children ?? []))
       .catch(() => setAttendanceData([]));
-  }, [session?.user?.token, status]);
+  }, [status]);
 
   const childName = children[0]?.name || performanceData?.student_name || attendanceData[0]?.student_name || "";
   const studentName = childName || "Student";
@@ -813,7 +797,7 @@ export default function ParentDashboard() {
               </div>
             )}
             {activeTab === "Settings" && (
-              <SettingsTab token={session?.user?.token} />
+              <SettingsTab />
             )}
           </div>
         </main>

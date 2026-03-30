@@ -1,7 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, useMemo } from "react";
-import { useSession } from "next-auth/react";
+import { useCallback, useEffect, useState } from "react";
 import { AlertCircle, Loader2, Video, XCircle } from "lucide-react";
 
 type Meeting = {
@@ -14,21 +13,15 @@ type Meeting = {
 };
 
 export default function MyMeetings() {
-  const { data: session } = useSession();
-  const token = session?.user?.token;
-
   const [meetings, setMeetings] = useState<Meeting[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const headers = useMemo(() => (token ? { Authorization: `Bearer ${token}` } : {}), [token]);
-
   const loadMeetings = useCallback(async () => {
-    if (!token) return;
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/backend/api/meetings/my", { headers });
+      const res = await fetch("/api/backend/meetings/my");
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         throw new Error(err.message ?? `Failed (${res.status})`);
@@ -41,18 +34,16 @@ export default function MyMeetings() {
     } finally {
       setLoading(false);
     }
-  }, [token, headers]);
+  }, []);
 
   useEffect(() => {
     loadMeetings();
   }, [loadMeetings]);
 
   const cancelMeeting = async (id: number) => {
-    if (!token) return;
     try {
-      const res = await fetch(`/backend/api/meetings/${id}/cancel`, {
+      const res = await fetch(`/api/backend/meetings/${id}/cancel`, {
         method: "PUT",
-        headers,
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));

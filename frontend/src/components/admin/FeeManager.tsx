@@ -1,8 +1,7 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Wallet, Clock, AlertCircle, Search, PlusCircle } from "lucide-react";
-import { useSession } from "next-auth/react";
 import { Modal } from "./Modals";
 import { FeeRecord } from "@/app/admin/types";
 
@@ -17,7 +16,6 @@ export default function FeeManager({
   setFees: React.Dispatch<React.SetStateAction<FeeRecord[]>>;
   showToast: (m: string) => void;
 }) {
-  const { data: session } = useSession();
   const [filter, setFilter] = useState("All");
   const [search, setSearch] = useState("");
 
@@ -46,14 +44,11 @@ export default function FeeManager({
 
   // Load students for the dropdown
   useEffect(() => {
-    if (!session?.user?.token) return;
-    fetch("/backend/api/fees/students", {
-      headers: { Authorization: `Bearer ${session.user.token}` },
-    })
+    fetch("/api/backend/fees/students")
       .then((r) => (r.ok ? r.json() : []))
       .then((data) => setStudents(Array.isArray(data) ? data : []))
       .catch(() => {});
-  }, [session?.user?.token]);
+  }, []);
 
   const filteredStudents = students.filter(
     (s) =>
@@ -71,11 +66,10 @@ export default function FeeManager({
     if (!selectedStudent || !totalAmount) return;
     setCreateLoading(true);
     try {
-      const res = await fetch("/backend/api/fees", {
+      const res = await fetch("/api/backend/fees", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${session?.user?.token}`,
         },
         body: JSON.stringify({
           student_id: selectedStudent.id,
@@ -138,11 +132,10 @@ export default function FeeManager({
 
     setPaymentLoading(true);
     try {
-      const res = await fetch(`/backend/api/fees/${selectedFee.id}/pay`, {
+      const res = await fetch(`/api/backend/fees/${selectedFee.id}/pay`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${session?.user?.token}`,
         },
         body: JSON.stringify({ amount }),
       });

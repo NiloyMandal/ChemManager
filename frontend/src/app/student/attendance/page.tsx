@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { useSession } from "next-auth/react";
 import {
   AlertCircle,
   CheckCircle2,
@@ -20,17 +19,7 @@ type Batch = {
   class_name: string;
 };
 
-type CalendarSummary = {
-  total_sessions: number;
-  present: number;
-  absent: number;
-  percentage: number;
-};
-
 export default function StudentAttendancePage() {
-  const { data: session } = useSession();
-  const token = session?.user?.token;
-
   const [otp, setOtp] = useState("");
   const [markClassId, setMarkClassId] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
@@ -43,40 +32,33 @@ export default function StudentAttendancePage() {
   const [calYear, setCalYear] = useState(now.getFullYear());
   const [calClass, setCalClass] = useState<number | null>(null);
   const [calDays, setCalDays] = useState<StudentCalendarDay[]>([]);
-  const [calSummary, setCalSummary] = useState<CalendarSummary | null>(null);
   const [calLoading, setCalLoading] = useState(false);
   const [classes, setClasses] = useState<Batch[]>([]);
 
   // Fetch enrolled classes
   useEffect(() => {
-    if (!token) return;
-    fetch("/backend/api/coaching/all", {
-      headers: { Authorization: `Bearer ${token}` },
-    })
+    fetch("/api/backend/coaching/all")
       .then((r) => r.json())
       .then((d) => setClasses(d.sessions ?? []))
       .catch(() => setClasses([]));
-  }, [token]);
+  }, []);
 
   // Fetch calendar data
   const fetchCalendar = useCallback(async () => {
-    if (!token) return;
     setCalLoading(true);
     try {
       const classParam = calClass ? `&class_id=${calClass}` : "";
       const r = await fetch(
-        `/backend/api/attendance/my-calendar?month=${calMonth}&year=${calYear}${classParam}`,
-        { headers: { Authorization: `Bearer ${token}` } }
+        `/api/backend/attendance/my-calendar?month=${calMonth}&year=${calYear}${classParam}`
       );
       if (r.ok) {
         const d = await r.json();
         setCalDays(d.days ?? []);
-        setCalSummary(d.summary ?? null);
       }
     } finally {
       setCalLoading(false);
     }
-  }, [token, calClass, calMonth, calYear]);
+  }, [calClass, calMonth, calYear]);
 
   useEffect(() => {
     fetchCalendar();
@@ -84,18 +66,17 @@ export default function StudentAttendancePage() {
 
   const markAttendance = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!token || !otp.trim() || !markClassId) return;
+    if (!otp.trim() || !markClassId) return;
 
     setLoading(true);
     setError(null);
     setMessage(null);
 
     try {
-      const res = await fetch("/backend/api/attendance/mark", {
+      const res = await fetch("/api/backend/attendance/mark", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({ otp: Number(otp.trim()), class_id: markClassId }),
       });

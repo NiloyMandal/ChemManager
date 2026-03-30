@@ -4,8 +4,6 @@ import React, { useState, useEffect } from "react";
 import { useSession } from "next-auth/react";
 import {
   Loader2,
-  Calendar,
-  Clock,
   Video,
   BookOpen,
   MapPin,
@@ -39,7 +37,7 @@ function getTodayDay() {
 }
 
 export default function StudentCoachingPage() {
-  const { data: session, status } = useSession();
+  const { status } = useSession();
   const [entries, setEntries] = useState<ScheduleEntry[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -48,15 +46,13 @@ export default function StudentCoachingPage() {
   useEffect(() => {
     async function fetchSchedule() {
       if (status === "loading") return;
-      if (!session?.user?.token) {
+      if (status !== "authenticated") {
         setIsLoading(false);
         return;
       }
 
       try {
-        const res = await fetch("/backend/api/schedule", {
-          headers: { Authorization: `Bearer ${session.user.token}` },
-        });
+        const res = await fetch("/api/backend/schedule");
 
         if (!res.ok) throw new Error("Failed to load schedule");
         setEntries(await res.json());
@@ -68,7 +64,7 @@ export default function StudentCoachingPage() {
     }
 
     fetchSchedule();
-  }, [session?.user?.token, status]);
+  }, [status]);
 
   if (isLoading) {
     return (

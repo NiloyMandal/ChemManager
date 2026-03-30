@@ -5,7 +5,6 @@ import React, {
   useEffect,
   useCallback,
   useRef,
-  useMemo,
 } from "react";
 import { useSession } from "next-auth/react";
 import {
@@ -59,11 +58,9 @@ const LEVEL_COLORS: Record<number, string> = {
 // ─── Quiz Engine ─────────────────────────────────────────────────────────────
 function QuizView({
   assignment,
-  token,
   onDone,
 }: {
   assignment: Assignment;
-  token: string;
   onDone: (score: number, total: number) => void;
 }) {
   const [qIndex, setQIndex] = useState(0);
@@ -84,11 +81,10 @@ function QuizView({
     if (selectedOption === null) return;
     setSubmitting(true);
     try {
-      const res = await fetch("/backend/api/assignments/attempt", {
+      const res = await fetch("/api/backend/assignments/attempt", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
           question_id: question.id,
@@ -120,11 +116,10 @@ function QuizView({
     if (isLast) {
       // Submit the full attempt to persist to DB
       try {
-        const submitRes = await fetch("/backend/api/assignments/submit", {
+        const submitRes = await fetch("/api/backend/assignments/submit", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
           },
           body: JSON.stringify({
             assignment_id: assignment.id,
@@ -257,8 +252,7 @@ function QuizView({
 
 // ─── Main Page ───────────────────────────────────────────────────────────────
 export default function AssignmentsPage() {
-  const { data: session, status } = useSession();
-  const token = session?.user?.token ?? "";
+  const { status } = useSession();
 
   const [selectedLevel, setSelectedLevel] = useState(1);
   const [assignments, setAssignments] = useState<AssignmentSummary[]>([]);
@@ -276,31 +270,22 @@ export default function AssignmentsPage() {
     total: number;
   } | null>(null);
 
-  const headers = useMemo(
-    () => ({ Authorization: `Bearer ${token}` }),
-    [token],
-  );
-
   // Fetch performance summary
   const fetchPerformance = useCallback(async () => {
-    if (!token) return;
+    if (status !== "authenticated") return;
     try {
-      const res = await fetch("/backend/api/assignments/performance", {
-        headers,
-      });
+      const res = await fetch("/api/backend/assignments/performance");
       if (res.ok) setPerformance(await res.json());
     } catch {}
-  }, [token, headers]);
+  }, [status]);
 
   // Fetch assignments by level
   const fetchAssignments = useCallback(
     async (level: number) => {
-      if (!token) return;
+      if (status !== "authenticated") return;
       setLoading(true);
       try {
-        const res = await fetch(`/backend/api/assignments/level/${level}`, {
-          headers,
-        });
+        const res = await fetch(`/api/backend/assignments/level/${level}`);
         if (res.ok) {
           const data = await res.json();
           setAssignments(
@@ -315,7 +300,7 @@ export default function AssignmentsPage() {
         setLoading(false);
       }
     },
-    [token, headers],
+    [status],
   );
 
   useEffect(() => {
@@ -333,7 +318,7 @@ export default function AssignmentsPage() {
     setQuizLoading(true);
     setQuizDone(null);
     try {
-      const res = await fetch(`/backend/api/assignments/${id}`, { headers });
+      const res = await fetch(`/api/backend/assignments/${id}`);
       if (res.ok) {
         const data: Assignment = await res.json();
         if (data.has_attempted && !data.allow_multiple_attempts) return;
@@ -401,7 +386,6 @@ export default function AssignmentsPage() {
         </p>
         <QuizView
           assignment={activeAssignment}
-          token={token}
           onDone={handleQuizDone}
         />
       </div>

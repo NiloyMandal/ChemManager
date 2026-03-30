@@ -1,13 +1,10 @@
 from flask import Flask, jsonify
 from config import Config
-from extensions import db, jwt
-from flask_migrate import Migrate
+from extensions import db, jwt, migrate
 from flask_cors import CORS
 from api import register_namespaces
 import models
 from dotenv import load_dotenv
-
-migrate = Migrate()
 
 
 def create_app(config_class=None):
@@ -20,7 +17,7 @@ def create_app(config_class=None):
 
     db.init_app(app)
     jwt.init_app(app)
-    migrate.init_app(app, db)
+    migrate.init_app(app, db, render_as_batch=True)
     CORS(app, origins=app.config.get("CORS_ORIGINS", "http://localhost:3000").split(","), supports_credentials=True)
     register_namespaces(app)
 

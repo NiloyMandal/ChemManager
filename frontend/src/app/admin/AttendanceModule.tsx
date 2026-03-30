@@ -14,7 +14,6 @@ import {
   CalendarDays,
   BookOpen,
 } from "lucide-react";
-import { useSession } from "next-auth/react";
 import {
   AttendanceCalendar,
   type TeacherCalendarDay,
@@ -54,9 +53,6 @@ export function AttendanceModule({
 }: {
   showToast: (m: string) => void;
 }) {
-  const { data: session } = useSession();
-  const token = session?.user?.token;
-
   const [classes, setClasses] = useState<Batch[]>([]);
   const [selectedClass, setSelectedClass] = useState<number | null>(null);
   const [activeSession, setActiveSession] = useState<ActiveSession | null>(
@@ -80,27 +76,20 @@ export function AttendanceModule({
 
   // Fetch coaching classes, today's schedule, and any active session on mount
   useEffect(() => {
-    if (!token) return;
-    fetch("/backend/api/coaching/all", {
-      headers: { Authorization: `Bearer ${token}` },
-    })
+    fetch("/api/backend/coaching/all")
       .then((r) => r.json())
       .then((d) => setClasses(d.sessions ?? []))
       .catch(() => setClasses([]));
 
     setScheduleLoading(true);
-    fetch("/backend/api/attendance/today-schedule", {
-      headers: { Authorization: `Bearer ${token}` },
-    })
+    fetch("/api/backend/attendance/today-schedule")
       .then((r) => r.json())
       .then((d) => setTodaySchedule(d.schedule ?? []))
       .catch(() => setTodaySchedule([]))
       .finally(() => setScheduleLoading(false));
 
     // Restore any active session (persists OTP across page reloads)
-    fetch("/backend/api/attendance/active-session", {
-      headers: { Authorization: `Bearer ${token}` },
-    })
+    fetch("/api/backend/attendance/active-session")
       .then((r) => r.json())
       .then((d) => {
         if (d.active_session) {
@@ -113,16 +102,16 @@ export function AttendanceModule({
         }
       })
       .catch(() => {});
-  }, [token]);
+  }, []);
 
   // Fetch calendar data whenever calClass/calMonth/calYear change
   const fetchCalendar = useCallback(async () => {
-    if (!token || !calClass) return;
+    if (!calClass) return;
     setCalLoading(true);
     try {
       const r = await fetch(
-        `/backend/api/attendance/calendar?class_id=${calClass}&month=${calMonth}&year=${calYear}`,
-        { headers: { Authorization: `Bearer ${token}` } }
+        `/api/backend/attendance/calendar?class_id=${calClass}&month=${calMonth}&year=${calYear}`,
+        {}
       );
       if (r.ok) {
         const d = await r.json();
@@ -131,7 +120,7 @@ export function AttendanceModule({
     } finally {
       setCalLoading(false);
     }
-  }, [token, calClass, calMonth, calYear]);
+  }, [calClass, calMonth, calYear]);
 
   useEffect(() => {
     fetchCalendar();
@@ -139,11 +128,9 @@ export function AttendanceModule({
 
   const fetchRoster = useCallback(
     async (sessionId: number) => {
-      if (!token) return;
       setRosterLoading(true);
       try {
-        const r = await fetch(`/backend/api/attendance/session/${sessionId}`, {
-          headers: { Authorization: `Bearer ${token}` },
+        const r = await fetch(`/api/backend/attendance/session/${sessionId}`, {
         });
         const d = await r.json();
         setRoster(d.attendance ?? []);
@@ -151,7 +138,7 @@ export function AttendanceModule({
         setRosterLoading(false);
       }
     },
-    [token],
+    [],
   );
 
   // Auto-poll roster every 5 seconds while a session is active
@@ -166,14 +153,13 @@ export function AttendanceModule({
 
   const startSession = async (classId?: number) => {
     const targetClass = classId ?? selectedClass;
-    if (!targetClass || !token) return;
+    if (!targetClass) return;
     setLoading(true);
     try {
-      const res = await fetch("/backend/api/attendance/session", {
+      const res = await fetch("/api/backend/attendance/session", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({ class_id: targetClass }),
       });
@@ -194,14 +180,13 @@ export function AttendanceModule({
   };
 
   const closeSession = async () => {
-    if (!activeSession || !token) return;
+    if (!activeSession) return;
     setLoading(true);
     try {
       await fetch(
-        `/backend/api/attendance/session/${activeSession.session_id}/close`,
+        `/api/backend/attendance/session/${activeSession.session_id}/close`,
         {
           method: "PUT",
-          headers: { Authorization: `Bearer ${token}` },
         },
       );
       await fetchRoster(activeSession.session_id);

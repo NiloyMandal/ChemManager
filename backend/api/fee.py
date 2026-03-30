@@ -199,7 +199,7 @@ class RecordPaymentAPI(Resource):
 
             fee.paid_amount += data["amount"]
 
-            if fee.paid_amount == fee.total_amount:
+            if fee.paid_amount >= fee.total_amount:
                 fee.status = "paid"
             elif fee.paid_amount > 0:
                 fee.status = "partial"

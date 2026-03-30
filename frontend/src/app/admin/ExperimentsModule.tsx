@@ -1,7 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState, useMemo } from "react";
-import { useSession } from "next-auth/react";
+import React, { useCallback, useEffect, useState } from "react";
 import { AlertCircle, FlaskConical, Loader2, PlusCircle } from "lucide-react";
 
 type Experiment = {
@@ -23,9 +22,6 @@ export function ExperimentsModule({
 }: {
   showToast: (m: string) => void;
 }) {
-  const { data: session } = useSession();
-  const token = session?.user?.token;
-
   const [experiments, setExperiments] = useState<Experiment[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -38,19 +34,11 @@ export function ExperimentsModule({
     simulation_config: JSON.stringify(DEFAULT_CONFIG, null, 2),
   });
 
-  const headers = useMemo(
-    () => ({ Authorization: `Bearer ${token}` }),
-    [token],
-  );
-
   const loadExperiments = useCallback(async () => {
-    if (!token) return;
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/backend/api/simulation/experiments/all", {
-        headers,
-      });
+      const res = await fetch("/api/backend/simulation/experiments/all");
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         throw new Error(err.message ?? `Failed (${res.status})`);
@@ -65,7 +53,7 @@ export function ExperimentsModule({
     } finally {
       setLoading(false);
     }
-  }, [token, headers]);
+  }, []);
 
   useEffect(() => {
     loadExperiments();
@@ -73,7 +61,6 @@ export function ExperimentsModule({
 
   const createExperiment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!token) return;
 
     setSaving(true);
     setError(null);
@@ -86,9 +73,9 @@ export function ExperimentsModule({
         throw new Error("simulation_config must be valid JSON");
       }
 
-      const res = await fetch("/backend/api/simulation/experiments", {
+      const res = await fetch("/api/backend/simulation/experiments", {
         method: "POST",
-        headers: { ...headers, "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title: form.title,
           description: form.description,

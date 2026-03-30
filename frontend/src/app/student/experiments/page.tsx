@@ -1,7 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, useMemo } from "react";
-import { useSession } from "next-auth/react";
+import { useCallback, useEffect, useState } from "react";
 import { AlertCircle, Beaker, CheckCircle2, Loader2, PlayCircle, Send } from "lucide-react";
 
 type Experiment = {
@@ -19,9 +18,6 @@ type AttemptState = {
 };
 
 export default function StudentExperimentsPage() {
-  const { data: session } = useSession();
-  const token = session?.user?.token;
-
   const [experiments, setExperiments] = useState<Experiment[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -33,14 +29,12 @@ export default function StudentExperimentsPage() {
   const [mixResult, setMixResult] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const headers = useMemo(() => (token ? { Authorization: `Bearer ${token}` } : {}), [token]);
 
   const loadExperiments = useCallback(async () => {
-    if (!token) return;
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/backend/api/simulation/experiments/all", { headers });
+      const res = await fetch("/api/backend/simulation/experiments/all", {});
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         throw new Error(err.message ?? `Failed (${res.status})`);
@@ -60,14 +54,13 @@ export default function StudentExperimentsPage() {
     } finally {
       setLoading(false);
     }
-  }, [token, headers]);
+  }, []);
 
   useEffect(() => {
     loadExperiments();
   }, [loadExperiments]);
 
   const startAttempt = async (exp: Experiment) => {
-    if (!token) return;
     if (attempt && !window.confirm(
       "You have an active experiment in progress. Starting a new one will abandon it. Continue?"
     )) return;
@@ -77,9 +70,9 @@ export default function StudentExperimentsPage() {
 
     try {
       const mode = modeByExperiment[exp.id] ?? "practice";
-      const res = await fetch(`/backend/api/simulation/experiments/${exp.id}/start`, {
+      const res = await fetch(`/api/backend/simulation/experiments/${exp.id}/start`, {
         method: "POST",
-        headers: { ...headers, "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ mode }),
       });
       const data = await res.json().catch(() => ({}));
@@ -104,8 +97,7 @@ export default function StudentExperimentsPage() {
   };
 
   const mixChemicals = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!token || !attempt) return;
+    e.preventDefault(); if (!attempt) return;
 
     const parsed = chemicalIds
       .split(",")
@@ -121,9 +113,9 @@ export default function StudentExperimentsPage() {
     setError(null);
 
     try {
-      const res = await fetch(`/backend/api/simulation/attempts/${attempt.attemptId}/mix`, {
+      const res = await fetch(`/api/backend/simulation/attempts/${attempt.attemptId}/mix`, {
         method: "POST",
-        headers: { ...headers, "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ chemical_ids: parsed }),
       });
       const data = await res.json().catch(() => ({}));
@@ -140,16 +132,14 @@ export default function StudentExperimentsPage() {
     }
   };
 
-  const submitAttempt = async () => {
-    if (!token || !attempt) return;
+  const submitAttempt = async () => { if (!attempt) return;
 
     setSubmitting(true);
     setError(null);
 
     try {
-      const res = await fetch(`/backend/api/simulation/attempts/${attempt.attemptId}/submit`, {
+      const res = await fetch(`/api/backend/simulation/attempts/${attempt.attemptId}/submit`, {
         method: "POST",
-        headers,
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {

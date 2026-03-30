@@ -78,13 +78,12 @@ function formatTime(dt: Date) {
 }
 
 export default function UpcomingEvents() {
-  const { data: session, status } = useSession();
+  const { status } = useSession();
   const [loading, setLoading] = useState(true);
   const [events, setEvents] = useState<EventData[]>([]);
 
   useEffect(() => {
-    if (status !== "authenticated" || !session?.user?.token) return;
-    const headers = { Authorization: `Bearer ${session.user.token}` };
+    if (status !== "authenticated") return;
     const now = Date.now();
     const weekAhead = now + 7 * 24 * 60 * 60 * 1000;
 
@@ -97,7 +96,7 @@ export default function UpcomingEvents() {
 
       // Fetch coaching sessions
       try {
-        const res = await fetch("/backend/api/coaching/all", { headers });
+        const res = await fetch("/api/backend/coaching/all");
         if (res.ok) {
           const data = await res.json();
           for (const s of data.sessions ?? []) {
@@ -125,7 +124,7 @@ export default function UpcomingEvents() {
 
       // Fetch weekly schedule entries and convert to upcoming dates
       try {
-        const res = await fetch("/backend/api/schedule", { headers });
+        const res = await fetch("/api/backend/schedule");
         if (res.ok) {
           const entries: Array<{
             id: number;
@@ -163,7 +162,7 @@ export default function UpcomingEvents() {
 
       // Fetch meetings
       try {
-        const res = await fetch("/backend/api/meetings/my", { headers });
+        const res = await fetch("/api/backend/meetings/my");
         if (res.ok) {
           const data = await res.json();
           for (const m of data.meetings ?? []) {
@@ -192,7 +191,7 @@ export default function UpcomingEvents() {
         const levels = [1, 2, 3, 4, 5];
         const responses = await Promise.allSettled(
           levels.map((l) =>
-            fetch(`/backend/api/assignments/level/${l}`, { headers }),
+            fetch(`/api/backend/assignments/level/${l}`),
           ),
         );
         for (const r of responses) {
@@ -225,7 +224,7 @@ export default function UpcomingEvents() {
     }
 
     fetchSchedule();
-  }, [session?.user?.token, status]);
+  }, [status]);
 
   if (loading) {
     return (

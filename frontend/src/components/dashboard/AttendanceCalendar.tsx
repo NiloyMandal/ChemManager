@@ -88,8 +88,6 @@ export function AttendanceCalendar(props: CalendarProps) {
     }
   }
 
-  const percentage = totalSessions > 0 ? Math.round((totalPresent / (role === "teacher" ? (totalSessions * ((days as TeacherCalendarDay[])[0]?.total_students || 1)) : totalSessions)) * 100) : 0;
-
   // For student, percentage is straightforward: present / total sessions
   const studentPct = role === "student" && totalSessions > 0 ? Math.round((totalPresent / totalSessions) * 100) : 0;
 

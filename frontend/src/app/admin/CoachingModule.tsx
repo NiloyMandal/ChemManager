@@ -1,7 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useSession } from "next-auth/react";
+import { useCallback, useEffect, useState } from "react";
 import {
   AlertCircle,
   Loader2,
@@ -26,9 +25,6 @@ export function BatchesModule({
 }: {
   showToast: (m: string) => void;
 }) {
-  const { data: session } = useSession();
-  const token = session?.user?.token;
-
   const [batches, setBatches] = useState<Batch[]>([]);
   const [stats, setStats] = useState<BatchStat[]>([]);
   const [loading, setLoading] = useState(true);
@@ -36,20 +32,13 @@ export function BatchesModule({
   const [error, setError] = useState<string | null>(null);
   const [batchName, setBatchName] = useState("");
 
-  const headers = useMemo(() => {
-    const h: Record<string, string> = {};
-    if (token) h.Authorization = `Bearer ${token}`;
-    return h;
-  }, [token]);
-
   const loadData = useCallback(async () => {
-    if (!token) return;
     setLoading(true);
     setError(null);
     try {
       const [batchRes, statsRes] = await Promise.all([
-        fetch("/backend/api/coaching/all", { headers }),
-        fetch("/backend/api/coaching/stats", { headers }),
+        fetch("/api/backend/coaching/all"),
+        fetch("/api/backend/coaching/stats"),
       ]);
       if (batchRes.ok) {
         const data = await batchRes.json();
@@ -68,7 +57,7 @@ export function BatchesModule({
     } finally {
       setLoading(false);
     }
-  }, [token, headers]);
+  }, []);
 
   useEffect(() => {
     loadData();
@@ -76,13 +65,13 @@ export function BatchesModule({
 
   const createBatch = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!token || !batchName.trim()) return;
+    if (!batchName.trim()) return;
     setSaving(true);
     setError(null);
     try {
-      const res = await fetch("/backend/api/coaching", {
+      const res = await fetch("/api/backend/coaching", {
         method: "POST",
-        headers: { ...headers, "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ class_name: batchName.trim() }),
       });
       if (!res.ok) {
@@ -100,13 +89,11 @@ export function BatchesModule({
   };
 
   const deleteBatch = async (id: number) => {
-    if (!token) return;
     if (!window.confirm("Delete this batch? Students in this batch will become unassigned."))
       return;
     try {
-      const res = await fetch(`/backend/api/coaching/${id}`, {
+      const res = await fetch(`/api/backend/coaching/${id}`, {
         method: "DELETE",
-        headers,
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));

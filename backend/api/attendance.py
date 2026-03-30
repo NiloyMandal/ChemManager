@@ -2,7 +2,7 @@ from datetime import date, datetime, timedelta, timezone
 import secrets
 import calendar as cal_module
 
-from flask import request
+from flask import request, current_app
 from flask_restx import Namespace, Resource, fields
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 from marshmallow import ValidationError as MarshmallowValidationError
@@ -10,6 +10,40 @@ from sqlalchemy import func
 from sqlalchemy.orm import selectinload
 
 from extensions import db
+
+# BUG-014 fix: Per-student rate limiting to prevent class-wide DoS lockout.
+# Stored in app.extensions to be scoped per app instance (test-safe).
+_OTP_FAIL_WINDOW = timedelta(minutes=10)
+_OTP_FAIL_LIMIT = 5
+
+
+def _get_fail_tracker():
+    """Get or create the per-student fail tracker scoped to the current Flask app."""
+    if "otp_fail_tracker" not in current_app.extensions:
+        current_app.extensions["otp_fail_tracker"] = {}
+    return current_app.extensions["otp_fail_tracker"]
+
+
+def _is_student_rate_limited(student_id: int, class_id: int) -> bool:
+    """Return True if student exceeded OTP attempt limit within the time window."""
+    tracker = _get_fail_tracker()
+    key = (student_id, class_id)
+    now = datetime.now(timezone.utc)
+    timestamps = tracker.get(key, [])
+    # Keep only timestamps within the window
+    valid = [t for t in timestamps if now - t < _OTP_FAIL_WINDOW]
+    tracker[key] = valid
+    return len(valid) >= _OTP_FAIL_LIMIT
+
+
+def _record_otp_failure(student_id: int, class_id: int) -> None:
+    """Record an OTP failure for a student."""
+    tracker = _get_fail_tracker()
+    key = (student_id, class_id)
+    now = datetime.now(timezone.utc)
+    timestamps = tracker.get(key, [])
+    timestamps.append(now)
+    tracker[key] = timestamps
 from models import AttendanceSession, Attendance, User, Role, CoachingClass
 from models.schedule import WeeklySchedule
 from schemas.attendance_schema import (
@@ -226,14 +260,9 @@ class MarkAttendanceAPI(Resource):
         if not student or student.class_id != data["class_id"]:
             attendance_ns.abort(403, "Not enrolled in this class")
 
-        # --- Brute-force protection: per-session rate limiting ---
-        active_sessions = AttendanceSession.query.filter_by(
-            class_id=data["class_id"],
-            is_active=True
-        ).all()
-
-        # Enforce threshold: reject after too many failed OTP guesses
-        if any(s.failed_attempts >= 5 for s in active_sessions):
+        # --- Brute-force protection: per-student rate limiting (BUG-014) ---
+        # Only block THIS student, not the entire class
+        if _is_student_rate_limited(student_id, data["class_id"]):
             attendance_ns.abort(429, "Too many failed attempts. Try again later.")
 
         session = AttendanceSession.query.filter_by(
@@ -243,10 +272,7 @@ class MarkAttendanceAPI(Resource):
         ).first()
 
         if not session:
-            # Increment failed_attempts on all active sessions for this class
-            for s in active_sessions:
-                s.failed_attempts += 1
-            db.session.commit()
+            _record_otp_failure(student_id, data["class_id"])
             attendance_ns.abort(404, "Invalid or expired session")
 
         now = datetime.now(timezone.utc)

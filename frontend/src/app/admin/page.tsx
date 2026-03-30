@@ -147,7 +147,7 @@ function Sidebar({
 
 // ─── Main Dashboard ──────────────────────────────────────────────────────────
 export default function AdminDashboard() {
-  const { data: session, status, update } = useSession();
+  const { data: session, status } = useSession();
   const [activeTab, setActiveTab] = useState("Overview");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [students, setStudents] = useState<Student[]>([]);
@@ -177,9 +177,8 @@ export default function AdminDashboard() {
       // Wait until the session is fully resolved.
       if (status === "loading") return;
 
-      // Session resolved but no valid token — force a session refetch once
-      if (status !== "authenticated" || !session?.user?.token || session.user.token === "undefined") {
-        if (status === "authenticated") update();
+      if (status !== "authenticated") {
+        setIsLoading(false);
         return;
       }
 
@@ -187,8 +186,7 @@ export default function AdminDashboard() {
       setFetchError(null);
 
       try {
-        const headers = { Authorization: `Bearer ${session.user.token}` };
-        const res = await fetch("/backend/api/fees/all", { headers });
+        const res = await fetch("/api/backend/fees/all");
 
         if (!res.ok) {
           setFetchError(
@@ -201,18 +199,14 @@ export default function AdminDashboard() {
         const rawFees: BackendFee[] = await res.json();
 
         // Fetch batches
-        const batchesRes = await fetch("/backend/api/coaching/all", {
-          headers,
-        });
+        const batchesRes = await fetch("/api/backend/coaching/all");
         if (batchesRes.ok) {
           const bData = await batchesRes.json();
           setBatches(bData.sessions ?? []);
         }
 
         // Fetch pending doubts count in parallel
-        const doubtsRes = await fetch("/backend/api/doubts/pending", {
-          headers,
-        }).catch(() => null);
+        const doubtsRes = await fetch("/api/backend/doubts/pending").catch(() => null);
         if (doubtsRes?.ok) {
           const doubtsData = await doubtsRes.json().catch(() => ({}));
           const cnt = Array.isArray(doubtsData?.pending_doubts)
@@ -238,23 +232,41 @@ export default function AdminDashboard() {
         setFees(mappedFees);
 
         // Fetch real students
-        const studentsRes = await fetch("/backend/api/students/all", {
-          headers,
-        });
+        const studentsRes = await fetch("/api/backend/students/all");
         if (studentsRes.ok) {
           const rawStudents = await studentsRes.json();
+          const studentList = Array.isArray(rawStudents)
+            ? (rawStudents as Array<
+                Partial<Student> & {
+                  id: number;
+                  name: string;
+                  roll_number?: string | null;
+                  class_name?: string | null;
+                }
+              >)
+            : [];
           setStudents(
-            rawStudents.map((s: any) => ({
-              ...s,
+            studentList.map((s) => ({
+              id: s.id,
+              name: s.name,
               roll: s.roll_number || `STU-${String(s.id).padStart(4, "0")}`,
               batch: s.class_name || "Unassigned",
+              phone: s.phone || "",
+              email: s.email || "",
               feeStatus:
                 mappedFees.find((f) => f.name === s.name)?.status || "Pending",
               attendance: "0%", // TODO: Fetch real attendance
+              class_id: s.class_id ?? null,
+              class_name: s.class_name ?? null,
+              roll_number: s.roll_number ?? null,
+              parent_id: s.parent_id ?? null,
+              parent_name: s.parent_name ?? null,
+              parent_email: s.parent_email ?? null,
+              parent_phone: s.parent_phone ?? null,
             })),
           );
         }
-      } catch (err) {
+      } catch {
         setFetchError(
           "Could not connect to the server. Please check that the backend is running.",
         );
@@ -264,7 +276,7 @@ export default function AdminDashboard() {
     }
 
     loadData();
-  }, [session?.user?.token, status]);
+  }, [status]);
 
   const initials = getInitials(session?.user?.name);
   const displayName = session?.user?.name ?? "Admin";
@@ -377,7 +389,6 @@ export default function AdminDashboard() {
                     showToast={showToast}
                     fees={fees}
                     batches={batches}
-                    token={session?.user?.token}
                   />
                 )}
                 {activeTab === "Assignments" && (

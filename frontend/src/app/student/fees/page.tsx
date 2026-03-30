@@ -23,7 +23,7 @@ interface FeeRecord {
 }
 
 export default function StudentFeePage() {
-  const { data: session, status } = useSession();
+  const { status } = useSession();
   const [fees, setFees] = useState<FeeRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -36,11 +36,8 @@ export default function StudentFeePage() {
   const [toast, setToast] = useState<string | null>(null);
 
   const fetchFees = useCallback(async () => {
-    if (!session?.user?.token) return;
     try {
-      const res = await fetch("/backend/api/fees/my", {
-        headers: { Authorization: `Bearer ${session.user.token}` },
-      });
+      const res = await fetch("/api/backend/fees/my");
       if (!res.ok) throw new Error("Failed to load fees");
       const data = await res.json();
       setFees(Array.isArray(data) ? data : []);
@@ -49,16 +46,16 @@ export default function StudentFeePage() {
     } finally {
       setIsLoading(false);
     }
-  }, [session?.user?.token]);
+  }, []);
 
   useEffect(() => {
     if (status === "loading") return;
-    if (!session?.user?.token) {
+    if (status !== "authenticated") {
       setIsLoading(false);
       return;
     }
     fetchFees();
-  }, [session?.user?.token, status, fetchFees]);
+  }, [status, fetchFees]);
 
   // Auto-dismiss toast
   useEffect(() => {
@@ -80,7 +77,7 @@ export default function StudentFeePage() {
   }
 
   async function submitPayment() {
-    if (!payingFee || !session?.user?.token) return;
+    if (!payingFee) return;
     const amount = parseFloat(payAmount);
     if (isNaN(amount) || amount <= 0) {
       setPayError("Enter a valid amount greater than 0.");
@@ -95,11 +92,10 @@ export default function StudentFeePage() {
     setPayProcessing(true);
     setPayError(null);
     try {
-      const res = await fetch(`/backend/api/fees/${payingFee.fee_id}/pay`, {
+      const res = await fetch(`/api/backend/fees/${payingFee.fee_id}/pay`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${session.user.token}`,
         },
         body: JSON.stringify({ amount }),
       });

@@ -89,27 +89,27 @@ function mockFetch(overrides: {
       });
     }
 
-    if (url.includes("/api/schedule")) {
+    if (url.includes("/api/backend/schedule")) {
       return Promise.resolve({
         ok: true,
         json: () => Promise.resolve(overrides.schedule ?? []),
       });
     }
-    if (url.includes("/api/coaching/all")) {
+    if (url.includes("/api/backend/coaching/all")) {
       return Promise.resolve({
         ok: true,
         json: () =>
           Promise.resolve(overrides.coaching ?? { sessions: [] }),
       });
     }
-    if (url.includes("/api/meetings/my")) {
+    if (url.includes("/api/backend/meetings/my")) {
       return Promise.resolve({
         ok: true,
         json: () =>
           Promise.resolve(overrides.meetings ?? { meetings: [] }),
       });
     }
-    if (url.includes("/api/assignments/level/")) {
+    if (url.includes("/api/backend/assignments/level/")) {
       return Promise.resolve({
         ok: true,
         json: () => Promise.resolve(overrides.assignments ?? []),
@@ -229,7 +229,7 @@ describe("UpcomingEvents", () => {
     mockAuthenticated();
     // Only return data for level 1 to avoid duplicates across 5 level fetches
     global.fetch = vi.fn((url: string): Promise<FetchResponse> => {
-      if (typeof url === "string" && url.includes("/api/assignments/level/1")) {
+      if (typeof url === "string" && url.includes("/api/backend/assignments/level/1")) {
         return Promise.resolve({
           ok: true,
           json: () =>
@@ -238,19 +238,19 @@ describe("UpcomingEvents", () => {
             ]),
         });
       }
-      if (typeof url === "string" && url.includes("/api/assignments/level/")) {
+      if (typeof url === "string" && url.includes("/api/backend/assignments/level/")) {
         return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
       }
-      if (typeof url === "string" && url.includes("/api/schedule")) {
+      if (typeof url === "string" && url.includes("/api/backend/schedule")) {
         return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
       }
-      if (typeof url === "string" && url.includes("/api/coaching/all")) {
+      if (typeof url === "string" && url.includes("/api/backend/coaching/all")) {
         return Promise.resolve({
           ok: true,
           json: () => Promise.resolve({ sessions: [] }),
         });
       }
-      if (typeof url === "string" && url.includes("/api/meetings/my")) {
+      if (typeof url === "string" && url.includes("/api/backend/meetings/my")) {
         return Promise.resolve({
           ok: true,
           json: () => Promise.resolve({ meetings: [] }),
@@ -305,7 +305,7 @@ describe("UpcomingEvents", () => {
     mockAuthenticated();
     // Only return data for level 1 to avoid duplicates across 5 level fetches
     global.fetch = vi.fn((url: string): Promise<FetchResponse> => {
-      if (typeof url === "string" && url.includes("/api/assignments/level/1")) {
+      if (typeof url === "string" && url.includes("/api/backend/assignments/level/1")) {
         return Promise.resolve({
           ok: true,
           json: () =>
@@ -315,19 +315,19 @@ describe("UpcomingEvents", () => {
             ]),
         });
       }
-      if (typeof url === "string" && url.includes("/api/assignments/level/")) {
+      if (typeof url === "string" && url.includes("/api/backend/assignments/level/")) {
         return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
       }
-      if (typeof url === "string" && url.includes("/api/schedule")) {
+      if (typeof url === "string" && url.includes("/api/backend/schedule")) {
         return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
       }
-      if (typeof url === "string" && url.includes("/api/coaching/all")) {
+      if (typeof url === "string" && url.includes("/api/backend/coaching/all")) {
         return Promise.resolve({
           ok: true,
           json: () => Promise.resolve({ sessions: [] }),
         });
       }
-      if (typeof url === "string" && url.includes("/api/meetings/my")) {
+      if (typeof url === "string" && url.includes("/api/backend/meetings/my")) {
         return Promise.resolve({
           ok: true,
           json: () => Promise.resolve({ meetings: [] }),

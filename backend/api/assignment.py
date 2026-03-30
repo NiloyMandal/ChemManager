@@ -9,6 +9,7 @@ import traceback
 from extensions import db
 from models import Assignment, Question, AnswerOption, AssignmentAttempt, Performance
 from models.user import User
+from sqlalchemy import func
 from sqlalchemy.orm import selectinload
 from schemas.assignment_schema import (
     AssignmentCreateSchema,
@@ -545,18 +546,27 @@ class SubmitAssignmentAPI(Resource):
                 )
                 db.session.add(performance)
 
-            if previous_attempt:
-                # Subtract the score that was originally counted (first attempt's values)
-                first_attempt = AssignmentAttempt.query.filter_by(
-                    student_id=student_id,
-                    assignment_id=assignment_id
-                ).order_by(AssignmentAttempt.attempt_number.asc()).first()
-                if first_attempt and first_attempt.id != new_attempt.id:
-                    performance.total_assignment_score -= first_attempt.score
-                    performance.total_assignment_max_score -= first_attempt.max_score
+            latest_attempt_subquery = db.session.query(
+                AssignmentAttempt.assignment_id,
+                func.max(AssignmentAttempt.attempt_number).label("latest_attempt_number")
+            ).filter(
+                AssignmentAttempt.student_id == student_id,
+                AssignmentAttempt.score.isnot(None),
+                AssignmentAttempt.max_score.isnot(None)
+            ).group_by(AssignmentAttempt.assignment_id).subquery()
 
-            performance.total_assignment_score += total_score
-            performance.total_assignment_max_score += total_max_score
+            latest_attempts = db.session.query(AssignmentAttempt).join(
+                latest_attempt_subquery,
+                (AssignmentAttempt.assignment_id == latest_attempt_subquery.c.assignment_id)
+                & (AssignmentAttempt.attempt_number == latest_attempt_subquery.c.latest_attempt_number)
+            ).filter(
+                AssignmentAttempt.student_id == student_id,
+                AssignmentAttempt.score.isnot(None),
+                AssignmentAttempt.max_score.isnot(None)
+            ).all()
+
+            performance.total_assignment_score = sum(a.score for a in latest_attempts)
+            performance.total_assignment_max_score = sum(a.max_score for a in latest_attempts)
 
             if performance.total_assignment_max_score > 0:
                 performance.assignment_average = (

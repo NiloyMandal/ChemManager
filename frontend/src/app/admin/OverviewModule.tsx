@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from "react";
-import { useSession } from "next-auth/react";
 import {
   Users,
   TrendingUp,
@@ -202,7 +201,6 @@ export function OverviewModule({
   students: Student[];
   fees: FeeRecord[];
 }) {
-  const { data: session } = useSession();
   const [todayClasses, setTodayClasses] = useState<ScheduleEntry[]>([]);
   const [upcomingSessions, setUpcomingSessions] = useState<CoachingSession[]>([]);
   const [avgAttendance, setAvgAttendance] = useState<number | null>(null);
@@ -210,20 +208,18 @@ export function OverviewModule({
   const [fetchErrors, setFetchErrors] = useState<string[]>([]);
 
   useEffect(() => {
-    if (!session?.user?.token) return;
-    const headers = { Authorization: `Bearer ${session.user.token}` };
     const today = getTodayDayName();
     const now = Date.now();
     const errors: string[] = [];
 
-    fetch("/backend/api/schedule", { headers })
+    fetch("/api/backend/schedule")
       .then((r) => (r.ok ? r.json() : []))
       .then((entries: ScheduleEntry[]) =>
         setTodayClasses(entries.filter((e) => e.day === today)),
       )
       .catch(() => { errors.push("Failed to load schedule"); setFetchErrors([...errors]); });
 
-    fetch("/backend/api/coaching/all", { headers })
+    fetch("/api/backend/coaching/all")
       .then((r) => (r.ok ? r.json() : { sessions: [] }))
       .then((data) => {
         const future = (data.sessions ?? [])
@@ -234,7 +230,7 @@ export function OverviewModule({
       })
       .catch(() => { errors.push("Failed to load coaching sessions"); setFetchErrors([...errors]); });
 
-    fetch("/backend/api/attendance/stats", { headers })
+    fetch("/api/backend/attendance/stats")
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (data) {
@@ -243,7 +239,7 @@ export function OverviewModule({
         }
       })
       .catch(() => { errors.push("Failed to load attendance stats"); setFetchErrors([...errors]); });
-  }, [session?.user?.token]);
+  }, []);
 
   const totalCollected = fees.reduce((a, f) => a + f.paid, 0);
   const totalDue = fees.reduce((a, f) => a + f.due, 0);

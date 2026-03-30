@@ -36,7 +36,7 @@ export default function ProfilePage() {
   const [email, setEmail] = useState("");
   const [bio, setBio] = useState("");
   const [phone, setPhone] = useState("");
-  const [role, setRole] = useState("");
+  const [, setRole] = useState("");
   const [rollNumber, setRollNumber] = useState("");
   const [className, setClassName] = useState("");
   const [createdAt, setCreatedAt] = useState("");
@@ -82,7 +82,7 @@ export default function ProfilePage() {
           setClassName(profile.class_name || "");
           setCreatedAt(profile.created_at || "");
           setProfilePictureUrl(profile.profile_picture_url || null);
-        } catch (err) {
+        } catch {
           // Fall back to session data
           setName(session.user.name || "");
           setEmail(session.user.email || "");
@@ -91,7 +91,7 @@ export default function ProfilePage() {
 
       loadProfile();
     }
-  }, [session?.user?.token, status]);
+  }, [session?.user, status]);
 
   // Sync temp fields when entering edit mode
   useEffect(() => {
@@ -211,10 +211,9 @@ export default function ProfilePage() {
     if (pwForm.newPw !== pwForm.confirm) { setPwError("New passwords do not match."); return; }
     setPwSaving(true);
     try {
-      const token = session?.user?.token;
-      const res = await fetch("/backend/api/profile/password", {
+      const res = await fetch("/api/backend/profile/password", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ current_password: pwForm.current, new_password: pwForm.newPw }),
       });
       if (res.ok) {

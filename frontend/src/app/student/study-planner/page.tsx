@@ -36,8 +36,7 @@ const DAY_ORDER = [
 ] as const;
 
 export default function StudyPlannerPage() {
-  const { data: session } = useSession();
-  const token = session?.user?.token;
+  const { status } = useSession();
 
   const [preferences, setPreferences] = useState("");
   const [performanceSummary, setPerformanceSummary] = useState("");
@@ -67,20 +66,21 @@ export default function StudyPlannerPage() {
 
   useEffect(() => {
     async function loadLatest() {
-      if (!token) {
+      if (status !== "authenticated") {
         setLoadingLatest(false);
         return;
       }
       setLoadingLatest(true);
       setError(null);
       try {
-        const res = await fetch("/backend/api/tasks/latest", {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        const res = await fetch("/api/backend/tasks/latest");
 
         if (res.status === 404) {
           setPlan(null);
           return;
+        }
+        if (res.status === 401) {
+          throw new Error("Session expired. Please log in again.");
         }
         if (!res.ok) {
           const data = await res.json().catch(() => ({}));
@@ -97,7 +97,7 @@ export default function StudyPlannerPage() {
     }
 
     loadLatest();
-  }, [token]);
+  }, [status]);
 
   const subjectPriorityMap = useMemo(() => {
     const out: Record<string, number> = {};
@@ -133,18 +133,16 @@ export default function StudyPlannerPage() {
 
   const generatePlan = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!token) return;
 
     setGenerating(true);
     setError(null);
     setMessage(null);
 
     try {
-      const res = await fetch("/backend/api/tasks/weekly-plan", {
+      const res = await fetch("/api/backend/tasks/weekly-plan", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
           preferences: preferences.trim() || null,

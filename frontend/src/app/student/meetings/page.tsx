@@ -1,7 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, useMemo } from "react";
-import { useSession } from "next-auth/react";
+import { useCallback, useEffect, useState } from "react";
 import {
   AlertCircle,
   Loader2,
@@ -35,9 +34,6 @@ type AvailabilitySlot = {
 };
 
 export default function StudentMeetingsPage() {
-  const { data: session } = useSession();
-  const token = session?.user?.token;
-
   const [meetings, setMeetings] = useState<Meeting[]>([]);
   const [slots, setSlots] = useState<AvailabilitySlot[]>([]);
   const [loading, setLoading] = useState(true);
@@ -46,19 +42,14 @@ export default function StudentMeetingsPage() {
   const [bookingName, setBookingName] = useState("");
   const [bookingSaving, setBookingSaving] = useState(false);
 
-  const headers = useMemo(
-    () => (token ? { Authorization: `Bearer ${token}` } : {}),
-    [token],
-  );
 
   const loadData = useCallback(async () => {
-    if (!token) return;
     setLoading(true);
     setError(null);
     try {
       const [meetRes, slotRes] = await Promise.all([
-        fetch("/backend/api/meetings/my", { headers }),
-        fetch("/backend/api/meetings/availability/list", { headers }),
+        fetch("/api/backend/meetings/my", {}),
+        fetch("/api/backend/meetings/availability/list", {}),
       ]);
       if (!meetRes.ok) throw new Error(`Failed (${meetRes.status})`);
       const meetData = await meetRes.json();
@@ -70,19 +61,17 @@ export default function StudentMeetingsPage() {
     } finally {
       setLoading(false);
     }
-  }, [token, headers]);
+  }, []);
 
   useEffect(() => {
     loadData();
   }, [loadData]);
 
   const cancelMeeting = async (id: number) => {
-    if (!token) return;
     if (!window.confirm("Are you sure you want to cancel this meeting?")) return;
     try {
-      const res = await fetch(`/backend/api/meetings/${id}/cancel`, {
+      const res = await fetch(`/api/backend/meetings/${id}/cancel`, {
         method: "PUT",
-        headers,
       });
       if (!res.ok) throw new Error("Failed to cancel");
       loadData();
@@ -93,12 +82,12 @@ export default function StudentMeetingsPage() {
 
   const bookSlot = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!token || !bookingSlotId || !bookingName.trim()) return;
+    if (!bookingSlotId || !bookingName.trim()) return;
     setBookingSaving(true);
     try {
-      const res = await fetch("/backend/api/meetings/book", {
+      const res = await fetch("/api/backend/meetings/book", {
         method: "POST",
-        headers: { ...headers, "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           slot_id: bookingSlotId,
           meeting_name: bookingName.trim(),
