@@ -1,0 +1,415 @@
+openapi: 3.0.3
+info:
+  title: Schedule API
+  version: 1.0.0
+  description: 'Weekly schedule endpoints for tutors, students, and parents.
+
+    Tutors may create, update, and delete schedule entries; learners may view the
+    appropriate schedule
+
+    based on their batch membership.
+
+    '
+servers:
+- url: http://localhost:5000
+  description: Local development server
+tags:
+- name: Schedule
+  description: Weekly schedule management endpoints
+paths:
+  /api/schedule:
+    get:
+      tags:
+      - Schedule
+      summary: Retrieve schedule entries
+      description: Returns schedule entries visible to the authenticated user.
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Schedule entries returned successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScheduleListResponse'
+              examples:
+                success:
+                  value:
+                    message: Schedule entries retrieved successfully
+                    data:
+                    - id: 11
+                      day: Monday
+                      time_start: 09:00
+                      time_end: '10:00'
+                      subject: Mathematics
+                      batch: Class 8A
+                      teacher: Ms. Iyer
+                      room: '101'
+                      meeting_link: null
+                      created_at: '2026-03-27T08:00:00Z'
+        '401':
+          description: Unauthorized access
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden - insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_schedule
+    post:
+      tags:
+      - Schedule
+      summary: Create a new schedule entry
+      description: Tutor-only endpoint for adding weekly schedule entries.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScheduleCreate'
+            examples:
+              new_entry:
+                value:
+                  day: Wednesday
+                  time_start: '14:00'
+                  time_end: '15:30'
+                  subject: Physics
+                  batch: Class 10B
+                  teacher: Mr. Roy
+                  room: '202'
+                  meeting_link: https://meet.example.com/abc123
+      responses:
+        '201':
+          description: Schedule entry created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScheduleResponseWrapper'
+              examples:
+                created:
+                  value:
+                    message: Schedule entry created successfully
+                    data:
+                      id: 27
+                      day: Wednesday
+                      time_start: '14:00'
+                      time_end: '15:30'
+                      subject: Physics
+                      batch: Class 10B
+                      teacher: Mr. Roy
+                      room: '202'
+                      meeting_link: https://meet.example.com/abc123
+                      created_at: '2026-03-28T09:30:00Z'
+        '400':
+          description: Invalid schedule data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized access
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden for non-tutor roles
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: post_api_schedule
+  /api/schedule/{entry_id}:
+    put:
+      tags:
+      - Schedule
+      summary: Update a schedule entry
+      description: Tutor-only endpoint to modify an existing schedule entry.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: entry_id
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: Schedule entry ID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScheduleUpdate'
+            examples:
+              update_entry:
+                value:
+                  time_end: '16:00'
+                  room: '204'
+      responses:
+        '200':
+          description: Schedule entry updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScheduleResponseWrapper'
+        '400':
+          description: Invalid update payload or invalid day
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized access
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden for non-tutor roles
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Schedule entry not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: put_api_schedule_entry_id
+    delete:
+      tags:
+      - Schedule
+      summary: Delete a schedule entry
+      description: Tutor-only endpoint to remove a schedule entry.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: entry_id
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: Schedule entry ID
+      responses:
+        '200':
+          description: Schedule entry deleted successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+              examples:
+                deleted:
+                  value:
+                    message: Schedule entry deleted
+                    data: null
+        '401':
+          description: Unauthorized access
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden for non-tutor roles
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Schedule entry not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Bad request or validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: delete_api_schedule_entry_id
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    ScheduleCreate:
+      type: object
+      properties:
+        day:
+          type: string
+          description: Day of the week for the schedule entry
+          enum:
+          - Monday
+          - Tuesday
+          - Wednesday
+          - Thursday
+          - Friday
+          - Saturday
+        time_start:
+          type: string
+          description: Start time in HH:MM format
+          example: 09:00
+        time_end:
+          type: string
+          description: Optional end time in HH:MM format
+          example: '10:00'
+          nullable: true
+        subject:
+          type: string
+          description: Subject name
+          example: Mathematics
+        batch:
+          type: string
+          description: Batch or class name for this schedule entry
+          example: Class 9A
+          nullable: true
+        teacher:
+          type: string
+          description: Teacher name
+          example: Ms. Iyer
+          nullable: true
+        room:
+          type: string
+          description: Classroom or physical room
+          example: '101'
+          nullable: true
+        meeting_link:
+          type: string
+          description: Optional virtual meeting URL
+          example: https://meet.example.com/abc123
+          nullable: true
+      required:
+      - day
+      - time_start
+      - subject
+    ScheduleUpdate:
+      type: object
+      properties:
+        day:
+          type: string
+          description: Updated day of week
+          enum:
+          - Monday
+          - Tuesday
+          - Wednesday
+          - Thursday
+          - Friday
+          - Saturday
+        time_start:
+          type: string
+          description: Updated start time in HH:MM format
+        time_end:
+          type: string
+          description: Updated end time in HH:MM format
+          nullable: true
+        subject:
+          type: string
+          description: Updated subject name
+        batch:
+          type: string
+          description: Updated batch or class name
+          nullable: true
+        teacher:
+          type: string
+          description: Updated teacher name
+          nullable: true
+        room:
+          type: string
+          description: Updated classroom or location
+          nullable: true
+        meeting_link:
+          type: string
+          description: Updated meeting URL
+          nullable: true
+    ScheduleResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          description: Schedule entry identifier
+        day:
+          type: string
+          description: Scheduled day of week
+        time_start:
+          type: string
+          description: Start time
+        time_end:
+          type: string
+          description: End time
+          nullable: true
+        subject:
+          type: string
+          description: Scheduled subject
+        batch:
+          type: string
+          description: Batch or class name
+          nullable: true
+        teacher:
+          type: string
+          description: Teacher name
+          nullable: true
+        room:
+          type: string
+          description: Classroom or meeting room
+          nullable: true
+        meeting_link:
+          type: string
+          description: Virtual meeting link
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          description: Creation timestamp in UTC
+    ScheduleListResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          description: Response summary message
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScheduleResponse'
+      required:
+      - message
+      - data
+    ScheduleResponseWrapper:
+      type: object
+      properties:
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/ScheduleResponse'
+      required:
+      - message
+      - data
+    MessageResponse:
+      type: object
+      properties:
+        message:
+          type: string
+        data:
+          nullable: true
+          type: object
+      required:
+      - message
+      - data
+    ErrorResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          description: Error message
+          type: string
+          description: Application-specific error code
+      required:
+      - message

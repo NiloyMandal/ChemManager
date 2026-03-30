@@ -1,0 +1,431 @@
+openapi: 3.0.3
+info:
+  title: Fee Management User Story 2
+  version: 1.0.0
+  description: "User Story: As a tutor, I want a centralized digital fee management\
+    \ system,\nso that I can track payments, identify pending dues, and maintain accurate\
+    \ financial records.\n\nThis YAML documents the backend fee management feature\
+    \ implemented by:\n  - backend/api/fee.py\n  - backend/models/fee.py\n  - backend/schemas/fee_schema.py\n"
+servers:
+- url: http://localhost:5000
+  description: Local development server
+paths:
+  /api/fees/students:
+    get:
+      summary: List students available for fee assignment
+      tags:
+      - Fees
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Student list retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/StudentItem'
+        '403':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_fees_students
+  /api/fees:
+    post:
+      summary: Create a new fee record for a student
+      tags:
+      - Fees
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateFeeRequest'
+      responses:
+        '201':
+          description: Fee record created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateFeeResponse'
+        '403':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Student not found
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Bad request or validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: post_api_fees
+  /api/fees/{fee_id}/pay:
+    post:
+      summary: Record a payment against a fee record
+      tags:
+      - Fees
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: fee_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecordPaymentRequest'
+      responses:
+        '201':
+          description: Payment recorded successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecordPaymentResponse'
+        '400':
+          description: Payment exceeds total fee
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Fee not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: post_api_fees_fee_id_pay
+  /api/fees/all:
+    get:
+      summary: Retrieve all fee records for tutors
+      tags:
+      - Fees
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - paid
+          - partial
+          - unpaid
+      responses:
+        '200':
+          description: Fee records retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/FeeSummary'
+        '403':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Bad request or validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_fees_all
+  /api/fees/{fee_id}:
+    get:
+      summary: Retrieve a single fee record by ID
+      tags:
+      - Fees
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: fee_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Fee detail retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeeDetail'
+        '403':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Fee not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Bad request or validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_fees_fee_id
+  /api/fees/my:
+    get:
+      summary: Retrieve fee records for the current student or parent
+      tags:
+      - Fees
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Own fee records retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/FeeSummary'
+        '403':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_fees_my
+  /api/fees/summary:
+    get:
+      summary: Retrieve financial summary metrics for fees
+      tags:
+      - Fees
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Financial summary retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FinancialSummary'
+        '403':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_fees_summary
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    StudentItem:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        email:
+          type: string
+    CreateFeeRequest:
+      type: object
+      required:
+      - student_id
+      - total_amount
+      properties:
+        student_id:
+          type: integer
+        total_amount:
+          type: number
+          format: float
+          minimum: 0.01
+        due_date:
+          type: string
+          format: date-time
+    CreateFeeResponse:
+      type: object
+      properties:
+        message:
+          type: string
+        fee_id:
+          type: integer
+    RecordPaymentRequest:
+      type: object
+      required:
+      - amount
+      properties:
+        amount:
+          type: number
+          format: float
+          minimum: 0.01
+    RecordPaymentResponse:
+      type: object
+      properties:
+        message:
+          type: string
+        total_paid:
+          type: number
+          format: float
+        remaining_amount:
+          type: number
+          format: float
+        status:
+          type: string
+          enum:
+          - paid
+          - partial
+          - unpaid
+    FeeSummary:
+      type: object
+      properties:
+        fee_id:
+          type: integer
+        student_id:
+          type: integer
+        student_name:
+          type: string
+        total_amount:
+          type: number
+          format: float
+        paid_amount:
+          type: number
+          format: float
+        remaining_amount:
+          type: number
+          format: float
+        status:
+          type: string
+          enum:
+          - paid
+          - partial
+          - unpaid
+        due_date:
+          type: string
+          format: date-time
+        is_overdue:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        last_payment_date:
+          type: string
+          format: date-time
+    Payment:
+      type: object
+      properties:
+        payment_id:
+          type: integer
+        amount:
+          type: number
+          format: float
+        paid_at:
+          type: string
+          format: date-time
+        recorded_by:
+          type: integer
+    FeeDetail:
+      allOf:
+      - $ref: '#/components/schemas/FeeSummary'
+      - type: object
+        properties:
+          payments:
+            type: array
+            items:
+              $ref: '#/components/schemas/Payment'
+    FinancialSummary:
+      type: object
+      properties:
+        total_assigned:
+          type: number
+          format: float
+        total_collected:
+          type: number
+          format: float
+        total_outstanding:
+          type: number
+          format: float
+        paid_records:
+          type: integer
+        partial_records:
+          type: integer
+        unpaid_records:
+          type: integer
+    ErrorResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          description: Error message
+          type: string
+          description: Application-specific error code
+      required:
+      - message
+tags:
+- name: Fees
+  description: Fee management endpoints
