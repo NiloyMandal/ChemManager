@@ -245,6 +245,24 @@ export default function AdminDashboard() {
                 }
               >)
             : [];
+
+          // Fetch per-student attendance percentages
+          const attendanceMap = new Map<number, string>();
+          try {
+            const attRes = await fetch("/api/backend/attendance/all-students");
+            if (attRes.ok) {
+              const attData = (await attRes.json()) as Array<{
+                student_id: number;
+                percentage: number;
+              }>;
+              for (const a of attData) {
+                attendanceMap.set(a.student_id, `${a.percentage}%`);
+              }
+            }
+          } catch {
+            // Attendance fetch failed — fall back to "N/A"
+          }
+
           setStudents(
             studentList.map((s) => ({
               id: s.id,
@@ -255,7 +273,7 @@ export default function AdminDashboard() {
               email: s.email || "",
               feeStatus:
                 mappedFees.find((f) => f.name === s.name)?.status || "Pending",
-              attendance: "0%", // TODO: Fetch real attendance
+              attendance: attendanceMap.get(s.id) ?? "N/A",
               class_id: s.class_id ?? null,
               class_name: s.class_name ?? null,
               roll_number: s.roll_number ?? null,
