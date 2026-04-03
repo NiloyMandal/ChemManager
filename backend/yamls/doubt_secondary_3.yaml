@@ -1,6 +1,6 @@
 openapi: 3.0.3
 info:
-  title: Digital Doubt Clearing User Story 3
+  title: Digital Doubt Clearing Secondary User Story 3
   version: 1.0.0
   description: "User Story: As a student, I want a digital doubt-clearing platform\
     \ where my questions are answered within 24 hours,\nso that I do not accumulate\

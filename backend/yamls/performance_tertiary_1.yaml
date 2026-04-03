@@ -1,6 +1,6 @@
 openapi: 3.0.3
 info:
-  title: Parent Performance Dashboard User Story 1
+  title: Parent Performance Dashboard Tertiary User Story 1
   version: 1.0.0
   description: "User Story: As a parent, I want to access a personalized performance\
     \ dashboard showing my child’s strengths,\nweaknesses, and subject-wise progress,\

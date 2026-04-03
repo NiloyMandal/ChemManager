@@ -1,6 +1,6 @@
 openapi: 3.0.3
 info:
-  title: Assignment Levels User Story 1
+  title: Assignment Levels Secondary User Story 1
   version: 1.0.0
   description: "User Story: As a student, I want access to assignments organized into\
     \ Levels 1–5 (easy to advanced) within the learning portal,\nso that I can progressively\

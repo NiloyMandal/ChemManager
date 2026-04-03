@@ -1,6 +1,6 @@
 openapi: 3.0.3
 info:
-  title: Attendance User Story 1
+  title: Attendance Primary User Story 1
   version: 1.0.0
   description: "User Story: As a tutor managing a large student cohort, I want a digital\
     \ attendance system that automatically records attendance,\nso that I can efficiently\

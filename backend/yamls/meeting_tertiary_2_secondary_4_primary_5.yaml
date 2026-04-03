@@ -1,6 +1,6 @@
 openapi: 3.0.3
 info:
-  title: Meeting & Communication User Stories 2, 4, 5
+  title: Meeting & Communication Tertiary User Story 2, Secondary User Story 4 & Primary User Story 5
   version: 1.0.0
   description: "Primary User Story 5: As a tutor, I want an integrated parent communication\
     \ system,\nso that I can share updates on student performance and address concerns\

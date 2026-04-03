@@ -1,6 +1,6 @@
 openapi: 3.0.3
 info:
-  title: Fee Management User Story 2
+  title: Fee Management Primary User Story 2
   version: 1.0.0
   description: "User Story: As a tutor, I want a centralized digital fee management\
     \ system,\nso that I can track payments, identify pending dues, and maintain accurate\

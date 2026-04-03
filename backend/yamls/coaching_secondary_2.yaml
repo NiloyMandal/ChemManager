@@ -1,21 +1,21 @@
 openapi: 3.0.3
 info:
-  title: 3D Visualization User Story 4
+  title: Remote Coaching Sessions Secondary User Story 2
   version: 1.0.0
-  description: "User Story: As a tutor, I want to use 3D animated visualizations during\
-    \ lectures,\nso that I can clearly explain complex chemical structures and abstract\
-    \ concepts.\n\nThis YAML documents the backend 3D model visualization feature\
-    \ implemented by:\n  - backend/api/model3d.py\n  - backend/models/model3d.py\n\
-    \  - backend/schemas/model3d_schema.py\n"
+  description: "User Story: As a student who travels long distances, I want remote\
+    \ access to live or recorded coaching sessions and study materials,\nso that I\
+    \ can continue learning without commuting fatigue.\n\nThis YAML documents the\
+    \ backend coaching session feature implemented by:\n  - backend/api/coaching_class.py\n\
+    \  - backend/models/coaching_class.py\n  - backend/schemas/coaching_schema.py\n"
 servers:
 - url: http://localhost:5000
   description: Local development server
 paths:
-  /api/models:
+  /api/coaching:
     post:
-      summary: Upload a 3D molecular model for visualization
+      summary: Create a new coaching session
       tags:
-      - 3D Visualization
+      - Coaching
       security:
       - bearerAuth: []
       requestBody:
@@ -23,16 +23,22 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/UploadModelRequest'
+              $ref: '#/components/schemas/CoachingCreateRequest'
       responses:
         '201':
-          description: 3D model uploaded successfully
+          description: Coaching session created successfully
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/UploadModelResponse'
+                $ref: '#/components/schemas/CoachingResponse'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '403':
-          description: Unauthorized - only teachers may upload models
+          description: Only tutor can create sessions
           content:
             application/json:
               schema:
@@ -43,27 +49,21 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-        '400':
-          description: Bad request or validation failed
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-      operationId: post_api_models
-  /api/models/all:
+      operationId: post_api_coaching
+  /api/coaching/all:
     get:
-      summary: Retrieve all 3D molecular models
+      summary: Retrieve all coaching sessions available to the current user
       tags:
-      - 3D Visualization
+      - Coaching
       security:
       - bearerAuth: []
       responses:
         '200':
-          description: List of 3D models retrieved successfully
+          description: Coaching sessions retrieved successfully
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ModelCollection'
+                $ref: '#/components/schemas/CoachingListResponse'
         '401':
           description: Missing or invalid JWT token
           content:
@@ -76,29 +76,29 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-      operationId: get_api_models_all
-  /api/models/{model_id}:
+      operationId: get_api_coaching_all
+  /api/coaching/{session_id}:
     get:
-      summary: Retrieve a specific 3D model by ID
+      summary: Retrieve a coaching session by ID
       tags:
-      - 3D Visualization
+      - Coaching
       security:
       - bearerAuth: []
       parameters:
-      - name: model_id
+      - name: session_id
         in: path
         required: true
         schema:
           type: integer
       responses:
         '200':
-          description: 3D model retrieved successfully
+          description: Coaching session retrieved successfully
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Model3D'
+                $ref: '#/components/schemas/CoachingResponse'
         '404':
-          description: Model not found
+          description: Session not found
           content:
             application/json:
               schema:
@@ -121,34 +121,34 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-      operationId: get_api_models_model_id
+      operationId: get_api_coaching_session_id
     delete:
-      summary: Delete a 3D model from the system
+      summary: Delete a coaching session
       tags:
-      - 3D Visualization
+      - Coaching
       security:
       - bearerAuth: []
       parameters:
-      - name: model_id
+      - name: session_id
         in: path
         required: true
         schema:
           type: integer
       responses:
         '200':
-          description: 3D model deleted successfully
+          description: Coaching session deleted successfully
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/MessageResponse'
         '403':
-          description: Unauthorized - only teachers may delete models
+          description: Only tutor can delete sessions
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
-          description: Model not found
+          description: Session not found
           content:
             application/json:
               schema:
@@ -165,7 +165,36 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-      operationId: delete_api_models_model_id
+      operationId: delete_api_coaching_session_id
+  /api/coaching/stats:
+    get:
+      summary: Retrieve batch student distribution statistics for coaching classes
+      tags:
+      - Coaching
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Batch statistics retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BatchStat'
+        '403':
+          description: Only tutor allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_coaching_stats
 components:
   securitySchemes:
     bearerAuth:
@@ -173,97 +202,56 @@ components:
       scheme: bearer
       bearerFormat: JWT
   schemas:
-    UploadModelRequest:
+    CoachingCreateRequest:
       type: object
       required:
-      - name
+      - class_name
       properties:
-        name:
+        class_name:
           type: string
-        molecule_name:
-          type: string
-        model_type:
-          type: string
-        file_url:
+        session_link:
           type: string
           format: uri
-        description:
+        scheduled_datetime:
           type: string
-        formula:
-          type: string
-        atoms_data:
-          type: array
-          items:
-            type: object
-            properties:
-              elem:
-                type: string
-              pos:
-                type: array
-                items:
-                  type: number
-        bonds_data:
-          type: array
-          items:
-            type: array
-            items:
-              type: integer
-    UploadModelResponse:
-      type: object
-      properties:
-        message:
-          type: string
-        id:
-          type: integer
-    Atom:
-      type: object
-      properties:
-        elem:
-          type: string
-        pos:
-          type: array
-          items:
-            type: number
-    Model3D:
+          format: date-time
+    CoachingResponse:
       type: object
       properties:
         id:
           type: integer
-        name:
+        class_name:
           type: string
-        molecule_name:
-          type: string
-        model_type:
-          type: string
-        file_url:
+        session_link:
           type: string
           format: uri
-        description:
+        scheduled_datetime:
           type: string
-        formula:
+          format: date-time
+        created_at:
           type: string
-        atoms_data:
-          type: array
-          items:
-            $ref: '#/components/schemas/Atom'
-        bonds_data:
-          type: array
-          items:
-            type: array
-            items:
-              type: integer
-    ModelCollection:
+          format: date-time
+    CoachingListResponse:
       type: object
       properties:
-        models:
+        sessions:
           type: array
           items:
-            $ref: '#/components/schemas/Model3D'
+            $ref: '#/components/schemas/CoachingResponse'
     MessageResponse:
       type: object
       properties:
         message:
           type: string
+    BatchStat:
+      type: object
+      properties:
+        id:
+          type: integer
+        class_name:
+          type: string
+        student_count:
+          type: integer
     ErrorResponse:
       type: object
       properties:
@@ -275,5 +263,5 @@ components:
       required:
       - message
 tags:
-- name: 3D Visualization
-  description: 3D model visualization endpoints
+- name: Coaching
+  description: Coaching session endpoints

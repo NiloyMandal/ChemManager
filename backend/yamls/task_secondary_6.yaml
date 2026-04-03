@@ -1,6 +1,6 @@
 openapi: 3.0.3
 info:
-  title: Weekly Study Planner User Story 6
+  title: Weekly Study Planner Secondary User Story 6
   version: 1.0.0
   description: "User Story: As a student with heavy workload, I want a weekly study\
     \ planner that can be used to break assignments into daily tasks,\nso that I can\

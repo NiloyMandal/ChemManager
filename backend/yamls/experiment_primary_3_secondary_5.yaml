@@ -1,6 +1,6 @@
 openapi: 3.0.3
 info:
-  title: Virtual Lab Simulation User Stories 3 & 5
+  title: Virtual Lab Simulation Primary User Story 3 & Secondary User Story 5 
   version: 1.0.0
   description: "Primary User Story 3: As a chemistry tutor, I want access to virtual\
     \ laboratory simulations of restricted experiments,\nso that I can demonstrate\
