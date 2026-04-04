@@ -1,13 +1,41 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AlertCircle, Beaker, CheckCircle2, Loader2, PlayCircle, Send } from "lucide-react";
+import { AlertCircle, Beaker, CheckCircle2, Loader2, PlayCircle, Send, Atom, X, Flame, Droplets, AlertTriangle } from "lucide-react";
 
 type Experiment = {
   id: number;
   title: string;
   description: string;
   difficulty_level: number;
+};
+
+type Chemical = {
+  id: number;
+  slug: string;
+  name: string;
+  chemical_type: string;
+  color: string;
+  hex_color: string;
+  formula: string;
+  state: string;
+  ph_value: number;
+};
+
+type MixResultData = {
+  result?: {
+    equation?: string;
+    description?: string;
+    result_color?: string;
+    result_hex?: string;
+    bubbles?: boolean;
+    precipitate?: string | null;
+    heat?: number | null;
+    ph_change?: number | null;
+    safety_warning?: string | null;
+  };
+  marks_awarded?: number;
+  penalty?: number;
 };
 
 type AttemptState = {
@@ -25,9 +53,27 @@ export default function StudentExperimentsPage() {
 
   const [modeByExperiment, setModeByExperiment] = useState<Record<number, "demo" | "practice" | "exam">>({});
   const [attempt, setAttempt] = useState<AttemptState | null>(null);
+  const [selectedChemicals, setSelectedChemicals] = useState<Chemical[]>([]);
   const [chemicalIds, setChemicalIds] = useState("");
-  const [mixResult, setMixResult] = useState<string | null>(null);
+  const [mixResult, setMixResult] = useState<MixResultData | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  // Chemical library
+  const [chemicals, setChemicals] = useState<Chemical[]>([]);
+  const [chemLoading, setChemLoading] = useState(false);
+
+  const loadChemicals = useCallback(async () => {
+    setChemLoading(true);
+    try {
+      const res = await fetch("/api/backend/simulation/chemicals/all");
+      if (res.ok) {
+        const data = await res.json();
+        setChemicals(data.chemicals ?? []);
+      }
+    } finally {
+      setChemLoading(false);
+    }
+  }, []);
 
 
   const loadExperiments = useCallback(async () => {
@@ -58,7 +104,8 @@ export default function StudentExperimentsPage() {
 
   useEffect(() => {
     loadExperiments();
-  }, [loadExperiments]);
+    loadChemicals();
+  }, [loadExperiments, loadChemicals]);
 
   const startAttempt = async (exp: Experiment) => {
     if (attempt && !window.confirm(
@@ -88,6 +135,7 @@ export default function StudentExperimentsPage() {
       });
       setMixResult(null);
       setChemicalIds("");
+      setSelectedChemicals([]);
       setMessage(`Started ${exp.title} in ${mode} mode.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to start attempt");
@@ -96,16 +144,26 @@ export default function StudentExperimentsPage() {
     }
   };
 
+  const toggleChemical = (chem: Chemical) => {
+    setSelectedChemicals((prev) =>
+      prev.find((c) => c.id === chem.id)
+        ? prev.filter((c) => c.id !== chem.id)
+        : [...prev, chem]
+    );
+  };
+
   const mixChemicals = async (e: React.FormEvent) => {
     e.preventDefault(); if (!attempt) return;
 
-    const parsed = chemicalIds
-      .split(",")
-      .map((v) => Number(v.trim()))
-      .filter((v) => Number.isFinite(v));
+    const ids = selectedChemicals.length > 0
+      ? selectedChemicals.map((c) => c.id)
+      : chemicalIds
+          .split(",")
+          .map((v) => Number(v.trim()))
+          .filter((v) => Number.isFinite(v));
 
-    if (parsed.length === 0) {
-      setError("Enter at least one chemical id (comma-separated)");
+    if (ids.length === 0) {
+      setError("Select at least one chemical");
       return;
     }
 
@@ -116,15 +174,14 @@ export default function StudentExperimentsPage() {
       const res = await fetch(`/api/backend/simulation/attempts/${attempt.attemptId}/mix`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ chemical_ids: parsed }),
+        body: JSON.stringify({ chemical_ids: ids }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(data?.message ?? "Failed to mix chemicals");
       }
 
-      const summary = JSON.stringify(data?.result ?? "No visible reaction");
-      setMixResult(`Result: ${summary} | +${data?.marks_awarded ?? 0} / -${data?.penalty ?? 0}`);
+      setMixResult(data as MixResultData);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to mix chemicals");
     } finally {
@@ -153,6 +210,7 @@ export default function StudentExperimentsPage() {
       );
       setAttempt(null);
       setChemicalIds("");
+      setSelectedChemicals([]);
       setMixResult(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to submit attempt");
@@ -192,26 +250,156 @@ export default function StudentExperimentsPage() {
               </p>
             </div>
 
-            <form onSubmit={mixChemicals} className="space-y-3">
-              <label className="block text-sm font-medium text-slate-700">
-                Chemical IDs (comma-separated)
-              </label>
-              <input
-                value={chemicalIds}
-                onChange={(e) => setChemicalIds(e.target.value)}
-                placeholder="e.g. 1, 2, 4"
-                className="w-full px-3 py-2 border rounded-lg text-sm"
-              />
+            <form onSubmit={mixChemicals} className="space-y-4">
+              {/* Selected chemicals chips */}
+              {selectedChemicals.length > 0 && (
+                <div>
+                  <label className="block text-xs font-medium text-slate-500 mb-1.5">Selected Chemicals</label>
+                  <div className="flex flex-wrap gap-2">
+                    {selectedChemicals.map((c) => (
+                      <span
+                        key={c.id}
+                        className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-full text-xs font-medium border"
+                        style={{ borderColor: c.hex_color || "#94a3b8", backgroundColor: `${c.hex_color || "#94a3b8"}18` }}>
+                        <span className="w-2 h-2 rounded-full" style={{ backgroundColor: c.hex_color || "#94a3b8" }} />
+                        {c.name} <span className="text-slate-400">({c.formula})</span>
+                        <button type="button" onClick={() => toggleChemical(c)} className="ml-0.5 p-0.5 rounded-full hover:bg-slate-200">
+                          <X className="w-3 h-3" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Chemical library grid */}
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-2">Chemical Library</label>
+                {chemLoading ? (
+                  <div className="py-4 flex items-center justify-center gap-2 text-slate-400 text-xs">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" /> Loading chemicals...
+                  </div>
+                ) : chemicals.length === 0 ? (
+                  <p className="text-xs text-slate-400 py-2">No chemicals available.</p>
+                ) : (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 max-h-64 overflow-y-auto pr-1">
+                    {chemicals.map((chem) => {
+                      const selected = selectedChemicals.some((c) => c.id === chem.id);
+                      return (
+                        <button
+                          key={chem.id}
+                          type="button"
+                          onClick={() => toggleChemical(chem)}
+                          className={`text-left p-2.5 rounded-xl border-2 transition-all text-xs ${
+                            selected
+                              ? "border-indigo-500 bg-indigo-50 ring-1 ring-indigo-200"
+                              : "border-slate-200 hover:border-slate-300 bg-white"
+                          }`}>
+                          <div className="flex items-center gap-2 mb-1">
+                            <span
+                              className="w-4 h-4 rounded-full border border-white shadow-sm shrink-0"
+                              style={{ backgroundColor: chem.hex_color || "#94a3b8" }}
+                            />
+                            <span className="font-semibold text-slate-800 truncate">{chem.name}</span>
+                          </div>
+                          <p className="text-slate-500">{chem.formula} · {chem.state}</p>
+                          <p className="text-slate-400 capitalize">{chem.chemical_type} · pH {chem.ph_value}</p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Fallback manual input */}
+              <details className="text-xs">
+                <summary className="text-slate-400 cursor-pointer hover:text-slate-600">Or enter IDs manually</summary>
+                <input
+                  value={chemicalIds}
+                  onChange={(e) => setChemicalIds(e.target.value)}
+                  placeholder="e.g. 1, 2, 4"
+                  className="mt-2 w-full px-3 py-2 border rounded-lg text-sm"
+                />
+              </details>
+
               <button
                 type="submit"
-                disabled={submitting || !chemicalIds.trim()}
+                disabled={submitting || (selectedChemicals.length === 0 && !chemicalIds.trim())}
                 className="px-4 py-2 bg-slate-900 text-white rounded-lg text-sm font-bold disabled:opacity-60 inline-flex items-center gap-2">
                 <Beaker className="w-4 h-4" />
-                {submitting ? "Mixing..." : "Mix Chemicals"}
+                {submitting ? "Mixing..." : `Mix ${selectedChemicals.length > 0 ? `(${selectedChemicals.length})` : "Chemicals"}`}
               </button>
             </form>
 
-            {mixResult && <p className="text-sm text-slate-700 bg-slate-50 border rounded-lg p-3">{mixResult}</p>}
+            {/* Rich mix result display */}
+            {mixResult?.result && (
+              <div className="space-y-3">
+                <h3 className="text-sm font-bold text-slate-700">Reaction Result</h3>
+
+                {/* Equation & description */}
+                {mixResult.result.equation && (
+                  <p className="text-sm font-mono bg-slate-100 border rounded-lg p-3 text-center tracking-wide">{mixResult.result.equation}</p>
+                )}
+                {mixResult.result.description && (
+                  <p className="text-sm text-slate-600">{mixResult.result.description}</p>
+                )}
+
+                {/* Visual indicators */}
+                <div className="flex flex-wrap gap-3">
+                  {mixResult.result.result_color && (
+                    <div className="flex items-center gap-2 text-xs text-slate-600 bg-slate-50 border rounded-lg px-3 py-2">
+                      <span className="w-5 h-5 rounded-full border shadow-sm" style={{ backgroundColor: mixResult.result.result_hex || "#888" }} />
+                      Color: {mixResult.result.result_color}
+                    </div>
+                  )}
+                  {mixResult.result.bubbles && (
+                    <div className="flex items-center gap-1.5 text-xs text-blue-700 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2">
+                      <Droplets className="w-3.5 h-3.5" /> Gas / Bubbles
+                    </div>
+                  )}
+                  {mixResult.result.precipitate && (
+                    <div className="flex items-center gap-1.5 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                      <Atom className="w-3.5 h-3.5" /> Precipitate: {mixResult.result.precipitate}
+                    </div>
+                  )}
+                  {mixResult.result.heat != null && mixResult.result.heat !== 0 && (
+                    <div className={`flex items-center gap-1.5 text-xs rounded-lg px-3 py-2 border ${
+                      mixResult.result.heat > 0
+                        ? "text-red-700 bg-red-50 border-red-200"
+                        : "text-cyan-700 bg-cyan-50 border-cyan-200"
+                    }`}>
+                      <Flame className="w-3.5 h-3.5" />
+                      {mixResult.result.heat > 0 ? "Exothermic" : "Endothermic"} ({mixResult.result.heat > 0 ? "+" : ""}{mixResult.result.heat}°C)
+                    </div>
+                  )}
+                  {mixResult.result.ph_change != null && (
+                    <div className="flex items-center gap-1.5 text-xs text-purple-700 bg-purple-50 border border-purple-200 rounded-lg px-3 py-2">
+                      pH change: {mixResult.result.ph_change > 0 ? "+" : ""}{mixResult.result.ph_change}
+                    </div>
+                  )}
+                </div>
+
+                {/* Safety warning */}
+                {mixResult.result.safety_warning && (
+                  <div className="flex items-start gap-2 text-xs text-orange-800 bg-orange-50 border border-orange-200 rounded-lg p-3">
+                    <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span><strong>Safety:</strong> {mixResult.result.safety_warning}</span>
+                  </div>
+                )}
+
+                {/* Scoring */}
+                {(mixResult.marks_awarded != null || mixResult.penalty != null) && (
+                  <div className="flex gap-4 text-xs">
+                    {mixResult.marks_awarded != null && (
+                      <span className="text-emerald-700 font-medium">+{mixResult.marks_awarded} marks</span>
+                    )}
+                    {mixResult.penalty != null && mixResult.penalty > 0 && (
+                      <span className="text-red-600 font-medium">-{mixResult.penalty} penalty</span>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
 
             <button
               onClick={submitAttempt}

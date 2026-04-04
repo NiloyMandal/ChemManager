@@ -745,3 +745,61 @@ class ParentChildrenCalendarAPI(Resource):
         return {"children": results}, 200
 
 
+# =====================================================
+# ALL STUDENTS ATTENDANCE (Teacher / Admin view)
+# =====================================================
+
+@attendance_ns.route("/all-students")
+class AllStudentsAttendanceAPI(Resource):
+
+    @jwt_required()
+    def get(self):
+        """Teacher: Get attendance percentage for every student."""
+        claims = get_jwt()
+        if claims.get("role") != "teacher":
+            attendance_ns.abort(403, "Unauthorized")
+
+        student_role = Role.query.filter_by(name="student").first()
+        if not student_role:
+            return [], 200
+
+        students = User.query.filter_by(role_id=student_role.id).all()
+        if not students:
+            return [], 200
+
+        # Total sessions per class (batch)
+        sessions_per_class = dict(
+            db.session.query(
+                AttendanceSession.class_id,
+                func.count(AttendanceSession.id),
+            ).group_by(AttendanceSession.class_id).all()
+        )
+
+        # Present count per student (batch)
+        student_ids = [s.id for s in students]
+        present_per_student = dict(
+            db.session.query(
+                Attendance.student_id,
+                func.count(Attendance.id),
+            ).filter(
+                Attendance.student_id.in_(student_ids),
+                Attendance.status == "present",
+            ).group_by(Attendance.student_id).all()
+        )
+
+        results = []
+        for s in students:
+            total = sessions_per_class.get(s.class_id, 0) if s.class_id else 0
+            present = present_per_student.get(s.id, 0)
+            percentage = round((present / total) * 100) if total > 0 else 0
+            results.append({
+                "student_id": s.id,
+                "total_sessions": total,
+                "present": present,
+                "absent": total - present,
+                "percentage": percentage,
+            })
+
+        return results, 200
+
+

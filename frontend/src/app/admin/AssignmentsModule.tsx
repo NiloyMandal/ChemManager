@@ -7,6 +7,10 @@ import {
   Loader2,
   PlusCircle,
   Users,
+  Sparkles,
+  CheckCircle2,
+  Eye,
+  Send,
 } from "lucide-react";
 
 type AssignmentSummary = {
@@ -34,6 +38,14 @@ type Attempt = {
 type Batch = {
   id: number;
   class_name: string;
+};
+
+type AIOption = { option_text: string; is_correct: boolean };
+type AIQuestion = {
+  text: string;
+  marks?: number;
+  negative_marks?: number;
+  options: AIOption[];
 };
 
 const LEVELS = [1, 2, 3, 4, 5];
@@ -66,6 +78,25 @@ export function AssignmentsModule({
   const [optionDraftByQuestion, setOptionDraftByQuestion] = useState<
     Record<number, { option_text: string; is_correct: boolean }>
   >({});
+
+  // ─── AI Generation State ───────────────────────────────────────────────────
+  const [activeTab, setActiveTab] = useState<"manual" | "ai">("manual");
+  const [aiForm, setAiForm] = useState({
+    title: "",
+    topic: "",
+    description: "",
+    difficulty: 3,
+    num_questions: 5,
+  });
+  const [aiGenerating, setAiGenerating] = useState(false);
+  const [aiPreview, setAiPreview] = useState<AIQuestion[] | null>(null);
+  const [aiPreviewTitle, setAiPreviewTitle] = useState("");
+  const [aiPreviewLevel, setAiPreviewLevel] = useState(3);
+  const [aiPublishForm, setAiPublishForm] = useState({
+    deadline: "",
+    class_id: "" as string | number,
+  });
+  const [aiPublishing, setAiPublishing] = useState(false);
 
   const loadAssignments = useCallback(
     async (level: number) => {
@@ -255,13 +286,104 @@ export function AssignmentsModule({
     }
   };
 
+  // ─── AI Generation Functions ─────────────────────────────────────────────
+  const generateAI = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAiGenerating(true);
+    setError(null);
+    setAiPreview(null);
+    try {
+      const res = await fetch("/api/backend/assignments/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(aiForm),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message ?? `Generation failed (${res.status})`);
+      }
+      const data = await res.json();
+      setAiPreview(data.questions ?? []);
+      setAiPreviewTitle(data.title ?? aiForm.title);
+      setAiPreviewLevel(data.level ?? aiForm.difficulty);
+      showToast(`✅ Generated ${(data.questions ?? []).length} questions`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "AI generation failed");
+      showToast("❌ AI generation failed");
+    } finally {
+      setAiGenerating(false);
+    }
+  };
+
+  const publishAI = async () => {
+    if (!aiPreview || aiPreview.length === 0) return;
+    setAiPublishing(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/backend/assignments/publish-ai", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: aiPreviewTitle,
+          level: aiPreviewLevel,
+          deadline: aiPublishForm.deadline || null,
+          class_id: aiPublishForm.class_id || null,
+          questions: aiPreview,
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message ?? "Failed to publish");
+      }
+      const data = await res.json();
+      showToast(`✅ Published with ${data.valid_questions} questions`);
+      setAiPreview(null);
+      setAiForm((f) => ({ ...f, title: "", topic: "", description: "" }));
+      setAiPublishForm({ deadline: "", class_id: "" });
+      await loadAssignments(levelFilter);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to publish");
+      showToast("❌ Failed to publish AI assignment");
+    } finally {
+      setAiPublishing(false);
+    }
+  };
+
+  const removeAIQuestion = (index: number) => {
+    setAiPreview((prev) => prev ? prev.filter((_, i) => i !== index) : null);
+  };
+
   return (
     <div className="space-y-6 max-w-6xl mx-auto">
-      <div>
-        <h2 className="text-2xl font-bold text-slate-800">Assignments</h2>
-        <p className="text-sm text-slate-500">
-          Create assignments and build MCQ questions/options.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 className="text-2xl font-bold text-slate-800">Assignments</h2>
+          <p className="text-sm text-slate-500">
+            Create assignments manually or generate with AI.
+          </p>
+        </div>
+        <div className="flex bg-slate-100 rounded-lg p-1">
+          <button
+            onClick={() => setActiveTab("manual")}
+            className={`px-4 py-2 rounded-md text-sm font-medium transition ${
+              activeTab === "manual"
+                ? "bg-white shadow text-indigo-600"
+                : "text-slate-500 hover:text-slate-700"
+            }`}>
+            <PlusCircle className="w-4 h-4 inline mr-1" />
+            Manual
+          </button>
+          <button
+            onClick={() => setActiveTab("ai")}
+            className={`px-4 py-2 rounded-md text-sm font-medium transition ${
+              activeTab === "ai"
+                ? "bg-white shadow text-purple-600"
+                : "text-slate-500 hover:text-slate-700"
+            }`}>
+            <Sparkles className="w-4 h-4 inline mr-1" />
+            AI Generate
+          </button>
+        </div>
       </div>
 
       {error && (
@@ -271,6 +393,212 @@ export function AssignmentsModule({
         </div>
       )}
 
+      {/* ─── AI Generation Tab ──────────────────────────────────────────── */}
+      {activeTab === "ai" && (
+        <div className="space-y-6">
+          {!aiPreview ? (
+            <form onSubmit={generateAI} className="bg-white border rounded-2xl p-6 shadow-sm space-y-4">
+              <div className="flex items-center gap-2 mb-1">
+                <Sparkles className="w-5 h-5 text-purple-500" />
+                <h3 className="font-bold text-slate-800">AI Question Generator</h3>
+              </div>
+              <p className="text-xs text-slate-500">
+                Describe the topic and difficulty, and AI will generate MCQ questions for you to review before publishing.
+              </p>
+
+              <div className="grid md:grid-cols-2 gap-4">
+                <input
+                  required
+                  value={aiForm.title}
+                  onChange={(e) => setAiForm((f) => ({ ...f, title: e.target.value }))}
+                  placeholder="Assignment title (e.g. Organic Chemistry Test)"
+                  className="w-full px-3 py-2 border rounded-lg text-sm"
+                />
+                <input
+                  required
+                  value={aiForm.topic}
+                  onChange={(e) => setAiForm((f) => ({ ...f, topic: e.target.value }))}
+                  placeholder="Topic (e.g. Alkanes, Alkenes, Alkynes)"
+                  className="w-full px-3 py-2 border rounded-lg text-sm"
+                />
+              </div>
+
+              <textarea
+                rows={3}
+                value={aiForm.description}
+                onChange={(e) => setAiForm((f) => ({ ...f, description: e.target.value }))}
+                placeholder="Additional context or instructions (optional)"
+                className="w-full px-3 py-2 border rounded-lg text-sm resize-none"
+              />
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Difficulty</label>
+                  <select
+                    value={aiForm.difficulty}
+                    onChange={(e) => setAiForm((f) => ({ ...f, difficulty: Number(e.target.value) }))}
+                    className="w-full px-3 py-2 border rounded-lg text-sm">
+                    {LEVELS.map((l) => (
+                      <option key={l} value={l}>Level {l} {l === 1 ? "(Easy)" : l === 3 ? "(Medium)" : l === 5 ? "(Hard)" : ""}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Number of Questions</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={20}
+                    value={aiForm.num_questions}
+                    onChange={(e) => setAiForm((f) => ({ ...f, num_questions: Number(e.target.value) }))}
+                    className="w-full px-3 py-2 border rounded-lg text-sm"
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={aiGenerating}
+                className="px-5 py-2.5 bg-purple-600 text-white rounded-lg text-sm font-bold hover:bg-purple-700 disabled:opacity-60 inline-flex items-center gap-2 shadow-lg shadow-purple-500/20">
+                {aiGenerating ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" /> Generating...
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="w-4 h-4" /> Generate Questions
+                  </>
+                )}
+              </button>
+            </form>
+          ) : (
+            <div className="space-y-4">
+              {/* Preview header */}
+              <div className="bg-white border rounded-2xl p-6 shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                  <div className="flex items-center gap-2">
+                    <Eye className="w-5 h-5 text-purple-500" />
+                    <h3 className="font-bold text-slate-800">Preview AI Questions</h3>
+                    <span className="text-xs bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full font-bold">
+                      {aiPreview.length} questions
+                    </span>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => setAiPreview(null)}
+                      className="px-3 py-1.5 text-sm text-slate-500 border rounded-lg hover:bg-slate-50">
+                      Back to Generator
+                    </button>
+                  </div>
+                </div>
+
+                {/* Publish settings */}
+                <div className="grid md:grid-cols-4 gap-3 p-4 bg-slate-50 rounded-xl mb-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">Title</label>
+                    <input
+                      value={aiPreviewTitle}
+                      onChange={(e) => setAiPreviewTitle(e.target.value)}
+                      className="w-full px-2 py-1.5 border rounded-lg text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">Level</label>
+                    <select
+                      value={aiPreviewLevel}
+                      onChange={(e) => setAiPreviewLevel(Number(e.target.value))}
+                      className="w-full px-2 py-1.5 border rounded-lg text-sm">
+                      {LEVELS.map((l) => (
+                        <option key={l} value={l}>Level {l}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">Deadline</label>
+                    <input
+                      type="datetime-local"
+                      value={aiPublishForm.deadline}
+                      onChange={(e) => setAiPublishForm((f) => ({ ...f, deadline: e.target.value }))}
+                      className="w-full px-2 py-1.5 border rounded-lg text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">Batch</label>
+                    <select
+                      value={aiPublishForm.class_id}
+                      onChange={(e) => setAiPublishForm((f) => ({ ...f, class_id: e.target.value }))}
+                      className="w-full px-2 py-1.5 border rounded-lg text-sm">
+                      <option value="">All Batches</option>
+                      {batches.map((b) => (
+                        <option key={b.id} value={b.id}>{b.class_name}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <button
+                  onClick={publishAI}
+                  disabled={aiPublishing || aiPreview.length === 0}
+                  className="px-5 py-2.5 bg-emerald-600 text-white rounded-lg text-sm font-bold hover:bg-emerald-700 disabled:opacity-60 inline-flex items-center gap-2 shadow-lg shadow-emerald-500/20">
+                  {aiPublishing ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" /> Publishing...
+                    </>
+                  ) : (
+                    <>
+                      <Send className="w-4 h-4" /> Publish Assignment
+                    </>
+                  )}
+                </button>
+              </div>
+
+              {/* Question cards */}
+              {aiPreview.map((q, qi) => (
+                <div key={qi} className="bg-white border rounded-2xl p-5 shadow-sm">
+                  <div className="flex items-start justify-between gap-3 mb-3">
+                    <p className="font-medium text-slate-800">
+                      <span className="text-xs text-slate-400 mr-2">Q{qi + 1}</span>
+                      {q.text}
+                    </p>
+                    <button
+                      onClick={() => removeAIQuestion(qi)}
+                      className="text-xs text-red-500 hover:text-red-700 shrink-0 px-2 py-1 border border-red-200 rounded-lg hover:bg-red-50">
+                      Remove
+                    </button>
+                  </div>
+                  <div className="space-y-1.5 ml-6">
+                    {q.options.map((opt, oi) => (
+                      <div
+                        key={oi}
+                        className={`flex items-center gap-2 text-sm px-3 py-1.5 rounded-lg ${
+                          opt.is_correct
+                            ? "bg-emerald-50 text-emerald-700 font-medium"
+                            : "text-slate-600"
+                        }`}>
+                        {opt.is_correct ? (
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+                        ) : (
+                          <span className="w-3.5 h-3.5 rounded-full border border-slate-300 inline-block" />
+                        )}
+                        {opt.option_text}
+                      </div>
+                    ))}
+                  </div>
+                  {q.marks && (
+                    <p className="text-xs text-slate-400 mt-2 ml-6">
+                      Marks: {q.marks} {q.negative_marks ? `| Negative: -${q.negative_marks}` : ""}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ─── Manual Creation Tab ────────────────────────────────────────── */}
+      {activeTab === "manual" && (
+        <>
       <div className="grid lg:grid-cols-2 gap-6">
         <form
           onSubmit={createAssignment}
@@ -572,6 +900,8 @@ export function AssignmentsModule({
             )}
           </div>
         </div>
+      )}
+        </>
       )}
     </div>
   );

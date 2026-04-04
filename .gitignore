@@ -87,3 +87,4 @@ Thumbs.db
 .LSOverride
 .Spotlight-V100
 .Trashes
+backend/seed_sample_data.py

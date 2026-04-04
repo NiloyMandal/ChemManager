@@ -18,6 +18,7 @@ import {
   Shield,
   Eye,
   EyeOff,
+  CalendarClock,
 } from "lucide-react";
 import { ParentOnly } from "@/components/auth/AuthorizedComponents";
 import ProgressChart from "@/components/parent/ProgressChart";
@@ -64,6 +65,7 @@ function getInitials(name?: string | null) {
 // ─── NAV ─────────────────────────────────────────────────────────────────────
 const NAV_ITEMS = [
   { icon: <LayoutDashboard />, label: "Overview" },
+  { icon: <CalendarClock />, label: "Schedule" },
   { icon: <CreditCard />, label: "Fees" },
   { icon: <Megaphone />, label: "Notices" },
   { icon: <Users />, label: "Book Meeting" },
@@ -505,6 +507,84 @@ function NoticesTab({ fees, announcements }: { fees: FeeRecord[]; announcements:
   );
 }
 
+// ─── Schedule Tab ──────────────────────────────────────────────────────────────
+type ScheduleEntry = {
+  id: number;
+  day: string;
+  subject: string;
+  topic: string | null;
+  time_start: string;
+  time_end: string;
+  batch: string | null;
+};
+
+const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+function ScheduleTab() {
+  const [entries, setEntries] = useState<ScheduleEntry[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    fetch("/api/backend/schedule")
+      .then((r) => (r.ok ? r.json() : []))
+      .then((d) => setEntries(Array.isArray(d) ? d : []))
+      .catch(() => setEntries([]))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const byDay = DAYS.map((day) => ({
+    day,
+    items: entries.filter((e) => e.day === day),
+  })).filter((g) => g.items.length > 0);
+
+  return (
+    <div className="space-y-6 max-w-3xl mx-auto">
+      <h2 className="text-2xl font-bold text-slate-800">Weekly Schedule</h2>
+
+      {loading ? (
+        <div className="flex items-center justify-center h-48 gap-3 text-slate-400">
+          <Loader2 className="w-6 h-6 animate-spin" />
+          <span className="text-sm">Loading schedule…</span>
+        </div>
+      ) : byDay.length === 0 ? (
+        <div className="flex flex-col items-center justify-center py-16 text-slate-400 bg-white rounded-2xl border">
+          <CalendarClock className="w-10 h-10 mb-3 opacity-40" />
+          <p className="font-medium text-slate-700">No schedule available</p>
+          <p className="text-sm mt-1">The timetable will appear once classes are scheduled.</p>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {byDay.map(({ day, items }) => (
+            <div key={day} className="bg-white rounded-2xl border shadow-sm overflow-hidden">
+              <div className="px-5 py-3 bg-slate-50 border-b">
+                <h3 className="font-bold text-slate-800">{day}</h3>
+              </div>
+              <div className="divide-y">
+                {items.map((entry) => (
+                  <div key={entry.id} className="px-5 py-3 flex items-center gap-4">
+                    <div className="text-xs font-mono text-slate-500 w-28 shrink-0">
+                      {entry.time_start} – {entry.time_end}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="font-medium text-slate-800">{entry.subject}</p>
+                      {entry.topic && <p className="text-xs text-slate-500">{entry.topic}</p>}
+                    </div>
+                    {entry.batch && (
+                      <span className="ml-auto text-xs bg-indigo-50 text-indigo-600 px-2 py-0.5 rounded-full shrink-0">
+                        {entry.batch}
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ─── Settings Tab ─────────────────────────────────────────────────────────────
 function SettingsTab() {
   const [pwModal, setPwModal] = useState(false);
@@ -786,6 +866,7 @@ export default function ParentDashboard() {
             {activeTab === "Fees" && (
               <FeesTab fees={fees} loading={feesLoading} />
             )}
+            {activeTab === "Schedule" && <ScheduleTab />}
             {activeTab === "Notices" && <NoticesTab fees={fees} announcements={announcements} />}
             {activeTab === "Book Meeting" && (
               <div className="max-w-2xl mx-auto space-y-4">

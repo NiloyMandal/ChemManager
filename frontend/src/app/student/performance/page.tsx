@@ -2,15 +2,65 @@
 
 import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
-import { AlertCircle, BarChart3, Loader2 } from "lucide-react";
+import { AlertCircle, BarChart3, BookOpen, FlaskConical, Loader2, Trophy } from "lucide-react";
 
 type PerformanceData = {
+  student_name?: string;
+  class_name?: string;
+  total_assignment_score?: number;
+  total_assignment_max_score?: number;
   assignment_average?: number;
+  total_experiment_score?: number;
+  total_experiment_max_score?: number;
   experiment_average?: number;
   overall_average?: number;
-  total_attempts?: number;
-  total_score?: number;
+  last_updated?: string | null;
 };
+
+function CircularGauge({ value, max = 100, label, color, icon }: { value: number; max?: number; label: string; color: string; icon: React.ReactNode }) {
+  const pct = max > 0 ? Math.min((value / max) * 100, 100) : 0;
+  const r = 54;
+  const circ = 2 * Math.PI * r;
+  const offset = circ - (pct / 100) * circ;
+
+  return (
+    <div className="flex flex-col items-center">
+      <div className="relative w-32 h-32">
+        <svg viewBox="0 0 128 128" className="w-full h-full -rotate-90">
+          <circle cx="64" cy="64" r={r} fill="none" stroke="#e2e8f0" strokeWidth="10" />
+          <circle
+            cx="64" cy="64" r={r} fill="none"
+            stroke={color} strokeWidth="10" strokeLinecap="round"
+            strokeDasharray={circ} strokeDashoffset={offset}
+            className="transition-all duration-700"
+          />
+        </svg>
+        <div className="absolute inset-0 flex flex-col items-center justify-center">
+          <span className="text-2xl font-bold text-slate-800">{Math.round(pct)}%</span>
+          <span className="text-xs text-slate-400">{value.toFixed(1)}</span>
+        </div>
+      </div>
+      <div className="mt-2 flex items-center gap-1.5 text-sm font-medium text-slate-600">
+        {icon} {label}
+      </div>
+    </div>
+  );
+}
+
+function ScoreBar({ label, score, maxScore, color }: { label: string; score: number; maxScore: number; color: string }) {
+  const pct = maxScore > 0 ? Math.min((score / maxScore) * 100, 100) : 0;
+  return (
+    <div className="space-y-1">
+      <div className="flex justify-between text-xs">
+        <span className="text-slate-600 font-medium">{label}</span>
+        <span className="text-slate-500">{score.toFixed(1)} / {maxScore.toFixed(1)}</span>
+      </div>
+      <div className="h-2.5 bg-slate-100 rounded-full overflow-hidden">
+        <div className="h-full rounded-full transition-all duration-700" style={{ width: `${pct}%`, backgroundColor: color }} />
+      </div>
+    </div>
+  );
+}
 
 export default function StudentPerformancePage() {
   const { status } = useSession();
@@ -57,7 +107,9 @@ export default function StudentPerformancePage() {
         <div>
           <h1 className="text-2xl font-bold text-slate-800">My Performance</h1>
           <p className="text-sm text-slate-500">
-            Assignment, experiment, and overall performance snapshot.
+            {performance?.student_name && <span className="font-medium text-slate-600">{performance.student_name}</span>}
+            {performance?.class_name && <span> · {performance.class_name}</span>}
+            {!performance?.student_name && "Assignment, experiment, and overall performance snapshot."}
           </p>
         </div>
 
@@ -73,44 +125,42 @@ export default function StudentPerformancePage() {
             <Loader2 className="w-4 h-4 animate-spin" /> Loading...
           </div>
         ) : (
-          <div className="grid md:grid-cols-3 gap-4">
-            <div className="bg-white border rounded-2xl p-5 shadow-sm">
-              <p className="text-xs text-slate-500 uppercase font-semibold">
-                Assignment Average
-              </p>
-              <p className="text-3xl font-bold text-slate-800 mt-2">
-                {assignmentAvg}
-              </p>
+          <>
+            {/* Circular gauges */}
+            <div className="bg-white border rounded-2xl p-6 shadow-sm">
+              <div className="flex flex-wrap justify-center gap-10">
+                <CircularGauge value={assignmentAvg} label="Assignments" color="#6366f1" icon={<BookOpen className="w-4 h-4" />} />
+                <CircularGauge value={experimentAvg} label="Experiments" color="#06b6d4" icon={<FlaskConical className="w-4 h-4" />} />
+                <CircularGauge value={overallAvg} label="Overall" color="#8b5cf6" icon={<Trophy className="w-4 h-4" />} />
+              </div>
             </div>
-            <div className="bg-white border rounded-2xl p-5 shadow-sm">
-              <p className="text-xs text-slate-500 uppercase font-semibold">
-                Experiment Average
-              </p>
-              <p className="text-3xl font-bold text-slate-800 mt-2">
-                {experimentAvg}
-              </p>
-            </div>
-            <div className="bg-white border rounded-2xl p-5 shadow-sm">
-              <p className="text-xs text-slate-500 uppercase font-semibold">
-                Overall Average
-              </p>
-              <p className="text-3xl font-bold text-indigo-700 mt-2">
-                {overallAvg}
-              </p>
-            </div>
-          </div>
-        )}
 
-        {!loading && performance && (
-          <div className="bg-white border rounded-2xl p-5 shadow-sm">
-            <h2 className="font-bold text-slate-800 flex items-center gap-2">
-              <BarChart3 className="w-4 h-4" /> Additional Metrics
-            </h2>
-            <div className="mt-3 text-sm text-slate-600 space-y-1">
-              <p>Total Attempts: {performance.total_attempts ?? 0}</p>
-              <p>Total Score: {performance.total_score ?? 0}</p>
+            {/* Score breakdown */}
+            <div className="bg-white border rounded-2xl p-5 shadow-sm space-y-4">
+              <h2 className="font-bold text-slate-800 flex items-center gap-2">
+                <BarChart3 className="w-4 h-4" /> Score Breakdown
+              </h2>
+              <ScoreBar
+                label="Assignments"
+                score={performance?.total_assignment_score ?? 0}
+                maxScore={performance?.total_assignment_max_score ?? 0}
+                color="#6366f1"
+              />
+              <ScoreBar
+                label="Experiments"
+                score={performance?.total_experiment_score ?? 0}
+                maxScore={performance?.total_experiment_max_score ?? 0}
+                color="#06b6d4"
+              />
             </div>
-          </div>
+
+            {/* Last updated */}
+            {performance?.last_updated && (
+              <p className="text-xs text-slate-400 text-right">
+                Last updated: {new Date(performance.last_updated).toLocaleString()}
+              </p>
+            )}
+          </>
         )}
       </div>
     </div>
