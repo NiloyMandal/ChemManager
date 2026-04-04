@@ -18,6 +18,9 @@ from schemas.assignment_schema import (
     AssignmentResponseSchema,
     QuestionCreateSchema,
     OptionCreateSchema,
+    AssignmentUpdateSchema,
+    QuestionUpdateSchema,
+    OptionUpdateSchema,
     AIGenerateAssignmentSchema,
     AIPublishAssignmentSchema
 )
@@ -143,8 +146,11 @@ publish_ai_model = assignment_ns.model("PublishAIAssignment", {
 
 assignment_create_schema = AssignmentCreateSchema()
 assignment_response_schema = AssignmentResponseSchema()
+assignment_update_schema = AssignmentUpdateSchema()
 question_create_schema = QuestionCreateSchema()
+question_update_schema = QuestionUpdateSchema()
 option_create_schema = OptionCreateSchema()
+option_update_schema = OptionUpdateSchema()
 ai_generate_schema = AIGenerateAssignmentSchema()
 ai_publish_schema = AIPublishAssignmentSchema()
 
@@ -302,6 +308,42 @@ class GetAssignmentAPI(Resource):
                 result["previous_percentage"] = latest.percentage
 
         return result, 200
+
+    @assignment_ns.response(200, "Assignment updated")
+    @assignment_ns.response(404, "Assignment not found")
+    @jwt_required()
+    def put(self, assignment_id):
+        if get_jwt().get("role") != "teacher":
+            assignment_ns.abort(403, "Only tutor allowed")
+
+        assignment = db.session.get(Assignment, assignment_id)
+        if not assignment:
+            assignment_ns.abort(404, "Assignment not found")
+
+        data = assignment_update_schema.load(request.get_json())
+        if not data:
+            assignment_ns.abort(400, "No fields to update")
+
+        for key, value in data.items():
+            setattr(assignment, key, value)
+
+        db.session.commit()
+        return {"message": "Assignment updated"}, 200
+
+    @assignment_ns.response(200, "Assignment deleted")
+    @assignment_ns.response(404, "Assignment not found")
+    @jwt_required()
+    def delete(self, assignment_id):
+        if get_jwt().get("role") != "teacher":
+            assignment_ns.abort(403, "Only tutor allowed")
+
+        assignment = db.session.get(Assignment, assignment_id)
+        if not assignment:
+            assignment_ns.abort(404, "Assignment not found")
+
+        db.session.delete(assignment)
+        db.session.commit()
+        return {"message": "Assignment deleted"}, 200
 
 
 # =====================================================
@@ -765,4 +807,92 @@ class PublishAIAssignmentAPI(Resource):
             db.session.rollback()
             logging.exception("Error while publishing AI assignment")
             assignment_ns.abort(500, "Failed to publish AI assignment")
+
+
+# =====================================================
+#   Tutor Edit / Delete Question
+# =====================================================
+
+@assignment_ns.route("/<int:assignment_id>/question/<int:question_id>")
+class EditDeleteQuestionAPI(Resource):
+
+    @assignment_ns.response(200, "Question updated")
+    @assignment_ns.response(404, "Question not found")
+    @jwt_required()
+    def put(self, assignment_id, question_id):
+        if get_jwt().get("role") != "teacher":
+            assignment_ns.abort(403, "Only tutor allowed")
+
+        question = db.session.get(Question, question_id)
+        if not question or question.assignment_id != assignment_id:
+            assignment_ns.abort(404, "Question not found")
+
+        data = question_update_schema.load(request.get_json())
+        if not data:
+            assignment_ns.abort(400, "No fields to update")
+
+        for key, value in data.items():
+            setattr(question, key, value)
+
+        db.session.commit()
+        return {"message": "Question updated"}, 200
+
+    @assignment_ns.response(200, "Question deleted")
+    @assignment_ns.response(404, "Question not found")
+    @jwt_required()
+    def delete(self, assignment_id, question_id):
+        if get_jwt().get("role") != "teacher":
+            assignment_ns.abort(403, "Only tutor allowed")
+
+        question = db.session.get(Question, question_id)
+        if not question or question.assignment_id != assignment_id:
+            assignment_ns.abort(404, "Question not found")
+
+        db.session.delete(question)
+        db.session.commit()
+        return {"message": "Question deleted"}, 200
+
+
+# =====================================================
+#   Tutor Edit / Delete Option
+# =====================================================
+
+@assignment_ns.route("/question/<int:question_id>/option/<int:option_id>")
+class EditDeleteOptionAPI(Resource):
+
+    @assignment_ns.response(200, "Option updated")
+    @assignment_ns.response(404, "Option not found")
+    @jwt_required()
+    def put(self, question_id, option_id):
+        if get_jwt().get("role") != "teacher":
+            assignment_ns.abort(403, "Only tutor allowed")
+
+        option = db.session.get(AnswerOption, option_id)
+        if not option or option.question_id != question_id:
+            assignment_ns.abort(404, "Option not found")
+
+        data = option_update_schema.load(request.get_json())
+        if not data:
+            assignment_ns.abort(400, "No fields to update")
+
+        for key, value in data.items():
+            setattr(option, key, value)
+
+        db.session.commit()
+        return {"message": "Option updated"}, 200
+
+    @assignment_ns.response(200, "Option deleted")
+    @assignment_ns.response(404, "Option not found")
+    @jwt_required()
+    def delete(self, question_id, option_id):
+        if get_jwt().get("role") != "teacher":
+            assignment_ns.abort(403, "Only tutor allowed")
+
+        option = db.session.get(AnswerOption, option_id)
+        if not option or option.question_id != question_id:
+            assignment_ns.abort(404, "Option not found")
+
+        db.session.delete(option)
+        db.session.commit()
+        return {"message": "Option deleted"}, 200
 

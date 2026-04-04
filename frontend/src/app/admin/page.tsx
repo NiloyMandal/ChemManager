@@ -18,6 +18,7 @@ import {
   Cuboid,
   ClipboardList,
   FlaskConical,
+  Beaker,
 } from "lucide-react";
 
 import { Student, FeeRecord, BackendFee, Batch } from "./types";
@@ -36,6 +37,7 @@ import { ModelsModule } from "./ModelsModule";
 import { AssignmentsModule } from "./AssignmentsModule";
 import { BatchesModule } from "./CoachingModule";
 import { LabModule } from "./LabModule";
+import { ExperimentsModule } from "./ExperimentsModule";
 import { useKeyboardShortcuts } from "./useKeyboardShortcuts";
 
 const NAV_ITEMS = [
@@ -44,6 +46,7 @@ const NAV_ITEMS = [
   { icon: <ClipboardList />, label: "Assignments" },
   { icon: <CalendarClock />, label: "Batches" },
   { icon: <FlaskConical />, label: "Lab" },
+  { icon: <Beaker />, label: "Experiments" },
   { icon: <Calendar />, label: "Schedule" },
   { icon: <ClipboardCheck />, label: "Attendance" },
   { icon: <CreditCard />, label: "Fee Manager" },
@@ -417,6 +420,9 @@ export default function AdminDashboard() {
                 )}
                 {activeTab === "Lab" && (
                   <LabModule showToast={showToast} />
+                )}
+                {activeTab === "Experiments" && (
+                  <ExperimentsModule showToast={showToast} />
                 )}
                 {activeTab === "Schedule" && (
                   <ScheduleModule
