@@ -1,4 +1,4 @@
-"""Tests for the /api/performance endpoint."""
+
 
 import json
 import pytest
@@ -13,7 +13,6 @@ def _post_json(client, url, data, token=None):
 
 def _get(client, url, token):
     return client.get(url, headers={"Authorization": f"Bearer {token}"})
-
 
 # ── Get Performance Tests ───────────────────────────────────────────
 
