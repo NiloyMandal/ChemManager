@@ -4,9 +4,8 @@ info:
   version: 1.0.0
   description: |
     --------------------------------
-    Feature: Announcement
-
-    User Story:
+    Announcement Module
+  
     Announcement service for creating and viewing notices for batches and global users.
     Teachers can create and delete announcements; students, parents, and tutors can view announcements
     scoped to their batch or globally.
@@ -17,10 +16,9 @@ info:
     - DELETE /api/announcements/{ann_id} → Delete an announcement
 
     --------------------------------
-    Feature: Assignments
+    Assignments Module
 
-    User Story:
-    User Story: As a student, I want access to assignments organized into Levels 1–5 (easy to advanced) within the learning portal,
+    Secondary User Story 1 : As a student, I want access to assignments organized into Levels 1–5 (easy to advanced) within the learning portal,
     so that I can progressively improve my understanding and prepare for competitive exams.
 
     This YAML documents the backend assignment feature implemented by:
@@ -39,10 +37,9 @@ info:
     - POST /api/assignments/submit → Submit answers for an assignment
 
     --------------------------------
-    Feature: Attendance
+    Attendance Module
 
-    User Story:
-    User Story: As a tutor managing a large student cohort, I want a digital attendance system that automatically records attendance,
+    Primary User Story 1: As a tutor managing a large student cohort, I want a digital attendance system that automatically records attendance,
     so that I can efficiently track participation.
 
     This YAML documents the backend attendance feature implemented by:
@@ -63,9 +60,8 @@ info:
     - GET /api/attendance/children-calendar → Get attendance calendars for all children of a parent
 
     --------------------------------
-    Feature: Auth
+    Authentication Module
 
-    User Story:
     Authentication endpoints for user registration and login.
     Public routes are available for new users to register and existing users to obtain JWT tokens.
 
@@ -74,10 +70,9 @@ info:
     - POST /api/auth/register → Register a new student or parent user
 
     --------------------------------
-    Feature: Coaching
+    Coaching Module
 
-    User Story:
-    User Story: As a student who travels long distances, I want remote access to live or recorded coaching sessions and study materials,
+    Secondary User Story 2: As a student who travels long distances, I want remote access to live or recorded coaching sessions and study materials,
     so that I can continue learning without commuting fatigue.
 
     This YAML documents the backend coaching session feature implemented by:
@@ -93,10 +88,9 @@ info:
     - GET /api/coaching/stats → Retrieve batch student distribution statistics for coaching classes
 
     --------------------------------
-    Feature: Doubts
+    Doubts Module
 
-    User Story:
-    User Story: As a student, I want a digital doubt-clearing platform where my questions are answered within 24 hours,
+    Secondary User Story 3: As a student, I want a digital doubt-clearing platform where my questions are answered within 24 hours,
     so that I do not accumulate unresolved concepts.
 
     This YAML documents the backend doubt-clearing feature implemented by:
@@ -111,10 +105,9 @@ info:
     - GET /api/doubts/my → Retrieve doubts submitted by the current student
 
     --------------------------------
-    Feature: Virtual Lab
+    Virtual Lab Module
 
-    User Story:
-    Primary User Story 3: As a chemistry tutor, I want access to virtual laboratory simulations of restricted experiments,
+    Primary User Story 3 : As a chemistry tutor, I want access to virtual laboratory simulations of restricted experiments,
     so that I can demonstrate practical concepts that cannot be performed in a physical lab.
 
     Secondary User Story 5: As a student preparing for board exams, I want scheduled practical simulation sessions in the lab,
@@ -139,10 +132,9 @@ info:
     - DELETE /api/simulation/reactions/{reaction_id} → Delete a reaction rule from the virtual lab
 
     --------------------------------
-    Feature: Fees
+    Fees Module
 
-    User Story:
-    User Story: As a tutor, I want a centralized digital fee management system,
+    Primary User Story 2: As a tutor, I want a centralized digital fee management system,
     so that I can track payments, identify pending dues, and maintain accurate financial records.
 
     This YAML documents the backend fee management feature implemented by:
@@ -160,10 +152,9 @@ info:
     - GET /api/fees/summary → Retrieve financial summary metrics for fees
 
     --------------------------------
-    Feature: Meetings
+    Meetings Module
 
-    User Story:
-    Primary User Story 5: As a tutor, I want an integrated parent communication system,
+    Primary User Story 5 : As a tutor, I want an integrated parent communication system,
     so that I can share updates on student performance and address concerns efficiently.
 
     Secondary User Story 4: As a student, I want scheduled 15-minute one-on-one mentorship sessions every two weeks,
@@ -189,10 +180,9 @@ info:
     - PUT /api/meetings/{meeting_id}/notes → Add or update notes for a meeting
 
     --------------------------------
-    Feature: 3D Visualization
+    3D Visualization Module
 
-    User Story:
-    User Story: As a tutor, I want to use 3D animated visualizations during lectures,
+    Primary User Story 4 : As a tutor, I want to use 3D animated visualizations during lectures,
     so that I can clearly explain complex chemical structures and abstract concepts.
 
     This YAML documents the backend 3D model visualization feature implemented by:
@@ -207,10 +197,9 @@ info:
     - DELETE /api/models/{model_id} → Delete a 3D model from the system
 
     --------------------------------
-    Feature: Performance
+    Performance Module
 
-    User Story:
-    User Story: As a parent, I want to access a personalized performance dashboard showing my child’s strengths,
+    Tertiary User Story 1 : As a parent, I want to access a personalized performance dashboard showing my child’s strengths,
     weaknesses, and subject-wise progress, so that I can understand their academic development and support improvement.
 
     This YAML documents the backend performance dashboard feature implemented by:
@@ -222,9 +211,8 @@ info:
     - GET /api/performance → Retrieve performance data for the current student or the parent’s children
 
     --------------------------------
-    Feature: Schedule
+    Schedule Module
 
-    User Story:
     Weekly schedule endpoints for tutors, students, and parents.
     Tutors may create, update, and delete schedule entries; learners may view the appropriate schedule
     based on their batch membership.
@@ -236,9 +224,8 @@ info:
     - DELETE /api/schedule/{entry_id} → Delete a schedule entry
 
     --------------------------------
-    Feature: Student Management
+    Student Management Module
 
-    User Story:
     Student management endpoints for teacher administrators.
     Teachers may view all students, fetch individual student details, update student records,
     and list parent contacts.
@@ -250,10 +237,9 @@ info:
     - GET /api/students/parents → List all parent contacts
 
     --------------------------------
-    Feature: Study Planner
+    Study Planner Module
 
-    User Story:
-    User Story: As a student with heavy workload, I want a weekly study planner that can be used to break assignments into daily tasks,
+    Secondary User Story 6 : As a student with heavy workload, I want a weekly study planner that can be used to break assignments into daily tasks,
     so that I can manage my time effectively.
 
     This YAML documents the backend weekly study planner feature implemented by:
