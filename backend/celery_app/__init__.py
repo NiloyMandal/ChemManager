@@ -1,15 +1,16 @@
 """Celery integration package for background task processing."""
 
-from app import create_app   # make sure this exists
-from celery_app.celery_factory import celery_init_app
+from .celery_factory import celery_init_app
 
-# Create Flask app
-flask_app = create_app()
+celery = None
 
-# Initialize Celery
-celery = celery_init_app(flask_app)
+def init_celery(app):
+    global celery
+    if celery is None:
+        celery = celery_init_app(app)
+        # Import tasks after Celery is initialized so they are registered properly.
+        from . import celery_tasks  # noqa: F401
+    return celery
 
-# IMPORTANT: import tasks so they register
-from . import celery_tasks  # noqa
 
-__all__ = ["celery"]
+__all__ = ["celery", "init_celery"]

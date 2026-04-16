@@ -4,6 +4,7 @@ from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 from sqlalchemy import func
 
 from extensions import db
+from utils.datetime_utils import ensure_utc
 from models import Fee, Payment, User
 from models.user import Role
 from schemas.fee_schema import (
@@ -146,7 +147,7 @@ class CreateFeeAPI(Resource):
             student_id=data["student_id"],
             total_amount=data["total_amount"],
             paid_amount=0,
-            due_date=data.get("due_date"),
+            due_date=ensure_utc(data.get("due_date")),
             status="unpaid"
         )
 

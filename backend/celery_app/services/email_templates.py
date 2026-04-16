@@ -1,6 +1,8 @@
+from utils.datetime_utils import to_ist
+
 def assignment_email_template(assignment, student):
     class_name = assignment.class_name or "General"
-    deadline_text = assignment.deadline.isoformat() if assignment.deadline else "No deadline set"
+    deadline_text = to_ist(assignment.deadline) if assignment.deadline else "No deadline set"
     return f"""
     <html>
       <body>
@@ -51,7 +53,7 @@ def announcement_template(announcement, student):
 
 def meeting_template(meeting, user):
     counterpart = meeting.participant.name if user.id == meeting.organizer_id else meeting.organizer.name
-    scheduled_at = meeting.scheduled_at.isoformat() if meeting.scheduled_at else "Not scheduled"
+    scheduled_at = to_ist(meeting.scheduled_at) if meeting.scheduled_at else "Not scheduled"
     return f"""
     <html>
       <body>
@@ -71,7 +73,7 @@ def meeting_template(meeting, user):
 
 
 def class_schedule_template(coaching_class, student):
-    scheduled_at = coaching_class.scheduled_datetime.isoformat() if coaching_class.scheduled_datetime else "TBD"
+    scheduled_at = to_ist(coaching_class.scheduled_datetime) if coaching_class.scheduled_datetime else "TBD"
     return f"""
     <html>
       <body>

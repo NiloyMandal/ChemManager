@@ -10,13 +10,14 @@ from extensions import db
 from models import Meeting, User
 from celery_app.celery_tasks import send_meeting_notification_email
 from models.meeting import TutorAvailability
+from utils.datetime_utils import ensure_utc, to_ist
 
 
 def _parse_dt(value):
-    """Parse an ISO-format string into a datetime object."""
+    """Parse an ISO-format string into a UTC-aware datetime object."""
     if isinstance(value, datetime):
-        return value
-    return datetime.fromisoformat(str(value))
+        return ensure_utc(value)
+    return ensure_utc(datetime.fromisoformat(str(value)))
 from schemas.meeting_schema import (
     CreateMeetingSchema,
     MeetingSchema,
@@ -145,8 +146,8 @@ class CreateAvailabilityAPI(Resource):
 
         slot = TutorAvailability(
             tutor_id=int(get_jwt_identity()),
-            available_from=data["available_from"],
-            available_to=data["available_to"]
+            available_from=ensure_utc(data["available_from"]),
+            available_to=ensure_utc(data["available_to"])
         )
 
         db.session.add(slot)
@@ -176,8 +177,8 @@ class ListAvailabilityAPI(Resource):
                 "id": s.id,
                 "tutor_id": s.tutor_id,
                 "tutor_name": s.tutor.name if s.tutor else "Unknown",
-                "available_from": s.available_from.isoformat() if s.available_from else None,
-                "available_to": s.available_to.isoformat() if s.available_to else None
+                "available_from": to_ist(s.available_from) if s.available_from else None,
+                "available_to": to_ist(s.available_to) if s.available_to else None
             })
 
         return {"available_slots": result}, 200
@@ -220,7 +221,7 @@ class BookMeetingAPI(Resource):
 
         meeting = Meeting(
             meeting_name=meeting_name,
-            scheduled_at=slot.available_from,
+            scheduled_at=ensure_utc(slot.available_from),
             duration_minutes=duration,
             meeting_link=meeting_link,
             organizer_id=int(get_jwt_identity()),
@@ -323,7 +324,7 @@ class MyMeetingsAPI(Resource):
             result.append({
                 "id": m.id,
                 "meeting_name": m.meeting_name,
-                "scheduled_at": m.scheduled_at.isoformat() if m.scheduled_at else None,
+                "scheduled_at": to_ist(m.scheduled_at) if m.scheduled_at else None,
                 "duration_minutes": m.duration_minutes,
                 "status": m.status,
                 "meeting_link": m.meeting_link,

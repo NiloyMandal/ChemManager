@@ -10,6 +10,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import selectinload
 
 from extensions import db
+from utils.datetime_utils import to_ist_iso
 
 # BUG-014 fix: Per-student rate limiting to prevent class-wide DoS lockout.
 # Stored in app.extensions to be scoped per app instance (test-safe).
@@ -181,10 +182,10 @@ class ActiveSessionAPI(Resource):
             "active_session": {
                 "session_id": active.id,
                 "otp": active.otp,
-                "expiry_time": active.expiry_time.isoformat() if active.expiry_time else None,
+                "expiry_time": to_ist_iso(active.expiry_time) if active.expiry_time else None,
                 "class_id": active.class_id,
                 "class_name": cc.class_name if cc else "",
-                "start_time": active.start_time.isoformat() if active.start_time else None,
+                "start_time": to_ist_iso(active.start_time) if active.start_time else None,
             }
         }, 200
 

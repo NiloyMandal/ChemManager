@@ -8,6 +8,7 @@ from extensions import db
 from models import CoachingClass
 from celery_app.celery_tasks import send_class_schedule_email
 from models.user import User
+from utils.datetime_utils import ensure_utc, to_ist_iso
 from schemas.coaching_schema import (
     CoachingClassCreateSchema,
     CoachingClassResponseSchema
@@ -78,7 +79,7 @@ class CreateCoachingClassAPI(Resource):
         session = CoachingClass(
             class_name=data["class_name"],
             session_link=data.get("session_link"),
-            scheduled_datetime=data.get("scheduled_datetime")
+            scheduled_datetime=ensure_utc(data.get("scheduled_datetime")),
         )
 
         db.session.add(session)
@@ -86,6 +87,20 @@ class CreateCoachingClassAPI(Resource):
 
         send_class_schedule_email.delay(session.id)
         return session, 201
+
+
+# =====================================================
+#   Helper
+# =====================================================
+
+def _serialize_class(session):
+    return {
+        "id": session.id,
+        "class_name": session.class_name,
+        "session_link": session.session_link,
+        "scheduled_datetime": to_ist_iso(session.scheduled_datetime) if session.scheduled_datetime else None,
+        "created_at": to_ist_iso(session.created_at) if session.created_at else None,
+    }
 
 
 # =====================================================
@@ -122,7 +137,7 @@ class ListCoachingClassesAPI(Resource):
                 CoachingClass.scheduled_datetime.desc()
             ).all()
 
-        return {"sessions": sessions}, 200
+        return {"sessions": [_serialize_class(s) for s in sessions]}, 200
 
 
 # =====================================================
@@ -142,7 +157,7 @@ class GetCoachingClassAPI(Resource):
         if not session:
             coaching_ns.abort(404, "Session not found")
 
-        return session, 200
+        return _serialize_class(session), 200
 
     @coaching_ns.marshal_with(message_response_model)
     @coaching_ns.response(403, "Only tutor allowed")
