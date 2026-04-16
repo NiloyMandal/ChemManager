@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 
 from extensions import db
 from models import Doubt
+from celery_app.celery_tasks import send_doubt_reply_email
 from schemas.doubt_schema import (
     DoubtCreateSchema,
     DoubtReplySchema,
@@ -138,6 +139,7 @@ class ReplyDoubtAPI(Resource):
 
         db.session.commit()
 
+        send_doubt_reply_email.delay(doubt.id)
         return doubt, 200
 
 

@@ -13,6 +13,7 @@ from models import Assignment, Question, AnswerOption, AssignmentAttempt, Perfor
 from models.user import User
 from sqlalchemy import func
 from sqlalchemy.orm import selectinload
+from celery_app.celery_tasks import send_assignment_notification_email
 from schemas.assignment_schema import (
     AssignmentCreateSchema,
     AssignmentResponseSchema,
@@ -179,6 +180,7 @@ class CreateAssignmentAPI(Resource):
         db.session.add(assignment)
         db.session.commit()
 
+        send_assignment_notification_email.delay(assignment.id)
         return assignment, 201
 
 

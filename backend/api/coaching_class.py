@@ -6,6 +6,7 @@ from sqlalchemy.orm import selectinload
 
 from extensions import db
 from models import CoachingClass
+from celery_app.celery_tasks import send_class_schedule_email
 from models.user import User
 from schemas.coaching_schema import (
     CoachingClassCreateSchema,
@@ -83,6 +84,7 @@ class CreateCoachingClassAPI(Resource):
         db.session.add(session)
         db.session.commit()
 
+        send_class_schedule_email.delay(session.id)
         return session, 201
 
 

@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 
 from extensions import db
 from models import Meeting, User
+from celery_app.celery_tasks import send_meeting_notification_email
 from models.meeting import TutorAvailability
 
 
@@ -232,6 +233,7 @@ class BookMeetingAPI(Resource):
         db.session.add(meeting)
         db.session.commit()
 
+        send_meeting_notification_email.delay(meeting.id)
         return {"message": "Meeting booked successfully"}, 201
 
 
@@ -281,6 +283,7 @@ class CreateMeetingAPI(Resource):
         db.session.add(meeting)
         db.session.commit()
 
+        send_meeting_notification_email.delay(meeting.id)
         return {"message": "Meeting created successfully"}, 201
 
 

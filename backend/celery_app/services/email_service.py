@@ -3,8 +3,12 @@
 import os
 import smtplib
 import logging
+from datetime import datetime, timezone
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
+
+from extensions import db
+from models import EmailLog
 
 logger = logging.getLogger(__name__)
 
@@ -33,4 +37,33 @@ def send_email(to: str, subject: str, html_content: str):
         logger.info(f"[EMAIL SENT] → {to}")
     except Exception as e:
         logger.error(f"[EMAIL FAILED] → {to} | Error: {e}")
+        raise
+
+
+def send_email_with_log(to: str, subject: str, html_content: str, related_type: str, related_id: int):
+    log_entry = EmailLog(
+        recipient_email=to,
+        subject=subject,
+        status="pending",
+        related_type=related_type,
+        related_id=related_id,
+    )
+    db.session.add(log_entry)
+    db.session.commit()
+
+    try:
+        send_email(to, subject, html_content)
+        log_entry.status = "sent"
+        log_entry.sent_at = datetime.now(timezone.utc)
+        db.session.commit()
+        logger.info(
+            f"[EMAIL LOGGED SENT] → {to} | related={related_type}:{related_id}"
+        )
+    except Exception as exc:
+        log_entry.status = "failed"
+        log_entry.error_message = str(exc)
+        db.session.commit()
+        logger.error(
+            f"[EMAIL LOGGED FAILED] → {to} | related={related_type}:{related_id} | Error: {exc}"
+        )
         raise

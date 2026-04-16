@@ -5,6 +5,7 @@ from sqlalchemy.orm import selectinload
 
 from extensions import db
 from models import Announcement, User, CoachingClass
+from celery_app.celery_tasks import send_announcement_emails
 from schemas.announcement_schema import (
     AnnouncementCreateSchema,
     AnnouncementResponseSchema,
@@ -160,6 +161,7 @@ class AnnouncementListAPI(Resource):
         db.session.add(ann)
         db.session.commit()
 
+        send_announcement_emails.delay(ann.id)
         return _serialize(ann), 201
 
 
