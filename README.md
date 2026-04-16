@@ -28,6 +28,8 @@ A full-stack chemistry learning platform built with **Next.js** (frontend) and *
 | Frontend   | Next.js 14, React 18, TypeScript, Tailwind CSS |
 | 3D/Viz     | Three.js, React Three Fiber, Recharts          |
 | Auth       | NextAuth.js v5 (beta)                          |
+| State      | Zustand, Zod (validation)                      |
+| Animation  | Framer Motion                                  |
 | Backend    | Flask, Flask-RESTX, Flask-JWT-Extended         |
 | Database   | PostgreSQL (prod) / SQLite (local dev)         |
 | ORM        | SQLAlchemy + Flask-Migrate                     |
@@ -54,15 +56,15 @@ A full-stack chemistry learning platform built with **Next.js** (frontend) and *
 ```
 SE-Project-Jan-2026/
 ├── backend/                    # Flask REST API
-│   ├── api/                    # Route handlers
+│   ├── api/                    # Route handlers (15 namespaces)
 │   │   ├── auth.py             # Authentication (login, register)
 │   │   ├── task.py             # AI study planner endpoints
 │   │   ├── assignment.py       # Assignment management
-│   │   ├── attendance.py       # Attendance tracking
+│   │   ├── attendance.py       # OTP-based attendance tracking
 │   │   ├── coaching_class.py   # Coaching class management
 │   │   ├── doubt.py            # Doubt forum
-│   │   ├── experiment.py       # Chemistry experiments
-│   │   ├── fee.py              # Fee management
+│   │   ├── experiment.py       # Virtual chemistry lab
+│   │   ├── fee.py              # Fee & payment management
 │   │   ├── meeting.py          # Meeting scheduler
 │   │   ├── model3d.py          # 3D model metadata
 │   │   ├── performance.py      # Performance analytics
@@ -74,12 +76,19 @@ SE-Project-Jan-2026/
 │   ├── schemas/                # Marshmallow validation schemas
 │   ├── services/
 │   │   └── genai_service.py    # AI Pipe / Gemini integration
+│   ├── celery_app/             # Async task queue (optional)
+│   │   ├── celery_factory.py   # Celery app factory
+│   │   ├── celery_schedule.py  # Periodic task schedule
+│   │   └── celery_tasks.py     # Background tasks (fee reminders, reports)
+│   ├── migrations/             # Alembic database migrations
 │   ├── tests/                  # Pytest test suite
 │   ├── app.py                  # App factory + error handlers
 │   ├── config.py               # Configuration
 │   ├── extensions.py           # Flask extensions (db, jwt)
-│   ├── create_initial_data.py  # DB seed script
-│   └── req.txt                 # Python dependencies
+│   ├── create_initial_data.py  # DB seed script (roles + demo users)
+│   ├── seed_sample_data.py     # Extended sample data (optional)
+│   ├── req.txt                 # Python dependencies
+│   └── requirements-dev.txt    # Dev/test dependencies
 ├── frontend/                   # Next.js application
 │   ├── src/
 │   │   ├── app/                # App Router pages
@@ -134,8 +143,12 @@ EOF
 # Seed the database with initial roles & user accounts
 python create_initial_data.py
 
+# Optional: load extended sample data (students, attendance, questions, etc.)
+# python seed_sample_data.py
+
 # Start the Flask server (runs on http://127.0.0.1:5000)
 flask --app app run --debug
+# Swagger UI available at http://127.0.0.1:5000/api/docs
 ```
 
 ---
@@ -217,13 +230,15 @@ Student fills form (subjects, priorities, available hours, weak areas)
 
 ### Frontend
 
-| Command         | Description            |
-| --------------- | ---------------------- |
-| `npm run dev`   | Start dev server       |
-| `npm run build` | Production build       |
-| `npm run start` | Serve production build |
-| `npm run lint`  | Run ESLint             |
-| `npm run test`  | Run Vitest tests       |
+| Command                 | Description             |
+| ----------------------- | ----------------------- |
+| `npm run dev`           | Start dev server        |
+| `npm run build`         | Production build        |
+| `npm run start`         | Serve production build  |
+| `npm run lint`          | Run ESLint              |
+| `npm test`              | Run Vitest tests        |
+| `npm run test:watch`    | Run tests in watch mode |
+| `npm run test:coverage` | Tests with coverage     |
 
 ### Backend
 
@@ -232,6 +247,7 @@ Student fills form (subjects, priorities, available hours, weak areas)
 | `flask --app app run --debug`   | Start dev server with hot reload |
 | `python create_initial_data.py` | Seed database with initial data  |
 | `pytest`                        | Run test suite                   |
+| `pytest -v --cov`               | Tests with coverage report       |
 
 ---
 

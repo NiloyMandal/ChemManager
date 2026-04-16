@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
+import dynamic from "next/dynamic";
 import {
   Cuboid,
   Plus,
@@ -9,8 +10,20 @@ import {
   AlertCircle,
   ExternalLink,
   FlaskConical,
+  Eye,
+  X,
 } from "lucide-react";
 import { Modal } from "@/components/admin/Modals";
+import type { APIMolecule } from "@/components/MoleculeViewer";
+
+const MoleculeViewer = dynamic(() => import("@/components/MoleculeViewer"), {
+  ssr: false,
+  loading: () => (
+    <div className="flex items-center justify-center h-[500px] text-slate-400 gap-2">
+      <Loader2 className="w-5 h-5 animate-spin" /> Loading 3D Viewer…
+    </div>
+  ),
+});
 
 type Model3D = {
   id: number;
@@ -44,6 +57,7 @@ export function ModelsModule({
     bonds_json: "",
   });
   const [jsonError, setJsonError] = useState<string | null>(null);
+  const [previewModel, setPreviewModel] = useState<Model3D | null>(null);
 
   const fetchModels = useCallback(async () => {
     setLoading(true);
@@ -207,6 +221,15 @@ export function ModelsModule({
                 </div>
               )}
 
+              {m.atoms_data && m.atoms_data.length > 0 && (
+                <button
+                  onClick={() => setPreviewModel(m)}
+                  className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 text-indigo-600 hover:bg-indigo-100 rounded-lg text-xs font-medium transition">
+                  <Eye className="w-3.5 h-3.5" />
+                  Preview 3D
+                </button>
+              )}
+
               {m.file_url && (
                 <a
                   href={m.file_url}
@@ -358,6 +381,40 @@ export function ModelsModule({
           </div>
         </form>
       </Modal>
+
+      {/* 3D Preview Modal */}
+      {previewModel && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+          <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-6xl mx-4 overflow-hidden">
+            <div className="flex items-center justify-between px-6 py-4 border-b">
+              <div>
+                <h3 className="text-lg font-bold text-slate-800">{previewModel.name}</h3>
+                {previewModel.formula && (
+                  <p className="text-sm text-slate-500">{previewModel.formula}</p>
+                )}
+              </div>
+              <button
+                onClick={() => setPreviewModel(null)}
+                className="p-2 hover:bg-slate-100 rounded-lg transition">
+                <X className="w-5 h-5 text-slate-500" />
+              </button>
+            </div>
+            <div className="h-[75vh]">
+              <MoleculeViewer
+                molecules={[
+                  {
+                    id: previewModel.id,
+                    name: previewModel.name,
+                    formula: previewModel.formula,
+                    atoms_data: previewModel.atoms_data,
+                    bonds_data: previewModel.bonds_data,
+                  } as APIMolecule,
+                ]}
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

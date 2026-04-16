@@ -11,6 +11,10 @@ import {
   CheckCircle2,
   Eye,
   Send,
+  Pencil,
+  Trash2,
+  Check,
+  X,
 } from "lucide-react";
 
 type AssignmentSummary = {
@@ -97,6 +101,14 @@ export function AssignmentsModule({
     class_id: "" as string | number,
   });
   const [aiPublishing, setAiPublishing] = useState(false);
+
+  // ─── Editing State ──────────────────────────────────────────────────────
+  const [editingAssignment, setEditingAssignment] = useState<{ title: string; level: number } | null>(null);
+  const [editingQuestionId, setEditingQuestionId] = useState<number | null>(null);
+  const [editingQuestionText, setEditingQuestionText] = useState("");
+  const [editingOptionId, setEditingOptionId] = useState<number | null>(null);
+  const [editingOptionText, setEditingOptionText] = useState("");
+  const [editingOptionCorrect, setEditingOptionCorrect] = useState(false);
 
   const loadAssignments = useCallback(
     async (level: number) => {
@@ -351,6 +363,119 @@ export function AssignmentsModule({
 
   const removeAIQuestion = (index: number) => {
     setAiPreview((prev) => prev ? prev.filter((_, i) => i !== index) : null);
+  };
+
+  // ─── Edit / Delete Handlers ──────────────────────────────────────────────
+
+  const deleteAssignment = async (id: number) => {
+    if (!confirm("Delete this assignment and all its questions?")) return;
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/backend/assignments/${id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error("Failed to delete");
+      showToast("✅ Assignment deleted");
+      if (activeAssignment?.id === id) {
+        setActiveAssignment(null);
+        setAttempts([]);
+      }
+      await loadAssignments(levelFilter);
+    } catch {
+      showToast("❌ Failed to delete assignment");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const saveAssignmentEdit = async () => {
+    if (!activeAssignment || !editingAssignment) return;
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/backend/assignments/${activeAssignment.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(editingAssignment),
+      });
+      if (!res.ok) throw new Error("Failed to update");
+      showToast("✅ Assignment updated");
+      setEditingAssignment(null);
+      await openAssignment(activeAssignment.id);
+      await loadAssignments(levelFilter);
+    } catch {
+      showToast("❌ Failed to update assignment");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const deleteQuestion = async (assignmentId: number, questionId: number) => {
+    if (!confirm("Delete this question and all its options?")) return;
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/backend/assignments/${assignmentId}/question/${questionId}`, { method: "DELETE" });
+      if (!res.ok) throw new Error("Failed to delete");
+      showToast("✅ Question deleted");
+      await openAssignment(assignmentId);
+    } catch {
+      showToast("❌ Failed to delete question");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const saveQuestionEdit = async (assignmentId: number, questionId: number) => {
+    if (!editingQuestionText.trim()) return;
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/backend/assignments/${assignmentId}/question/${questionId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: editingQuestionText.trim() }),
+      });
+      if (!res.ok) throw new Error("Failed to update");
+      showToast("✅ Question updated");
+      setEditingQuestionId(null);
+      await openAssignment(assignmentId);
+    } catch {
+      showToast("❌ Failed to update question");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const deleteOption = async (questionId: number, optionId: number) => {
+    if (!activeAssignment) return;
+    if (!confirm("Delete this option?")) return;
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/backend/assignments/question/${questionId}/option/${optionId}`, { method: "DELETE" });
+      if (!res.ok) throw new Error("Failed to delete");
+      showToast("✅ Option deleted");
+      await openAssignment(activeAssignment.id);
+    } catch {
+      showToast("❌ Failed to delete option");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const saveOptionEdit = async (questionId: number, optionId: number) => {
+    if (!activeAssignment || !editingOptionText.trim()) return;
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/backend/assignments/question/${questionId}/option/${optionId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ option_text: editingOptionText.trim(), is_correct: editingOptionCorrect }),
+      });
+      if (!res.ok) throw new Error("Failed to update");
+      showToast("✅ Option updated");
+      setEditingOptionId(null);
+      await openAssignment(activeAssignment.id);
+    } catch {
+      showToast("❌ Failed to update option");
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -694,18 +819,26 @@ export function AssignmentsModule({
           ) : (
             <div className="space-y-2 max-h-64 overflow-auto">
               {assignments.map((a) => (
-                <button
-                  key={a.id}
-                  onClick={() => openAssignment(a.id)}
-                  className="w-full text-left p-3 border rounded-lg hover:bg-slate-50">
-                  <p className="font-medium text-slate-800">{a.title}</p>
-                  <p className="text-xs text-slate-400">
-                    ID #{a.id}{" "}
-                    {a.class_name
-                      ? `· Batch: ${a.class_name}`
-                      : "· All Batches"}
-                  </p>
-                </button>
+                <div key={a.id} className="flex items-center gap-1">
+                  <button
+                    onClick={() => openAssignment(a.id)}
+                    className="flex-1 text-left p-3 border rounded-lg hover:bg-slate-50">
+                    <p className="font-medium text-slate-800">{a.title}</p>
+                    <p className="text-xs text-slate-400">
+                      ID #{a.id}{" "}
+                      {a.class_name
+                        ? `· Batch: ${a.class_name}`
+                        : "· All Batches"}
+                    </p>
+                  </button>
+                  <button
+                    onClick={() => deleteAssignment(a.id)}
+                    disabled={saving}
+                    className="p-2 text-red-400 hover:text-red-600 hover:bg-red-50 rounded-lg"
+                    title="Delete assignment">
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
               ))}
             </div>
           )}
@@ -715,13 +848,52 @@ export function AssignmentsModule({
       {activeAssignment && (
         <div className="bg-white border rounded-2xl p-5 shadow-sm space-y-4">
           <div>
-            <h3 className="text-lg font-bold text-slate-800">
-              {activeAssignment.title}
-            </h3>
-            <p className="text-xs text-slate-500">
-              Level {activeAssignment.level} ·{" "}
-              {activeAssignment.questions.length} question(s)
-            </p>
+            {editingAssignment ? (
+              <div className="flex flex-wrap items-end gap-2">
+                <input
+                  value={editingAssignment.title}
+                  onChange={(e) => setEditingAssignment({ ...editingAssignment, title: e.target.value })}
+                  className="flex-1 min-w-[200px] px-3 py-1.5 border rounded-lg text-sm font-bold"
+                />
+                <select
+                  value={editingAssignment.level}
+                  onChange={(e) => setEditingAssignment({ ...editingAssignment, level: Number(e.target.value) })}
+                  className="px-2 py-1.5 border rounded-lg text-sm">
+                  {LEVELS.map((l) => <option key={l} value={l}>Level {l}</option>)}
+                </select>
+                <button onClick={saveAssignmentEdit} disabled={saving} className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded" title="Save">
+                  <Check className="w-4 h-4" />
+                </button>
+                <button onClick={() => setEditingAssignment(null)} className="p-1.5 text-slate-400 hover:bg-slate-100 rounded" title="Cancel">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2">
+                <div className="flex-1">
+                  <h3 className="text-lg font-bold text-slate-800">
+                    {activeAssignment.title}
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Level {activeAssignment.level} ·{" "}
+                    {activeAssignment.questions.length} question(s)
+                  </p>
+                </div>
+                <button
+                  onClick={() => setEditingAssignment({ title: activeAssignment.title, level: activeAssignment.level })}
+                  className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded"
+                  title="Edit assignment">
+                  <Pencil className="w-4 h-4" />
+                </button>
+                <button
+                  onClick={() => deleteAssignment(activeAssignment.id)}
+                  disabled={saving}
+                  className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded"
+                  title="Delete assignment">
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            )}
           </div>
 
           <form onSubmit={addQuestion} className="flex gap-2 flex-wrap">
@@ -752,9 +924,40 @@ export function AssignmentsModule({
                 };
                 return (
                   <div key={q.id} className="border rounded-xl p-4 space-y-3">
-                    <p className="font-medium text-slate-800">
-                      Q{q.id}: {q.text}
-                    </p>
+                    {editingQuestionId === q.id ? (
+                      <div className="flex items-center gap-2">
+                        <input
+                          value={editingQuestionText}
+                          onChange={(e) => setEditingQuestionText(e.target.value)}
+                          className="flex-1 px-3 py-1.5 border rounded-lg text-sm"
+                        />
+                        <button onClick={() => saveQuestionEdit(activeAssignment.id, q.id)} disabled={saving} className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded" title="Save">
+                          <Check className="w-4 h-4" />
+                        </button>
+                        <button onClick={() => setEditingQuestionId(null)} className="p-1.5 text-slate-400 hover:bg-slate-100 rounded" title="Cancel">
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2">
+                        <p className="font-medium text-slate-800 flex-1">
+                          Q{q.id}: {q.text}
+                        </p>
+                        <button
+                          onClick={() => { setEditingQuestionId(q.id); setEditingQuestionText(q.text); }}
+                          className="p-1 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded"
+                          title="Edit question">
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={() => deleteQuestion(activeAssignment.id, q.id)}
+                          disabled={saving}
+                          className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded"
+                          title="Delete question">
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    )}
 
                     <div className="space-y-1">
                       {q.options.length === 0 ? (
@@ -763,11 +966,48 @@ export function AssignmentsModule({
                         </p>
                       ) : (
                         q.options.map((opt) => (
-                          <div
-                            key={opt.id}
-                            className="text-sm text-slate-600 flex items-center gap-2">
-                            <BookOpen className="w-3.5 h-3.5 text-slate-400" />
-                            {opt.option_text}
+                          <div key={opt.id}>
+                            {editingOptionId === opt.id ? (
+                              <div className="flex items-center gap-2">
+                                <input
+                                  value={editingOptionText}
+                                  onChange={(e) => setEditingOptionText(e.target.value)}
+                                  className="flex-1 px-2 py-1 border rounded text-sm"
+                                />
+                                <label className="text-xs flex items-center gap-1">
+                                  <input
+                                    type="checkbox"
+                                    checked={editingOptionCorrect}
+                                    onChange={(e) => setEditingOptionCorrect(e.target.checked)}
+                                  />
+                                  Correct
+                                </label>
+                                <button onClick={() => saveOptionEdit(q.id, opt.id)} disabled={saving} className="p-1 text-emerald-600 hover:bg-emerald-50 rounded" title="Save">
+                                  <Check className="w-3.5 h-3.5" />
+                                </button>
+                                <button onClick={() => setEditingOptionId(null)} className="p-1 text-slate-400 hover:bg-slate-100 rounded" title="Cancel">
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="text-sm text-slate-600 flex items-center gap-2">
+                                <BookOpen className="w-3.5 h-3.5 text-slate-400" />
+                                <span className="flex-1">{opt.option_text}</span>
+                                <button
+                                  onClick={() => { setEditingOptionId(opt.id); setEditingOptionText(opt.option_text); setEditingOptionCorrect(false); }}
+                                  className="p-0.5 text-slate-300 hover:text-indigo-600 rounded"
+                                  title="Edit option">
+                                  <Pencil className="w-3 h-3" />
+                                </button>
+                                <button
+                                  onClick={() => deleteOption(q.id, opt.id)}
+                                  disabled={saving}
+                                  className="p-0.5 text-slate-300 hover:text-red-600 rounded"
+                                  title="Delete option">
+                                  <Trash2 className="w-3 h-3" />
+                                </button>
+                              </div>
+                            )}
                           </div>
                         ))
                       )}
