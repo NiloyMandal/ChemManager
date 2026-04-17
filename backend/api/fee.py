@@ -1,3 +1,4 @@
+from decimal import Decimal
 from flask import request
 from flask_restx import Namespace, Resource, fields
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
@@ -33,7 +34,7 @@ fee_summary_model = fees_ns.model("FeeSummary", {
     "student_id": fields.Integer,
     "student_name": fields.String,
     "total_amount": fields.Float,
-    "paid_amount": fields.Float,
+    "paid_amount": fields.Float(attribute="paid_amount_calculated"),
     "remaining_amount": fields.Float,
     "status": fields.String,
     "due_date": fields.DateTime,
@@ -185,7 +186,8 @@ class RecordPaymentAPI(Resource):
 
         data = payment_schema.load(request.get_json())
 
-        if fee.paid_amount + data["amount"] > fee.total_amount:
+        current_paid = sum((p.amount for p in fee.payments), Decimal("0.00"))
+        if current_paid + data["amount"] > fee.total_amount:
             fees_ns.abort(400, "Payment exceeds total fee")
 
         try:
@@ -196,15 +198,17 @@ class RecordPaymentAPI(Resource):
             )
 
             db.session.add(payment)
+            db.session.flush()
 
-            fee.paid_amount += data["amount"]
+            actual_paid = sum((p.amount for p in fee.payments), Decimal("0.00"))
+            fee.paid_amount = actual_paid
 
-            if fee.paid_amount >= fee.total_amount:
+            if actual_paid >= fee.total_amount:
                 fee.status = "paid"
-            elif fee.paid_amount > 0:
-                fee.status = "partial"
-            else:
+            elif actual_paid == Decimal("0.00"):
                 fee.status = "unpaid"
+            else:
+                fee.status = "partial"
 
             db.session.commit()
 
@@ -214,7 +218,7 @@ class RecordPaymentAPI(Resource):
 
         return {
             "message": "Payment recorded",
-            "total_paid": fee.paid_amount,
+            "total_paid": fee.paid_amount_calculated,
             "remaining_amount": fee.remaining_amount,
             "status": fee.status
         }, 201
@@ -326,7 +330,7 @@ class FinancialSummaryAPI(Resource):
         ).scalar()
 
         total_collected = db.session.query(
-            func.coalesce(func.sum(Fee.paid_amount), 0)
+            func.coalesce(func.sum(Payment.amount), 0)
         ).scalar()
 
         total_outstanding = total_assigned - total_collected

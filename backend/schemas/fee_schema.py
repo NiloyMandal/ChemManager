@@ -36,7 +36,7 @@ class FeeSummarySchema(Schema):
     student_id = fields.Integer()
     student_name = fields.String(attribute="student.name")
     total_amount = fields.Decimal(as_string=False)
-    paid_amount = fields.Decimal(as_string=False)
+    paid_amount = fields.Decimal(as_string=False, attribute="paid_amount_calculated")
     remaining_amount = fields.Decimal(as_string=False)
     status = fields.String(validate=validate.OneOf(["paid", "partial", "unpaid"]))
     due_date = fields.DateTime()
