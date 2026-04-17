@@ -10,7 +10,7 @@ from extensions import db
 from models import Meeting, User
 from celery_app.celery_tasks import send_meeting_notification_email
 from models.meeting import TutorAvailability
-from utils.datetime_utils import ensure_utc, to_ist
+from utils.datetime_utils import ensure_utc
 
 
 def _parse_dt(value):
@@ -177,8 +177,8 @@ class ListAvailabilityAPI(Resource):
                 "id": s.id,
                 "tutor_id": s.tutor_id,
                 "tutor_name": s.tutor.name if s.tutor else "Unknown",
-                "available_from": to_ist(s.available_from) if s.available_from else None,
-                "available_to": to_ist(s.available_to) if s.available_to else None
+                "available_from": ensure_utc(s.available_from).isoformat() if s.available_from else None,
+                "available_to": ensure_utc(s.available_to).isoformat() if s.available_to else None
             })
 
         return {"available_slots": result}, 200
@@ -324,7 +324,7 @@ class MyMeetingsAPI(Resource):
             result.append({
                 "id": m.id,
                 "meeting_name": m.meeting_name,
-                "scheduled_at": to_ist(m.scheduled_at) if m.scheduled_at else None,
+                "scheduled_at": ensure_utc(m.scheduled_at).isoformat() if m.scheduled_at else None,
                 "duration_minutes": m.duration_minutes,
                 "status": m.status,
                 "meeting_link": m.meeting_link,

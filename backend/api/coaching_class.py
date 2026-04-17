@@ -8,7 +8,7 @@ from extensions import db
 from models import CoachingClass
 from celery_app.celery_tasks import send_class_schedule_email
 from models.user import User
-from utils.datetime_utils import ensure_utc, to_ist_iso
+from utils.datetime_utils import ensure_utc
 from schemas.coaching_schema import (
     CoachingClassCreateSchema,
     CoachingClassResponseSchema
@@ -98,8 +98,8 @@ def _serialize_class(session):
         "id": session.id,
         "class_name": session.class_name,
         "session_link": session.session_link,
-        "scheduled_datetime": to_ist_iso(session.scheduled_datetime) if session.scheduled_datetime else None,
-        "created_at": to_ist_iso(session.created_at) if session.created_at else None,
+        "scheduled_datetime": ensure_utc(session.scheduled_datetime).isoformat() if session.scheduled_datetime else None,
+        "created_at": ensure_utc(session.created_at).isoformat() if session.created_at else None,
     }
 
 

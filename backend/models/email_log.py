@@ -5,6 +5,16 @@ from sqlalchemy import Enum
 
 class EmailLog(db.Model):
     __tablename__ = "email_logs"
+    __table_args__ = (
+        db.Index(
+            "idx_email_log_duplicate_check",
+            "recipient_email",
+            "related_type",
+            "related_id",
+            "subject",
+            "status",
+        ),
+    )
 
     id = db.Column(db.Integer, primary_key=True)
     recipient_email = db.Column(db.String(255), nullable=False, index=True)

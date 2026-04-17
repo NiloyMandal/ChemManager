@@ -8,7 +8,7 @@ def ensure_utc(dt):
         return None
     if isinstance(dt, datetime):
         if dt.tzinfo is None:
-            return dt.replace(tzinfo=timezone.utc)
+            return dt.replace(tzinfo=IST).astimezone(timezone.utc)
         return dt.astimezone(timezone.utc)
     return dt
 
