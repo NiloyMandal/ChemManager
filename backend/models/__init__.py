@@ -11,3 +11,4 @@ from .schedule import WeeklySchedule
 from .task import Task
 from .performance import Performance
 from .announcement import Announcement
+from .email_log import EmailLog

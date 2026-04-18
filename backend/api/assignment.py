@@ -13,6 +13,8 @@ from models import Assignment, Question, AnswerOption, AssignmentAttempt, Perfor
 from models.user import User
 from sqlalchemy import func
 from sqlalchemy.orm import selectinload
+from utils.datetime_utils import ensure_utc, to_ist_iso
+from celery_app.celery_tasks import send_assignment_notification_email
 from schemas.assignment_schema import (
     AssignmentCreateSchema,
     AssignmentResponseSchema,
@@ -180,7 +182,7 @@ class CreateAssignmentAPI(Resource):
         assignment = Assignment(
             title=data["title"],
             level=data["level"],
-            deadline=data.get("deadline"),
+            deadline=ensure_utc(data.get("deadline")),
             allow_multiple_attempts=data.get("allow_multiple_attempts", False),
             class_id=data.get("class_id"),
             created_by=int(get_jwt_identity())
@@ -189,6 +191,7 @@ class CreateAssignmentAPI(Resource):
         db.session.add(assignment)
         db.session.commit()
 
+        send_assignment_notification_email.delay(assignment.id)
         return assignment, 201
 
 
@@ -240,11 +243,11 @@ class AssignmentsByLevelAPI(Resource):
                     "id": a.id,
                     "title": a.title,
                     "level": a.level,
-                    "deadline": a.deadline.isoformat() if a.deadline else None,
+                    "deadline": ensure_utc(a.deadline).isoformat() if a.deadline else None,
                     "allow_multiple_attempts": a.allow_multiple_attempts,
                     "class_id": a.class_id,
                     "class_name": a.coaching_class.class_name if a.coaching_class else None,
-                    "created_at": a.created_at.isoformat() if a.created_at else None,
+                    "created_at": ensure_utc(a.created_at).isoformat() if a.created_at else None,
                     "attempted": a.id in attempted_set,
                 })
             return results, 200
@@ -293,7 +296,7 @@ class GetAssignmentAPI(Resource):
             "id": assignment.id,
             "title": assignment.title,
             "level": assignment.level,
-            "deadline": assignment.deadline.isoformat() if assignment.deadline else None,
+            "deadline": ensure_utc(assignment.deadline).isoformat() if assignment.deadline else None,
             "allow_multiple_attempts": assignment.allow_multiple_attempts,
             "questions": questions_data
         }
@@ -453,7 +456,7 @@ class AssignmentAttemptsAPI(Resource):
                 "score": a.score,
                 "max_score": a.max_score,
                 "percentage": a.percentage,
-                "attempted_at": a.attempted_at.isoformat() if a.attempted_at else None,
+                "attempted_at": ensure_utc(a.attempted_at).isoformat() if a.attempted_at else None,
             })
 
         return {"attempts": results}, 200
@@ -734,7 +737,7 @@ class PublishAIAssignmentAPI(Resource):
             assignment = Assignment(
                 title=data["title"],
                 level=data["level"],
-                deadline=data.get("deadline"),
+                deadline=ensure_utc(data.get("deadline")),
                 class_id=data.get("class_id"),
                 created_by=int(get_jwt_identity())
             )

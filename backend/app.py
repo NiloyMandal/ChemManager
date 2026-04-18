@@ -20,8 +20,8 @@ def create_app(config_class=None):
     migrate.init_app(app, db, render_as_batch=True)
     CORS(app, origins=app.config.get("CORS_ORIGINS", "http://localhost:3000").split(","), supports_credentials=True)
     
-    from celery_app.celery_factory import celery_init_app
-    celery_init_app(app)
+    from celery_app import init_celery
+    init_celery(app)
     
     register_namespaces(app)
 
