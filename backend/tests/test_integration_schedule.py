@@ -77,7 +77,7 @@ class TestStudentSeesWeeklySchedule:
 
     def test_student_without_class_sees_global_only(self, app, client, teacher_token):
         """Student with no class_id sees only 'All Batches' entries."""
-        from conftest import _make_user
+        from backend.tests.conftest import _make_user
 
         t_tok, _ = teacher_token
         s_tok, _ = _make_user(
@@ -141,7 +141,7 @@ class TestStudentSeesCoachingSessions:
 
     def test_student_without_class_sees_nothing(self, app, client):
         """Student with no class_id sees empty coaching sessions list."""
-        from conftest import _make_user
+        from backend.tests.conftest import _make_user
 
         s_tok, _ = _make_user(
             app, name="No Class Student", email="noclass@study.com",
@@ -179,7 +179,7 @@ class TestStudentSeesMeetings:
 
     def test_student_without_meetings_sees_empty(self, app, client):
         """Student with no meetings gets empty list."""
-        from conftest import _make_user
+        from backend.tests.conftest import _make_user
 
         s_tok, _ = _make_user(
             app, name="Lonely Student", email="lonely@study.com",

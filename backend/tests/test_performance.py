@@ -62,7 +62,7 @@ class TestGetPerformance:
 
     def test_parent_with_no_children(self, app, client):
         """Parent with no linked children gets empty performances list."""
-        from conftest import _make_user
+        from backend.tests.conftest import _make_user
         token, _ = _make_user(
             app, name="Lone Parent", email="loneparent@study.com",
             password="pass123", role_name="parent",

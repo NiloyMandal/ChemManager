@@ -57,7 +57,7 @@ class TestBatchStudentWorkflow:
         self, app, client, teacher_token
     ):
         """Create a batch, create a student assigned to it, verify via student list."""
-        from conftest import _make_user
+        from backend.tests.conftest import _make_user
 
         t_tok, _ = teacher_token
 
@@ -84,7 +84,7 @@ class TestBatchStudentWorkflow:
         self, app, client, teacher_token
     ):
         """Get single student detail; class_name matches the batch."""
-        from conftest import _make_user
+        from backend.tests.conftest import _make_user
 
         t_tok, _ = teacher_token
 
@@ -104,7 +104,7 @@ class TestBatchStudentWorkflow:
         self, app, client, teacher_token
     ):
         """Teacher moves student from batch A to batch B."""
-        from conftest import _make_user
+        from backend.tests.conftest import _make_user
 
         t_tok, _ = teacher_token
 
@@ -150,7 +150,7 @@ class TestBatchScheduleAssignmentWorkflow:
         self, app, client, teacher_token
     ):
         """Student in batch sees batch schedule entries and batch assignment."""
-        from conftest import _make_user
+        from backend.tests.conftest import _make_user
 
         t_tok, _ = teacher_token
 
@@ -215,7 +215,7 @@ class TestBatchScheduleAssignmentWorkflow:
         self, app, client, teacher_token
     ):
         """Student in a different batch does NOT see another batch's schedule/assignment."""
-        from conftest import _make_user
+        from backend.tests.conftest import _make_user
 
         t_tok, _ = teacher_token
 
@@ -259,7 +259,7 @@ class TestBatchScheduleAssignmentWorkflow:
         self, app, client, teacher_token
     ):
         """Schedule entries with batch='All Batches' are visible to every student."""
-        from conftest import _make_user
+        from backend.tests.conftest import _make_user
 
         t_tok, _ = teacher_token
 
@@ -323,7 +323,7 @@ class TestFeeCollectionPipeline:
         self, app, client, teacher_token
     ):
         """Create fees for 2 students; partial pay A, full pay B; check summary."""
-        from conftest import _make_user
+        from backend.tests.conftest import _make_user
 
         t_tok, _ = teacher_token
 
@@ -386,7 +386,7 @@ class TestFeeCollectionPipeline:
         self, app, client, teacher_token
     ):
         """Fee detail shows all individual payments."""
-        from conftest import _make_user
+        from backend.tests.conftest import _make_user
 
         t_tok, _ = teacher_token
 
@@ -416,7 +416,7 @@ class TestFeeCollectionPipeline:
         self, app, client, teacher_token
     ):
         """Student A cannot see Student B's fees via /fees/my."""
-        from conftest import _make_user
+        from backend.tests.conftest import _make_user
 
         t_tok, _ = teacher_token
 
@@ -442,7 +442,7 @@ class TestFeeCollectionPipeline:
 
     def test_fee_status_filter(self, app, client, teacher_token):
         """GET /api/fees/all?status=unpaid returns only unpaid fees."""
-        from conftest import _make_user
+        from backend.tests.conftest import _make_user
 
         t_tok, _ = teacher_token
 
@@ -573,7 +573,7 @@ class TestAnnouncementDoubtWorkflow:
         self, app, client, teacher_token, student_token, sample_class
     ):
         """Student sees global + own-batch announcements, not other-batch."""
-        from conftest import _make_user
+        from backend.tests.conftest import _make_user
 
         t_tok, _ = teacher_token
         s_tok, _ = student_token
@@ -699,7 +699,7 @@ class TestStudentReassignmentImpact:
         self, app, client, teacher_token
     ):
         """After reassignment, student sees new batch schedule, not old."""
-        from conftest import _make_user
+        from backend.tests.conftest import _make_user
 
         t_tok, _ = teacher_token
 
@@ -745,7 +745,7 @@ class TestStudentReassignmentImpact:
         self, app, client, teacher_token
     ):
         """Fee records remain attached to the student regardless of batch change."""
-        from conftest import _make_user
+        from backend.tests.conftest import _make_user
 
         t_tok, _ = teacher_token
 
@@ -789,7 +789,7 @@ class TestStudentReassignmentImpact:
         self, app, client, teacher_token
     ):
         """Attendance records persist even after the student changes batch."""
-        from conftest import _make_user
+        from backend.tests.conftest import _make_user
 
         t_tok, _ = teacher_token
 
@@ -825,7 +825,7 @@ class TestStudentReassignmentImpact:
         self, app, client, teacher_token
     ):
         """After reassignment, student sees new batch's announcements."""
-        from conftest import _make_user
+        from backend.tests.conftest import _make_user
 
         t_tok, _ = teacher_token
 

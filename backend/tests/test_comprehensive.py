@@ -423,7 +423,7 @@ class TestChangePassword:
 
     def test_can_login_with_new_password(self, app, client):
         """After changing password, login works with the new one."""
-        from conftest import _make_user
+        from backend.tests.conftest import _make_user
 
         token, _ = _make_user(
             app, name="PW User", email="pwuser@study.com",
@@ -451,7 +451,7 @@ class TestChangePassword:
 
     def test_old_password_fails_after_change(self, app, client):
         """After changing password, login with old password fails."""
-        from conftest import _make_user
+        from backend.tests.conftest import _make_user
 
         token, _ = _make_user(
             app, name="PW User2", email="pwuser2@study.com",
@@ -547,7 +547,7 @@ class TestParentChildren:
 
     def test_parent_with_no_children(self, app, client):
         """Parent with no linked children gets empty list."""
-        from conftest import _make_user
+        from backend.tests.conftest import _make_user
         token, _ = _make_user(
             app, name="No Child Parent", email="nochild@study.com",
             password="pass123", role_name="parent",
@@ -565,7 +565,7 @@ class TestStudentSelfPayment:
 
     def test_student_pays_own_fee(self, app, client, teacher_token):
         """Student can pay their own fee."""
-        from conftest import _make_user
+        from backend.tests.conftest import _make_user
 
         t_tok, _ = teacher_token
 
@@ -590,7 +590,7 @@ class TestStudentSelfPayment:
 
     def test_student_cannot_pay_other_student_fee(self, app, client, teacher_token):
         """Student cannot pay another student's fee."""
-        from conftest import _make_user
+        from backend.tests.conftest import _make_user
 
         t_tok, _ = teacher_token
 
@@ -617,7 +617,7 @@ class TestStudentSelfPayment:
 
     def test_student_full_payment_marks_paid(self, app, client, teacher_token):
         """Paying exact amount marks the fee as 'paid'."""
-        from conftest import _make_user
+        from backend.tests.conftest import _make_user
 
         t_tok, _ = teacher_token
         s_tok, s_id = _make_user(
@@ -638,7 +638,7 @@ class TestStudentSelfPayment:
 
     def test_overpayment_rejected(self, app, client, teacher_token):
         """Paying more than remaining amount is rejected."""
-        from conftest import _make_user
+        from backend.tests.conftest import _make_user
 
         t_tok, _ = teacher_token
         s_tok, s_id = _make_user(

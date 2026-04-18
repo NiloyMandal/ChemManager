@@ -316,7 +316,7 @@ class TestMeetingNotes:
     def test_nonparticipant_cannot_add_notes(self, client, teacher_token, student_token, app):
         """Non-participant cannot add notes — 403."""
         import uuid
-        from conftest import _make_user
+        from backend.tests.conftest import _make_user
 
         t_token, _ = teacher_token
         _, student_id = student_token
