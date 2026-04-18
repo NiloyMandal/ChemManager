@@ -27,14 +27,31 @@ const DEFAULT_DATA: ScorePoint[] = [
   { name: "Jun", score: 92, avg: 82 },
 ];
 
+const LINE_COLORS = [
+  "#6366f1",
+  "#10b981",
+  "#f97316",
+  "#8b5cf6",
+  "#ec4899",
+  "#14b8a6",
+];
+
 export default function ProgressChart({
   data = DEFAULT_DATA,
+  studentLabels = {},
 }: {
-  data?: ScorePoint[];
+  data?: Array<Record<string, number | string>>;
+  studentLabels?: Record<string, string>;
 }) {
+  const studentKeys = data?.[0]
+    ? Object.keys(data[0]).filter((key) => key.startsWith("student_"))
+    : [];
+
   const latest = data[data.length - 1];
-  const trend =
-    data.length >= 2 ? latest.score - data[data.length - 2].score : 0;
+  const previous = data[data.length - 2] as Record<string, number | string>;
+  const latestScore = typeof latest.score === "number" ? latest.score : 0;
+  const previousScore = typeof previous?.score === "number" ? previous.score : 0;
+  const trend = !studentKeys.length && data.length >= 2 ? latestScore - previousScore : 0;
 
   return (
     <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden h-full flex flex-col">
@@ -91,23 +108,40 @@ export default function ProgressChart({
               itemStyle={{ fontSize: "12px" }}
             />
             <Legend wrapperStyle={{ paddingTop: "10px" }} />
-            <Line
-              type="monotone"
-              dataKey="score"
-              name="Student Score"
-              stroke="#6366f1"
-              strokeWidth={3}
-              activeDot={{ r: 8 }}
-            />
-            <Line
-              type="monotone"
-              dataKey="avg"
-              name="Class Average"
-              stroke="#94a3b8"
-              strokeWidth={2}
-              strokeDasharray="5 5"
-              dot={false}
-            />
+            {studentKeys.length > 0 ? (
+              studentKeys.map((key, index) => (
+                <Line
+                  key={key}
+                  type="monotone"
+                  dataKey={key}
+                  name={studentLabels[key] ?? key.replace(/^student_/, "")}
+                  stroke={LINE_COLORS[index % LINE_COLORS.length]}
+                  strokeWidth={3}
+                  dot={{ r: 4 }}
+                  activeDot={{ r: 8 }}
+                />
+              ))
+            ) : (
+              <>
+                <Line
+                  type="monotone"
+                  dataKey="score"
+                  name="Student Score"
+                  stroke="#6366f1"
+                  strokeWidth={3}
+                  activeDot={{ r: 8 }}
+                />
+                <Line
+                  type="monotone"
+                  dataKey="avg"
+                  name="Class Average"
+                  stroke="#94a3b8"
+                  strokeWidth={2}
+                  strokeDasharray="5 5"
+                  dot={false}
+                />
+              </>
+            )}
           </LineChart>
         </ResponsiveContainer>
       </div>

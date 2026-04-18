@@ -171,7 +171,11 @@ class CreateAssignmentAPI(Resource):
         if get_jwt().get("role") != "teacher":
             assignment_ns.abort(403, "Only tutor allowed")
 
-        data = assignment_create_schema.load(request.get_json())
+        payload = request.get_json() or {}
+        if "deadline" in payload and payload["deadline"] is None:
+            payload["deadline"] = None
+
+        data = assignment_create_schema.load(payload)
 
         assignment = Assignment(
             title=data["title"],

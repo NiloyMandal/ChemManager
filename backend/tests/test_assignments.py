@@ -52,6 +52,20 @@ class TestCreateAssignment:
         }, token=token)
         assert resp.status_code == 403
 
+    def test_create_assignment_with_null_deadline(self, client, teacher_token, sample_class):
+        """Teacher can create an assignment when deadline is explicitly null."""
+        token, _ = teacher_token
+        resp = _post_json(client, "/api/assignments", {
+            "title": "Null Deadline Quiz",
+            "level": 2,
+            "class_id": sample_class,
+            "deadline": None,
+        }, token=token)
+        assert resp.status_code == 201
+        body = resp.get_json()
+        assert body["title"] == "Null Deadline Quiz"
+        assert body["deadline"] is None
+
 
 # ── Get Assignments By Level ────────────────────────────────────────
 

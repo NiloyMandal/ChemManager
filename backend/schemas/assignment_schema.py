@@ -13,7 +13,7 @@ class AssignmentCreateSchema(Schema):
         validate=validate.Range(min=1, max=5)
     )
 
-    deadline = fields.DateTime(required=False)
+    deadline = fields.DateTime(required=False, allow_none=True)
 
     allow_multiple_attempts = fields.Boolean(required=False)
     class_id = fields.Integer(required=False, allow_none=True)
@@ -23,7 +23,7 @@ class AssignmentResponseSchema(Schema):
     id = fields.Integer()
     title = fields.String()
     level = fields.Integer()
-    deadline = fields.DateTime()
+    deadline = fields.DateTime(allow_none=True)
     allow_multiple_attempts = fields.Boolean()
     class_id = fields.Integer()
     class_name = fields.String()
@@ -126,7 +126,7 @@ class AIQuestionSchema(Schema):
 class AIPublishAssignmentSchema(Schema):
     title = fields.String(required=True, validate=validate.Length(min=1, max=2000))
     level = fields.Integer(required=True, validate=validate.Range(min=1, max=5))
-    deadline = fields.DateTime(required=False)
+    deadline = fields.DateTime(required=False, allow_none=True)
     class_id = fields.Integer(required=False, allow_none=True)
     questions = fields.List(
         fields.Nested(AIQuestionSchema),
