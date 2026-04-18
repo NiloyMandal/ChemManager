@@ -1,6 +1,6 @@
 """Celery integration package for background task processing."""
 
-from .celery_factory import celery_init_app, CeleryConfig
+from .celery_factory import celery_init_app, CeleryConfig, FlaskContextTask
 from celery import Celery
 
 # Create celery instance at module level with default config
@@ -20,11 +20,16 @@ celery.conf.update(
     task_reject_on_worker_lost=CeleryConfig.task_reject_on_worker_lost,
 )
 
+# Set the custom Task class BEFORE importing tasks
+# This ensures tasks have Flask app context support when they run
+celery.Task = FlaskContextTask
+
+# Import tasks early so they are registered when celery -A command is used
+from . import celery_tasks  # noqa: F401, E402
+
 def init_celery(app):
     """Initialize celery with Flask app context and config."""
     celery_init_app(app, celery)
-    # Import tasks after Celery is initialized so they are registered properly.
-    from . import celery_tasks  # noqa: F401
     return celery
 
 

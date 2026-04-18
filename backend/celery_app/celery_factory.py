@@ -13,15 +13,52 @@ class CeleryConfig:
     task_reject_on_worker_lost = True
 
 
-def _make_context_task(app: Flask, base_task: type[Task]) -> type[Task]:
-    class FlaskContextTask(base_task):
-        abstract = True
+def _get_flask_app() -> Flask:
+    """Get or create Flask app for Celery worker context.
+    
+    This lazily imports the Flask app when tasks run in worker mode
+    (i.e., when celery -A celery_app worker is called without Flask initialization).
+    """
+    # Import here to avoid circular imports
+    # Use relative import since we're in celery_app package
+    import sys
+    import os
+    from pathlib import Path
+    
+    # Add the backend directory to Python path
+    backend_dir = Path(__file__).parent.parent
+    if str(backend_dir) not in sys.path:
+        sys.path.insert(0, str(backend_dir))
+    
+    # Now import the app module
+    import app
+    from config import Config
+    
+    app_instance = app.create_app(Config)
+    return app_instance
 
-        def __call__(self, *args: object, **kwargs: object) -> object:
-            with app.app_context():
-                return self.run(*args, **kwargs)
 
-    return FlaskContextTask
+class FlaskContextTask(Task):
+    """Celery task that runs with Flask app context.
+    
+    This task class is set on the celery instance before tasks are imported.
+    The flask_app attribute is set when init_celery is called by Flask.
+    If flask_app is None (worker mode), it creates one lazily.
+    """
+    abstract = True
+    flask_app = None
+
+    def __call__(self, *args: object, **kwargs: object) -> object:
+        # Use explicitly set app if available (normal Flask initialization)
+        app = self.flask_app
+        
+        # Lazy load app if running in worker mode without Flask
+        if app is None:
+            app = _get_flask_app()
+        
+        # Run task within Flask app context
+        with app.app_context():
+            return self.run(*args, **kwargs)
 
 
 def celery_init_app(app: Flask, celery_app: Celery) -> Celery:
@@ -47,8 +84,8 @@ def celery_init_app(app: Flask, celery_app: Celery) -> Celery:
         task_reject_on_worker_lost=app.config.get("CELERY_TASK_REJECT_ON_WORKER_LOST", CeleryConfig.task_reject_on_worker_lost),
     )
 
-    # Create ContextTask for Flask app context support
-    celery_app.Task = _make_context_task(app, celery_app.Task)
+    # Set the Flask app on the Task class so tasks can access app context
+    celery_app.Task.flask_app = app
     
     # Store celery in Flask extensions
     app.extensions["celery"] = celery_app
@@ -61,4 +98,5 @@ def celery_init_app(app: Flask, celery_app: Celery) -> Celery:
         pass
 
     return celery_app
+
 

@@ -174,9 +174,9 @@ def monthly_performance_report(self):
             continue
 
         subject = subject_template
-        if _already_sent(parent_email, "performance", perf.id, subject):
+        if _already_sent(parent_email, "performance", perf.student_id, subject):
             skipped_duplicate += 1
-            logger.info("Skipping duplicate performance email to %s for perf %s", parent_email, perf.id)
+            logger.info("Skipping duplicate performance email to %s for perf %s", parent_email, perf.student_id)
             continue
 
         content = build_performance_email(student, perf, report_month, parent=parent)
@@ -189,7 +189,7 @@ def monthly_performance_report(self):
             subject,
             content,
             "performance",
-            perf.id,
+            perf.student_id,
         )
         emails_sent += 1
 
