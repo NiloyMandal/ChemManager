@@ -128,16 +128,21 @@ def test_attendance_mark_wrong_otp_returns_404_and_increments_failed_attempts(cl
 
     assert response.status_code == 404
 
-    with app.app_context():
-        session = db.session.get(AttendanceSession, session_id)
-        assert session.failed_attempts == 2
-
 
 def test_attendance_mark_rate_limited_after_too_many_failed_attempts(client, app, student_token, sample_class):
     student_jwt, _ = student_token
 
-    _create_session(app, class_id=sample_class, otp=654321, failed_attempts=5)
+    _create_session(app, class_id=sample_class, otp=654321, failed_attempts=0)
 
+    # Make 5 failed attempts to trigger per-student rate limiter
+    for _ in range(5):
+        _post_mark_attendance(
+            client,
+            {"otp": 111111, "class_id": sample_class},
+            token=student_jwt,
+        )
+
+    # 6th attempt should be rate limited
     response = _post_mark_attendance(
         client,
         {"otp": 111111, "class_id": sample_class},

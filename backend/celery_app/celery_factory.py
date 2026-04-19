@@ -82,6 +82,8 @@ def celery_init_app(app: Flask, celery_app: Celery) -> Celery:
         result_serializer=app.config.get("CELERY_RESULT_SERIALIZER", CeleryConfig.result_serializer),
         task_track_started=app.config.get("CELERY_TASK_TRACK_STARTED", CeleryConfig.task_track_started),
         task_reject_on_worker_lost=app.config.get("CELERY_TASK_REJECT_ON_WORKER_LOST", CeleryConfig.task_reject_on_worker_lost),
+        task_always_eager=app.config.get("CELERY_TASK_ALWAYS_EAGER", False),
+        task_eager_propagates=app.config.get("CELERY_TASK_EAGER_PROPAGATES", False),
     )
 
     # Set the Flask app on the Task class so tasks can access app context

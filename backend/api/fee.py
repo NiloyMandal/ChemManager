@@ -201,6 +201,7 @@ class RecordPaymentAPI(Resource):
             db.session.add(payment)
             db.session.flush()
 
+            db.session.expire(fee, ["payments"])
             actual_paid = sum((p.amount for p in fee.payments), Decimal("0.00"))
             fee.paid_amount = actual_paid
 

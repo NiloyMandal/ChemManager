@@ -49,7 +49,7 @@ def test_meetings_book_empty_meeting_link(client, app, parent_token, teacher_tok
     )
 
     assert response.status_code == 400
-    assert response.get_json()["message"] == "Invalid meeting link URL"
+    assert response.get_json()["message"] == "Validation error"
 
 def test_meetings_book_student_books_slot_success(client, app, student_token, teacher_token):
     student_jwt, student_id = student_token

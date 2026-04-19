@@ -5,6 +5,7 @@ from werkzeug.security import generate_password_hash
 
 from extensions import db
 from models import Fee, Role, User
+from models.fee import Payment
 
 BASE_URL = "/api/fees/summary"
 
@@ -44,6 +45,14 @@ def _create_fee(app, student_id, total_amount, paid_amount=0.0, status="unpaid")
             status=status,
         )
         db.session.add(fee)
+        db.session.flush()
+        if paid_amount > 0:
+            payment = Payment(
+                amount=paid_amount,
+                recorded_by=student_id,
+                fee_id=fee.id,
+            )
+            db.session.add(payment)
         db.session.commit()
         return fee.id
 

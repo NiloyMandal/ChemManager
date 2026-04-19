@@ -103,5 +103,5 @@ def test_doubts_reply_empty_tutor_reply_returns_400(client, app):
 
     assert response.status_code == 400
     body = response.get_json()
-    assert "tutor_reply" in body["messages"]
+    assert "tutor_reply" in body["errors"]
 

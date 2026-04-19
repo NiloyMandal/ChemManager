@@ -50,7 +50,7 @@ def test_profile_children_parent_gets_linked_children(client, app, parent_token)
 
 
 def test_profile_children_parent_with_no_children_gets_empty_list(client, app):
-    from conftest import _make_user
+    from tests.conftest import _make_user
 
     tag = uuid.uuid4().hex[:8]
     parent_jwt, _ = _make_user(
