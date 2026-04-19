@@ -114,8 +114,9 @@ def test_meetings_reschedule_invalid_datetime_raises_value_error(client, app, te
         status="scheduled",
     )
 
-    with pytest.raises(ValueError):
-        _reschedule_meeting(client, meeting_id, {"scheduled_at": "not-a-date"}, token=teacher_jwt)
+    response = _reschedule_meeting(client, meeting_id, {"scheduled_at": "not-a-date"}, token=teacher_jwt)
+
+    assert response.status_code == 400
 
 
 def test_meetings_reschedule_teacher_cannot_reschedule_cancelled_meeting(client, app, teacher_token, student_token):

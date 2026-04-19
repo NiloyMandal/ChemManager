@@ -48,8 +48,8 @@ def test_doubts_create_empty_question_text(client, student_token):
 
     assert response.status_code == 400
     body = response.get_json()
-    assert "messages" in body
-    assert "question_text" in body["messages"]
+    assert "errors" in body
+    assert "question_text" in body["errors"]
 
 def test_doubts_create_forbidden_teacher(client, teacher_token):
     token, _ = teacher_token

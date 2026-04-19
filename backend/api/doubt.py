@@ -2,6 +2,7 @@ from flask import request
 from flask_restx import Namespace, Resource, fields
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 from datetime import datetime, timezone
+from marshmallow import ValidationError as MarshmallowValidationError
 
 from extensions import db
 from models import Doubt
@@ -72,7 +73,10 @@ class CreateDoubtAPI(Resource):
         if get_jwt().get("role") != "student":
             doubt_ns.abort(403, "Only students can post doubts")
 
-        data = create_schema.load(request.get_json())
+        try:
+            data = create_schema.load(request.get_json())
+        except MarshmallowValidationError as err:
+            doubt_ns.abort(400, "Validation failed", errors=err.messages)
 
         doubt = Doubt(
             question_text=data["question_text"],
@@ -130,7 +134,10 @@ class ReplyDoubtAPI(Resource):
         if not doubt:
             doubt_ns.abort(404, "Doubt not found")
 
-        data = reply_schema.load(request.get_json())
+        try:
+            data = reply_schema.load(request.get_json())
+        except MarshmallowValidationError as err:
+            doubt_ns.abort(400, "Validation failed", errors=err.messages)
 
         doubt.tutor_reply = data["tutor_reply"]
         doubt.status = "resolved"

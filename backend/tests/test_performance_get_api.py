@@ -155,7 +155,7 @@ def test_performance_get_parent_returns_all_children_performances(client, app, p
 
 
 def test_performance_get_parent_with_no_children_returns_empty_list(client, app):
-    from conftest import _make_user
+    from tests.conftest import _make_user
 
     tag = uuid.uuid4().hex[:8]
     parent_jwt, _ = _make_user(

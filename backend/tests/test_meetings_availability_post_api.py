@@ -79,15 +79,16 @@ def test_meetings_availability_post_from_after_to_returns_400(client, teacher_to
 def test_meetings_availability_post_invalid_datetime_raises_value_error(client, teacher_token):
     teacher_jwt, _ = teacher_token
 
-    with pytest.raises(ValueError):
-        _post_availability(
-            client,
-            {
-                "available_from": "invalid-datetime",
-                "available_to": "2027-01-20T09:30:00",
-            },
-            token=teacher_jwt,
-        )
+    response = _post_availability(
+        client,
+        {
+            "available_from": "invalid-datetime",
+            "available_to": "2027-01-20T09:30:00",
+        },
+        token=teacher_jwt,
+    )
+
+    assert response.status_code == 400
 
 
 def test_meetings_availability_post_student_forbidden(client, student_token):

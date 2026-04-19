@@ -115,7 +115,7 @@ def test_attendance_children_calendar_parent_gets_children_month_data(client, ap
 
 
 def test_attendance_children_calendar_parent_with_no_children_returns_empty_list(client, app):
-    from conftest import _make_user
+    from tests.conftest import _make_user
 
     tag = uuid.uuid4().hex[:8]
     parent_jwt, _ = _make_user(
