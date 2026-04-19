@@ -1,4 +1,4 @@
-# 📋 ChemMastery - Complete File Structure Guide
+# ChemManager - Complete File Structure Guide
 
 A comprehensive reference of every file and folder in the project with their purposes.
 
@@ -10,13 +10,15 @@ A comprehensive reference of every file and folder in the project with their pur
 | ---------------------- | --------------------------------------------------------------------- |
 | `package.json`         | Project dependencies, scripts (dev, build, start, lint), and metadata |
 | `tsconfig.json`        | TypeScript configuration                                              |
-| `next.config.mjs`      | Next.js configuration (routing, optimization, etc.)                   |
-| `tailwind.config.ts`   | Tailwind CSS configuration for styling                                |
+| `next.config.mjs`      | Next.js configuration (routing, API proxy, security headers)          |
+| `tailwind.config.ts`   | Tailwind CSS configuration and custom animations                      |
 | `postcss.config.mjs`   | PostCSS configuration for CSS processing                              |
+| `vitest.config.ts`     | Vitest test runner configuration (jsdom)                              |
 | `next-env.d.ts`        | Next.js TypeScript type definitions                                   |
 | `README.md`            | Project overview and setup instructions                               |
-| `API_DOCUMENTATION.md` | API endpoints and usage documentation                                 |
-| `ENVIRONMENT_SETUP.md` | Environment setup instructions                                        |
+| `API_DOCUMENTATION.md` | Complete API endpoints reference (15 namespaces)                      |
+| `ENVIRONMENT_SETUP.md` | Quick-start environment setup guide                                   |
+| `CLAUDE.md`            | AI assistant project context                                          |
 
 ---
 
@@ -334,17 +336,61 @@ Re-render Components (components/*)
 
 ### Database Setup
 
-- Backend: `backend/instance/study.db` (SQLite via Flask)
+- Backend: `backend/instance/app.db` (SQLite via Flask)
+- Seed script: `backend/create_initial_data.py` (roles + demo users)
+- Extended data: `backend/seed_sample_data.py` (optional sample students, attendance, questions)
+- Migrations: `backend/migrations/` (Alembic)
+
+### Backend Structure
+
+```
+backend/
+├── api/                    # 15 Flask-RESTX namespace modules
+├── models/                 # SQLAlchemy ORM models
+├── schemas/                # Marshmallow validation schemas
+├── services/
+│   └── genai_service.py    # Google Gemini AI integration via AI Pipe
+├── celery_app/             # Async background tasks (optional, requires Redis)
+│   ├── celery_factory.py   # Celery app factory
+│   ├── celery_schedule.py  # Periodic task definitions
+│   └── celery_tasks.py     # Task implementations (fee reminders, reports)
+├── migrations/             # Alembic database migration scripts
+├── tests/                  # Pytest test suite (20+ test files)
+├── yamls/                  # YAML specs for API user stories
+├── app.py                  # App factory (create_app)
+├── config.py               # Config classes (dev/test/prod)
+├── extensions.py           # Flask extensions (SQLAlchemy, JWT)
+├── conftest.py             # Pytest fixtures (app, client, tokens)
+├── create_initial_data.py  # DB seed: roles + demo users + molecules + chemicals
+├── seed_sample_data.py     # Extended sample data
+├── req.txt                 # Production dependencies
+└── requirements-dev.txt    # Dev/test dependencies
+```
 
 ---
 
 ## 🚀 **Getting Started Commands**
 
+### Frontend
+
 ```bash
+cd frontend
+npm install
 npm run dev      # Start development server (localhost:3000)
 npm run build    # Build for production
-npm run start    # Start production server
+npm test         # Run Vitest tests
 npm run lint     # Run ESLint checks
+```
+
+### Backend
+
+```bash
+cd backend
+source venv/bin/activate
+pip install -r req.txt
+python create_initial_data.py   # Seed database
+flask --app app run --debug     # Start server (localhost:5000)
+pytest                          # Run tests
 ```
 
 ---

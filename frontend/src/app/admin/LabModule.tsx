@@ -1,7 +1,17 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { Plus, Trash2, FlaskConical, Atom, Loader2 } from "lucide-react";
+import dynamic from "next/dynamic";
+import { Plus, Trash2, FlaskConical, Atom, Loader2, Beaker } from "lucide-react";
+
+const ChemistryLab = dynamic(() => import("@/components/ChemistryLab"), {
+  ssr: false,
+  loading: () => (
+    <div className="flex items-center justify-center h-96 text-slate-400 gap-2">
+      <Loader2 className="w-5 h-5 animate-spin" /> Loading Virtual Lab…
+    </div>
+  ),
+});
 
 interface ChemicalRow {
   id: number;
@@ -63,7 +73,7 @@ export function LabModule({ showToast }: { showToast: (m: string) => void }) {
   const [chemicals, setChemicals] = useState<ChemicalRow[]>([]);
   const [reactions, setReactions] = useState<ReactionRow[]>([]);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<"chemicals" | "reactions">("chemicals");
+  const [tab, setTab] = useState<"chemicals" | "reactions" | "demo">("chemicals");
 
   const [showChemForm, setShowChemForm] = useState(false);
   const [chemForm, setChemForm] = useState({ ...emptyChemical });
@@ -204,6 +214,14 @@ export function LabModule({ showToast }: { showToast: (m: string) => void }) {
             }`}>
             <FlaskConical className="w-4 h-4 inline mr-1" />
             Reactions ({reactions.length})
+          </button>
+          <button
+            onClick={() => setTab("demo")}
+            className={`px-4 py-2 rounded-md text-sm font-medium transition ${
+              tab === "demo" ? "bg-white shadow text-indigo-600" : "text-slate-500"
+            }`}>
+            <Beaker className="w-4 h-4 inline mr-1" />
+            Demo Lab
           </button>
         </div>
       </div>
@@ -562,6 +580,17 @@ export function LabModule({ showToast }: { showToast: (m: string) => void }) {
               </tbody>
             </table>
           </div>
+        </div>
+      )}
+      {/* ───── Demo Lab Tab ───── */}
+      {tab === "demo" && (
+        <div className="bg-white border rounded-xl overflow-hidden">
+          <div className="px-4 py-3 bg-slate-50 border-b">
+            <p className="text-sm text-slate-600">
+              Interactive demo — drag chemicals into the beaker to demonstrate reactions, observe temperature changes, pH levels, and visual effects.
+            </p>
+          </div>
+          <ChemistryLab />
         </div>
       )}
     </div>

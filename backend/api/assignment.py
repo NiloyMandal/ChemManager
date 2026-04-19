@@ -13,11 +13,16 @@ from models import Assignment, Question, AnswerOption, AssignmentAttempt, Perfor
 from models.user import User
 from sqlalchemy import func
 from sqlalchemy.orm import selectinload
+from utils.datetime_utils import ensure_utc, to_ist_iso
+from celery_app.celery_tasks import send_assignment_notification_email
 from schemas.assignment_schema import (
     AssignmentCreateSchema,
     AssignmentResponseSchema,
     QuestionCreateSchema,
     OptionCreateSchema,
+    AssignmentUpdateSchema,
+    QuestionUpdateSchema,
+    OptionUpdateSchema,
     AIGenerateAssignmentSchema,
     AIPublishAssignmentSchema
 )
@@ -143,8 +148,11 @@ publish_ai_model = assignment_ns.model("PublishAIAssignment", {
 
 assignment_create_schema = AssignmentCreateSchema()
 assignment_response_schema = AssignmentResponseSchema()
+assignment_update_schema = AssignmentUpdateSchema()
 question_create_schema = QuestionCreateSchema()
+question_update_schema = QuestionUpdateSchema()
 option_create_schema = OptionCreateSchema()
+option_update_schema = OptionUpdateSchema()
 ai_generate_schema = AIGenerateAssignmentSchema()
 ai_publish_schema = AIPublishAssignmentSchema()
 
@@ -165,12 +173,16 @@ class CreateAssignmentAPI(Resource):
         if get_jwt().get("role") != "teacher":
             assignment_ns.abort(403, "Only tutor allowed")
 
-        data = assignment_create_schema.load(request.get_json())
+        payload = request.get_json() or {}
+        if "deadline" in payload and payload["deadline"] is None:
+            payload["deadline"] = None
+
+        data = assignment_create_schema.load(payload)
 
         assignment = Assignment(
             title=data["title"],
             level=data["level"],
-            deadline=data.get("deadline"),
+            deadline=ensure_utc(data.get("deadline")),
             allow_multiple_attempts=data.get("allow_multiple_attempts", False),
             class_id=data.get("class_id"),
             created_by=int(get_jwt_identity())
@@ -179,6 +191,7 @@ class CreateAssignmentAPI(Resource):
         db.session.add(assignment)
         db.session.commit()
 
+        send_assignment_notification_email.delay(assignment.id)
         return assignment, 201
 
 
@@ -230,11 +243,11 @@ class AssignmentsByLevelAPI(Resource):
                     "id": a.id,
                     "title": a.title,
                     "level": a.level,
-                    "deadline": a.deadline.isoformat() if a.deadline else None,
+                    "deadline": ensure_utc(a.deadline).isoformat() if a.deadline else None,
                     "allow_multiple_attempts": a.allow_multiple_attempts,
                     "class_id": a.class_id,
                     "class_name": a.coaching_class.class_name if a.coaching_class else None,
-                    "created_at": a.created_at.isoformat() if a.created_at else None,
+                    "created_at": ensure_utc(a.created_at).isoformat() if a.created_at else None,
                     "attempted": a.id in attempted_set,
                 })
             return results, 200
@@ -283,7 +296,7 @@ class GetAssignmentAPI(Resource):
             "id": assignment.id,
             "title": assignment.title,
             "level": assignment.level,
-            "deadline": assignment.deadline.isoformat() if assignment.deadline else None,
+            "deadline": ensure_utc(assignment.deadline).isoformat() if assignment.deadline else None,
             "allow_multiple_attempts": assignment.allow_multiple_attempts,
             "questions": questions_data
         }
@@ -302,6 +315,42 @@ class GetAssignmentAPI(Resource):
                 result["previous_percentage"] = latest.percentage
 
         return result, 200
+
+    @assignment_ns.response(200, "Assignment updated")
+    @assignment_ns.response(404, "Assignment not found")
+    @jwt_required()
+    def put(self, assignment_id):
+        if get_jwt().get("role") != "teacher":
+            assignment_ns.abort(403, "Only tutor allowed")
+
+        assignment = db.session.get(Assignment, assignment_id)
+        if not assignment:
+            assignment_ns.abort(404, "Assignment not found")
+
+        data = assignment_update_schema.load(request.get_json())
+        if not data:
+            assignment_ns.abort(400, "No fields to update")
+
+        for key, value in data.items():
+            setattr(assignment, key, value)
+
+        db.session.commit()
+        return {"message": "Assignment updated"}, 200
+
+    @assignment_ns.response(200, "Assignment deleted")
+    @assignment_ns.response(404, "Assignment not found")
+    @jwt_required()
+    def delete(self, assignment_id):
+        if get_jwt().get("role") != "teacher":
+            assignment_ns.abort(403, "Only tutor allowed")
+
+        assignment = db.session.get(Assignment, assignment_id)
+        if not assignment:
+            assignment_ns.abort(404, "Assignment not found")
+
+        db.session.delete(assignment)
+        db.session.commit()
+        return {"message": "Assignment deleted"}, 200
 
 
 # =====================================================
@@ -407,7 +456,7 @@ class AssignmentAttemptsAPI(Resource):
                 "score": a.score,
                 "max_score": a.max_score,
                 "percentage": a.percentage,
-                "attempted_at": a.attempted_at.isoformat() if a.attempted_at else None,
+                "attempted_at": ensure_utc(a.attempted_at).isoformat() if a.attempted_at else None,
             })
 
         return {"attempts": results}, 200
@@ -688,7 +737,7 @@ class PublishAIAssignmentAPI(Resource):
             assignment = Assignment(
                 title=data["title"],
                 level=data["level"],
-                deadline=data.get("deadline"),
+                deadline=ensure_utc(data.get("deadline")),
                 class_id=data.get("class_id"),
                 created_by=int(get_jwt_identity())
             )
@@ -765,4 +814,92 @@ class PublishAIAssignmentAPI(Resource):
             db.session.rollback()
             logging.exception("Error while publishing AI assignment")
             assignment_ns.abort(500, "Failed to publish AI assignment")
+
+
+# =====================================================
+#   Tutor Edit / Delete Question
+# =====================================================
+
+@assignment_ns.route("/<int:assignment_id>/question/<int:question_id>")
+class EditDeleteQuestionAPI(Resource):
+
+    @assignment_ns.response(200, "Question updated")
+    @assignment_ns.response(404, "Question not found")
+    @jwt_required()
+    def put(self, assignment_id, question_id):
+        if get_jwt().get("role") != "teacher":
+            assignment_ns.abort(403, "Only tutor allowed")
+
+        question = db.session.get(Question, question_id)
+        if not question or question.assignment_id != assignment_id:
+            assignment_ns.abort(404, "Question not found")
+
+        data = question_update_schema.load(request.get_json())
+        if not data:
+            assignment_ns.abort(400, "No fields to update")
+
+        for key, value in data.items():
+            setattr(question, key, value)
+
+        db.session.commit()
+        return {"message": "Question updated"}, 200
+
+    @assignment_ns.response(200, "Question deleted")
+    @assignment_ns.response(404, "Question not found")
+    @jwt_required()
+    def delete(self, assignment_id, question_id):
+        if get_jwt().get("role") != "teacher":
+            assignment_ns.abort(403, "Only tutor allowed")
+
+        question = db.session.get(Question, question_id)
+        if not question or question.assignment_id != assignment_id:
+            assignment_ns.abort(404, "Question not found")
+
+        db.session.delete(question)
+        db.session.commit()
+        return {"message": "Question deleted"}, 200
+
+
+# =====================================================
+#   Tutor Edit / Delete Option
+# =====================================================
+
+@assignment_ns.route("/question/<int:question_id>/option/<int:option_id>")
+class EditDeleteOptionAPI(Resource):
+
+    @assignment_ns.response(200, "Option updated")
+    @assignment_ns.response(404, "Option not found")
+    @jwt_required()
+    def put(self, question_id, option_id):
+        if get_jwt().get("role") != "teacher":
+            assignment_ns.abort(403, "Only tutor allowed")
+
+        option = db.session.get(AnswerOption, option_id)
+        if not option or option.question_id != question_id:
+            assignment_ns.abort(404, "Option not found")
+
+        data = option_update_schema.load(request.get_json())
+        if not data:
+            assignment_ns.abort(400, "No fields to update")
+
+        for key, value in data.items():
+            setattr(option, key, value)
+
+        db.session.commit()
+        return {"message": "Option updated"}, 200
+
+    @assignment_ns.response(200, "Option deleted")
+    @assignment_ns.response(404, "Option not found")
+    @jwt_required()
+    def delete(self, question_id, option_id):
+        if get_jwt().get("role") != "teacher":
+            assignment_ns.abort(403, "Only tutor allowed")
+
+        option = db.session.get(AnswerOption, option_id)
+        if not option or option.question_id != question_id:
+            assignment_ns.abort(404, "Option not found")
+
+        db.session.delete(option)
+        db.session.commit()
+        return {"message": "Option deleted"}, 200
 

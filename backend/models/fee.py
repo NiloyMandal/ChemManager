@@ -1,5 +1,6 @@
 from extensions import db
 from datetime import datetime, timezone
+from decimal import Decimal
 from sqlalchemy import Enum, CheckConstraint
 from sqlalchemy.sql import func
 
@@ -61,8 +62,12 @@ class Fee(db.Model):
         return self.student.name if self.student else None
 
     @property
+    def paid_amount_calculated(self):
+        return sum((p.amount for p in self.payments), Decimal("0.00"))
+
+    @property
     def remaining_amount(self):
-        return self.total_amount - self.paid_amount
+        return self.total_amount - self.paid_amount_calculated
 
     @property
     def last_payment_date(self):

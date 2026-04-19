@@ -2,6 +2,255 @@ openapi: 3.0.3
 info:
   title: SE Project API
   version: 1.0.0
+  description: |
+    --------------------------------
+    Announcement Module
+  
+    Announcement service for creating and viewing notices for batches and global users.
+    Teachers can create and delete announcements; students, parents, and tutors can view announcements
+    scoped to their batch or globally.
+
+    API Mapping:
+    - GET /api/announcements → List visible announcements
+    - POST /api/announcements → Create a new announcement
+    - DELETE /api/announcements/{ann_id} → Delete an announcement
+
+    --------------------------------
+    Assignments Module
+
+    Secondary User Story 1 : As a student, I want access to assignments organized into Levels 1–5 (easy to advanced) within the learning portal,
+    so that I can progressively improve my understanding and prepare for competitive exams.
+
+    This YAML documents the backend assignment feature implemented by:
+      - backend/api/assignment.py
+      - backend/models/assignment.py
+      - backend/schemas/assignment_schema.py
+
+    API Mapping:
+    - POST /api/assignments → Create a new assignment
+    - GET /api/assignments/level/{level} → Retrieve assignments for a given difficulty level (1-5)
+    - GET /api/assignments/{assignment_id} → Retrieve an assignment with questions and student attempt history
+    - POST /api/assignments/{assignment_id}/question → Add a question to an assignment
+    - POST /api/assignments/question/{question_id}/option → Add an answer option to a question
+    - GET /api/assignments/{assignment_id}/attempts → Retrieve student attempts for an assignment
+    - GET /api/assignments/performance → Retrieve assignment performance summary for the current student
+    - POST /api/assignments/submit → Submit answers for an assignment
+
+    --------------------------------
+    Attendance Module
+
+    Primary User Story 1: As a tutor managing a large student cohort, I want a digital attendance system that automatically records attendance,
+    so that I can efficiently track participation.
+
+    This YAML documents the backend attendance feature implemented by:
+      - backend/api/attendance.py
+      - backend/models/attendance.py
+      - backend/schemas/attendance_schema.py
+
+    API Mapping:
+    - GET /api/attendance/today-schedule → Get today's scheduled classes for the logged-in teacher
+    - GET /api/attendance/active-session → Get currently active attendance session for a teacher
+    - POST /api/attendance/session → Create a new attendance session
+    - POST /api/attendance/mark → Mark attendance for a student using session OTP
+    - PUT /api/attendance/session/{session_id}/close → Close an active attendance session and auto-mark absentees
+    - GET /api/attendance/session/{session_id} → Get attendance list for a session
+    - GET /api/attendance/stats → Get overall attendance statistics for a teacher
+    - GET /api/attendance/calendar → Get monthly attendance calendar for a class
+    - GET /api/attendance/my-calendar → Get student attendance calendar for the current student
+    - GET /api/attendance/children-calendar → Get attendance calendars for all children of a parent
+
+    --------------------------------
+    Authentication Module
+
+    Authentication endpoints for user registration and login.
+    Public routes are available for new users to register and existing users to obtain JWT tokens.
+
+    API Mapping:
+    - POST /api/auth/login → Authenticate a user and obtain a JWT token
+    - POST /api/auth/register → Register a new student or parent user
+
+    --------------------------------
+    Coaching Module
+
+    Secondary User Story 2: As a student who travels long distances, I want remote access to live or recorded coaching sessions and study materials,
+    so that I can continue learning without commuting fatigue.
+
+    This YAML documents the backend coaching session feature implemented by:
+      - backend/api/coaching_class.py
+      - backend/models/coaching_class.py
+      - backend/schemas/coaching_schema.py
+
+    API Mapping:
+    - POST /api/coaching → Create a new coaching session
+    - GET /api/coaching/all → Retrieve all coaching sessions available to the current user
+    - GET /api/coaching/{session_id} → Retrieve a coaching session by ID
+    - DELETE /api/coaching/{session_id} → Delete a coaching session
+    - GET /api/coaching/stats → Retrieve batch student distribution statistics for coaching classes
+
+    --------------------------------
+    Doubts Module
+
+    Secondary User Story 3: As a student, I want a digital doubt-clearing platform where my questions are answered within 24 hours,
+    so that I do not accumulate unresolved concepts.
+
+    This YAML documents the backend doubt-clearing feature implemented by:
+      - backend/api/doubt.py
+      - backend/models/doubt.py
+      - backend/schemas/doubt_schema.py
+
+    API Mapping:
+    - POST /api/doubts → Submit a new doubt question
+    - GET /api/doubts/pending → Retrieve all pending doubts for tutors
+    - PUT /api/doubts/{doubt_id}/reply → Reply to a pending doubt
+    - GET /api/doubts/my → Retrieve doubts submitted by the current student
+
+    --------------------------------
+    Virtual Lab Module
+
+    Primary User Story 3 : As a chemistry tutor, I want access to virtual laboratory simulations of restricted experiments,
+    so that I can demonstrate practical concepts that cannot be performed in a physical lab.
+
+    Secondary User Story 5: As a student preparing for board exams, I want scheduled practical simulation sessions in the lab,
+    so that I can practice experiments and gain confidence.
+
+    This YAML documents the backend virtual lab feature implemented by:
+      - backend/api/experiment.py
+      - backend/models/experiment.py
+      - backend/schemas/experiment_schema.py
+
+    API Mapping:
+    - POST /api/simulation/experiments → Create a new virtual lab experiment
+    - GET /api/simulation/experiments/all → Retrieve all available virtual lab experiments
+    - POST /api/simulation/experiments/{experiment_id}/start → Start a virtual lab simulation session for an experiment
+    - POST /api/simulation/attempts/{attempt_id}/mix → Mix chemicals during an ongoing simulation attempt
+    - POST /api/simulation/attempts/{attempt_id}/submit → Submit a virtual lab simulation attempt for grading
+    - GET /api/simulation/chemicals/all → List all chemicals available to the virtual lab
+    - POST /api/simulation/chemicals → Add a chemical to the virtual lab inventory
+    - DELETE /api/simulation/chemicals/{chemical_id} → Delete a chemical from the virtual lab inventory
+    - GET /api/simulation/reactions/all → List all predefined reactions available to the virtual lab
+    - POST /api/simulation/reactions → Add a reaction rule to the virtual lab
+    - DELETE /api/simulation/reactions/{reaction_id} → Delete a reaction rule from the virtual lab
+
+    --------------------------------
+    Fees Module
+
+    Primary User Story 2: As a tutor, I want a centralized digital fee management system,
+    so that I can track payments, identify pending dues, and maintain accurate financial records.
+
+    This YAML documents the backend fee management feature implemented by:
+      - backend/api/fee.py
+      - backend/models/fee.py
+      - backend/schemas/fee_schema.py
+
+    API Mapping:
+    - GET /api/fees/students → List students available for fee assignment
+    - POST /api/fees → Create a new fee record for a student
+    - POST /api/fees/{fee_id}/pay → Record a payment against a fee record
+    - GET /api/fees/all → Retrieve all fee records for tutors
+    - GET /api/fees/{fee_id} → Retrieve a single fee record by ID
+    - GET /api/fees/my → Retrieve fee records for the current student or parent
+    - GET /api/fees/summary → Retrieve financial summary metrics for fees
+
+    --------------------------------
+    Meetings Module
+
+    Primary User Story 5 : As a tutor, I want an integrated parent communication system,
+    so that I can share updates on student performance and address concerns efficiently.
+
+    Secondary User Story 4: As a student, I want scheduled 15-minute one-on-one mentorship sessions every two weeks,
+    so that I receive personalized academic guidance.
+
+    Tertiary User Story 2: As a parent, I want access to a meeting scheduling system that allows me to select available dates
+    and time slots with my child’s tutor, so that I can discuss my child’s academic progress in a structured manner.
+
+    This YAML documents the backend meeting scheduling and communication feature implemented by:
+      - backend/api/meeting.py
+      - backend/models/meeting.py
+      - backend/schemas/meeting_schema.py
+
+    API Mapping:
+    - POST /api/meetings/availability → Create tutor availability slots for parent/student booking
+    - GET /api/meetings/availability/list → List all unbooked tutor availability slots
+    - POST /api/meetings/book → Book an available tutor slot for a meeting
+    - POST /api/meetings → Create a direct meeting (tutor-led scheduling)
+    - GET /api/meetings/my → Retrieve meetings for the current user
+    - PUT /api/meetings/{meeting_id}/cancel → Cancel a scheduled meeting
+    - PUT /api/meetings/{meeting_id}/complete → Mark a meeting as complete
+    - PUT /api/meetings/{meeting_id}/reschedule → Reschedule a scheduled meeting
+    - PUT /api/meetings/{meeting_id}/notes → Add or update notes for a meeting
+
+    --------------------------------
+    3D Visualization Module
+
+    Primary User Story 4 : As a tutor, I want to use 3D animated visualizations during lectures,
+    so that I can clearly explain complex chemical structures and abstract concepts.
+
+    This YAML documents the backend 3D model visualization feature implemented by:
+      - backend/api/model3d.py
+      - backend/models/model3d.py
+      - backend/schemas/model3d_schema.py
+
+    API Mapping:
+    - POST /api/models → Upload a 3D molecular model for visualization
+    - GET /api/models/all → Retrieve all 3D molecular models
+    - GET /api/models/{model_id} → Retrieve a specific 3D model by ID
+    - DELETE /api/models/{model_id} → Delete a 3D model from the system
+
+    --------------------------------
+    Performance Module
+
+    Tertiary User Story 1 : As a parent, I want to access a personalized performance dashboard showing my child’s strengths,
+    weaknesses, and subject-wise progress, so that I can understand their academic development and support improvement.
+
+    This YAML documents the backend performance dashboard feature implemented by:
+      - backend/api/performance.py
+      - backend/models/performance.py
+      - backend/schemas/performance_schema.py
+
+    API Mapping:
+    - GET /api/performance → Retrieve performance data for the current student or the parent’s children
+
+    --------------------------------
+    Schedule Module
+
+    Weekly schedule endpoints for tutors, students, and parents.
+    Tutors may create, update, and delete schedule entries; learners may view the appropriate schedule
+    based on their batch membership.
+
+    API Mapping:
+    - GET /api/schedule → Retrieve schedule entries
+    - POST /api/schedule → Create a new schedule entry
+    - PUT /api/schedule/{entry_id} → Update a schedule entry
+    - DELETE /api/schedule/{entry_id} → Delete a schedule entry
+
+    --------------------------------
+    Student Management Module
+
+    Student management endpoints for teacher administrators.
+    Teachers may view all students, fetch individual student details, update student records,
+    and list parent contacts.
+
+    API Mapping:
+    - GET /api/students/all → List all student users
+    - GET /api/students/{student_id} → Get a student record by ID
+    - PUT /api/students/{student_id} → Update a student record
+    - GET /api/students/parents → List all parent contacts
+
+    --------------------------------
+    Study Planner Module
+
+    Secondary User Story 6 : As a student with heavy workload, I want a weekly study planner that can be used to break assignments into daily tasks,
+    so that I can manage my time effectively.
+
+    This YAML documents the backend weekly study planner feature implemented by:
+      - backend/api/task.py
+      - backend/models/task.py
+      - backend/schemas/task_schema.py
+
+    API Mapping:
+    - POST /api/tasks/weekly-plan → Generate a weekly study plan based on assignments and student preferences
+    - GET /api/tasks/latest → Retrieve the latest saved weekly study plan for the current student
+
 servers:
 - url: http://localhost:5000
 paths:

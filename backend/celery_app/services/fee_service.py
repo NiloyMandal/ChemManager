@@ -28,7 +28,7 @@ def build_fee_email(student, fee):
 
     <ul>
         <li>Total Amount: ₹{fee.total_amount}</li>
-        <li>Paid Amount: ₹{fee.paid_amount}</li>
+        <li>Paid Amount: ₹{fee.paid_amount_calculated}</li>
         <li>Remaining Amount: ₹{fee.remaining_amount}</li>
     </ul>
 

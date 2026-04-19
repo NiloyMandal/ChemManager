@@ -13,7 +13,7 @@ class AssignmentCreateSchema(Schema):
         validate=validate.Range(min=1, max=5)
     )
 
-    deadline = fields.DateTime(required=False)
+    deadline = fields.DateTime(required=False, allow_none=True)
 
     allow_multiple_attempts = fields.Boolean(required=False)
     class_id = fields.Integer(required=False, allow_none=True)
@@ -23,7 +23,7 @@ class AssignmentResponseSchema(Schema):
     id = fields.Integer()
     title = fields.String()
     level = fields.Integer()
-    deadline = fields.DateTime()
+    deadline = fields.DateTime(allow_none=True)
     allow_multiple_attempts = fields.Boolean()
     class_id = fields.Integer()
     class_name = fields.String()
@@ -67,6 +67,33 @@ class AttemptSchema(Schema):
 # AI Assignment Schemas
 # --------------------
 
+# --------------------
+# Update Schemas
+# --------------------
+
+class AssignmentUpdateSchema(Schema):
+    title = fields.String(validate=validate.Length(min=1, max=120))
+    level = fields.Integer(validate=validate.Range(min=1, max=5))
+    deadline = fields.DateTime(allow_none=True)
+    allow_multiple_attempts = fields.Boolean()
+    class_id = fields.Integer(allow_none=True)
+
+
+class QuestionUpdateSchema(Schema):
+    text = fields.String(validate=validate.Length(min=1, max=1000))
+    marks = fields.Float(validate=validate.Range(min=0))
+    negative_marks = fields.Float(validate=validate.Range(min=0))
+
+
+class OptionUpdateSchema(Schema):
+    option_text = fields.String(validate=validate.Length(min=1, max=255))
+    is_correct = fields.Boolean()
+
+
+# --------------------
+# AI Assignment Schemas
+# --------------------
+
 class AIGenerateAssignmentSchema(Schema):
     title = fields.String(required=True, validate=validate.Length(min=1, max=2000))
     topic = fields.String(required=True, validate=validate.Length(min=1, max=2000))
@@ -99,7 +126,7 @@ class AIQuestionSchema(Schema):
 class AIPublishAssignmentSchema(Schema):
     title = fields.String(required=True, validate=validate.Length(min=1, max=2000))
     level = fields.Integer(required=True, validate=validate.Range(min=1, max=5))
-    deadline = fields.DateTime(required=False)
+    deadline = fields.DateTime(required=False, allow_none=True)
     class_id = fields.Integer(required=False, allow_none=True)
     questions = fields.List(
         fields.Nested(AIQuestionSchema),

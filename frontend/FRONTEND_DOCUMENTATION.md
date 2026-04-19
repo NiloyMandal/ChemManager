@@ -1,9 +1,9 @@
-# ChemMastery — Frontend Documentation
+# ChemManager — Frontend Documentation
 
-**Project Name:** ChemMastery  
+**Project Name:** ChemManager  
 **Version:** 0.1.0  
-**Last Updated:** March 3, 2026  
-**Repository:** `23f1000358/SE-Project-Jan-2026` (branch: `niloy`)
+**Last Updated:** April 9, 2026  
+**Repository:** `23f1000358/SE-Project-Jan-2026` (branch: `feature/backend-frontend-enhancements`)
 
 ---
 
@@ -30,7 +30,7 @@
 
 ## 1. Executive Summary
 
-ChemMastery is an interactive chemistry coaching and tutoring platform designed for three distinct user personas: **Students**, **Admins (Teachers)**, and **Parents**. The frontend is a modern, single-page application built on **Next.js 14** with the App Router paradigm.
+ChemManager is an interactive chemistry coaching and tutoring platform designed for three distinct user personas: **Students**, **Admins (Teachers)**, and **Parents**. The frontend is a modern, single-page application built on **Next.js 14** with the App Router paradigm.
 
 ### Key Capabilities
 
@@ -405,7 +405,7 @@ A feature-rich hub with navigation cards linking to sub-pages:
 
 ### Admin Dashboard (`/admin`)
 
-Single-page application with sidebar navigation between 13 modules:
+Single-page application with sidebar navigation between 14 modules:
 
 | Module        | Component             | Backend Integration | Description                          |
 | ------------- | --------------------- | ------------------- | ------------------------------------ |
@@ -414,6 +414,7 @@ Single-page application with sidebar navigation between 13 modules:
 | Assignments   | `AssignmentsModule`   | Full CRUD           | Create/edit quizzes with questions   |
 | Coaching      | `CoachingModule`      | Full CRUD           | Schedule/delete coaching sessions    |
 | Experiments   | `ExperimentsModule`   | Full CRUD           | Configure lab experiments            |
+| Lab           | `LabModule`           | Full                | Virtual chemistry lab management     |
 | Schedule      | `ScheduleModule`      | Client-only         | Weekly class timetable editor        |
 | Attendance    | `AttendanceModule`    | Full                | Generate QR tokens, view records     |
 | Fee Manager   | `FeeManager`          | Full CRUD           | Assign fees, record payments         |
@@ -439,7 +440,7 @@ Tabbed interface providing read-only oversight of a child's progress:
 
 ## 7. Page Inventory
 
-### Total Pages: 22 routes
+### Total Pages: 23 routes
 
 | #   | Route                                    | File                                                 | Type | Auth Required |
 | --- | ---------------------------------------- | ---------------------------------------------------- | ---- | ------------- |
@@ -457,14 +458,15 @@ Tabbed interface providing read-only oversight of a child's progress:
 | 12  | `/student/profile`                       | `app/student/profile/page.tsx`                       | CSR  | STUDENT       |
 | 13  | `/student/forum`                         | `app/student/forum/page.tsx`                         | CSR  | STUDENT       |
 | 14  | `/student/models`                        | `app/student/models/page.tsx`                        | CSR  | STUDENT       |
-| 15  | `/student/tools/chemistry-lab`           | `app/student/tools/chemistry-lab/page.tsx`           | CSR  | STUDENT       |
-| 16  | `/student/tools/molecule-viewer`         | `app/student/tools/molecule-viewer/page.tsx`         | CSR  | STUDENT       |
-| 17  | `/student/tools/periodic-table`          | `app/student/tools/periodic-table/page.tsx`          | CSR  | STUDENT       |
-| 18  | `/student/tools/organic-canvas`          | `app/student/tools/organic-canvas/page.tsx`          | CSR  | STUDENT       |
-| 19  | `/student/modules/recorded-live-classes` | `app/student/modules/recorded-live-classes/page.tsx` | CSR  | STUDENT       |
-| 20  | `/admin`                                 | `app/admin/page.tsx`                                 | CSR  | ADMIN         |
-| 21  | `/parent`                                | `app/parent/page.tsx`                                | CSR  | PARENT        |
-| 22  | `/api/auth/[...nextauth]`                | `app/api/auth/[...nextauth]/route.ts`                | API  | —             |
+| 15  | `/student/study-planner`                 | `app/student/study-planner/page.tsx`                 | CSR  | STUDENT       |
+| 16  | `/student/tools/chemistry-lab`           | `app/student/tools/chemistry-lab/page.tsx`           | CSR  | STUDENT       |
+| 17  | `/student/tools/molecule-viewer`         | `app/student/tools/molecule-viewer/page.tsx`         | CSR  | STUDENT       |
+| 18  | `/student/tools/periodic-table`          | `app/student/tools/periodic-table/page.tsx`          | CSR  | STUDENT       |
+| 19  | `/student/tools/organic-canvas`          | `app/student/tools/organic-canvas/page.tsx`          | CSR  | STUDENT       |
+| 20  | `/student/modules/recorded-live-classes` | `app/student/modules/recorded-live-classes/page.tsx` | CSR  | STUDENT       |
+| 21  | `/admin`                                 | `app/admin/page.tsx`                                 | CSR  | ADMIN         |
+| 22  | `/parent`                                | `app/parent/page.tsx`                                | CSR  | PARENT        |
+| 23  | `/api/auth/[...nextauth]`                | `app/api/auth/[...nextauth]/route.ts`                | API  | —             |
 
 ---
 
@@ -695,17 +697,17 @@ Configured in `next.config.mjs`:
 
 All form validation is centralized in `src/lib/validation.ts` using **Zod v4**:
 
-| Schema                   | Fields Validated                                         |
-| ------------------------ | -------------------------------------------------------- |
-| `LoginSchema`            | email (valid format), password (min 6 chars)             |
-| `RegisterSchema`         | email, password, fullName (min 2), role (STUDENT/PARENT) |
-| `ProfileUpdateSchema`    | fullName (optional, min 2), email (optional, valid)      |
-| `CreateCourseSchema`     | title (min 3), description (optional)                    |
-| `CreateAssignmentSchema` | title (min 3), description, dueDate, courseId            |
-| `CreateSubmissionSchema` | assignmentId, content (non-empty)                        |
-| `GradeSubmissionSchema`  | score (0-100), feedback (optional)                       |
-| `CreateResourceSchema`   | title, type enum, url (valid), access enum, tags         |
-| `PaginationSchema`       | page (min 1), pageSize (1-100, default 10)               |
+| Schema                   | Fields Validated                                                                     |
+| ------------------------ | ------------------------------------------------------------------------------------ |
+| `LoginSchema`            | email (valid format), password (min 6 chars)                                         |
+| `RegisterSchema`         | email, password, fullName (min 2), role (STUDENT/PARENT), contactNumber (7-20 chars) |
+| `ProfileUpdateSchema`    | fullName (optional, min 2), email (optional, valid)                                  |
+| `CreateCourseSchema`     | title (min 3), description (optional)                                                |
+| `CreateAssignmentSchema` | title (min 3), description, dueDate, courseId                                        |
+| `CreateSubmissionSchema` | assignmentId, content (non-empty)                                                    |
+| `GradeSubmissionSchema`  | score (0-100), feedback (optional)                                                   |
+| `CreateResourceSchema`   | title, type enum, url (valid), access enum, tags                                     |
+| `PaginationSchema`       | page (min 1), pageSize (1-100, default 10)                                           |
 
 ---
 
@@ -903,4 +905,4 @@ npm run start        # Start production server
 
 ---
 
-_This document covers the complete frontend architecture, component library, API integration, and feature inventory for the ChemMastery platform as of March 3, 2026._
+_This document covers the complete frontend architecture, component library, API integration, and feature inventory for the ChemManager platform as of April 9, 2026._
