@@ -6,6 +6,7 @@ from extensions import db
 from models import Model3D
 from schemas.model3d_schema import (
     UploadModelSchema,
+    UpdateModelSchema,
     ModelSchema,
     ModelCollectionSchema
 )
@@ -62,6 +63,7 @@ message_response_model = model_ns.model("MessageResponse", {
 # =====================================================
 
 upload_schema = UploadModelSchema()
+update_schema = UpdateModelSchema()
 model_schema = ModelSchema()
 collection_schema = ModelCollectionSchema()
 
@@ -129,6 +131,28 @@ class ModelAPI(Resource):
             model_ns.abort(404, "Model not found")
 
         return model, 200
+
+    @model_ns.expect(upload_model_model)
+    @model_ns.marshal_with(message_response_model)
+    @model_ns.response(403, "Unauthorized")
+    @model_ns.response(404, "Model not found")
+    @jwt_required()
+    def put(self, model_id):
+
+        if get_jwt().get("role") != "teacher":
+            model_ns.abort(403, "Unauthorized")
+
+        model = db.session.get(Model3D, model_id)
+        if not model:
+            model_ns.abort(404, "Model not found")
+
+        data = update_schema.load(request.get_json() or {})
+        for key, value in data.items():
+            setattr(model, key, value)
+
+        db.session.commit()
+
+        return {"message": "Model updated"}, 200
 
 
     @model_ns.marshal_with(message_response_model)

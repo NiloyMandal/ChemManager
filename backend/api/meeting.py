@@ -3,6 +3,7 @@ from flask_restx import Namespace, Resource, fields
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 from marshmallow import ValidationError
 from sqlalchemy import or_
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import selectinload
 from datetime import datetime, timedelta, timezone
 
@@ -200,6 +201,10 @@ class BookMeetingAPI(Resource):
         try:
             data = book_meeting_schema.load(request.get_json())
         except ValidationError as err:
+            import logging
+            import sys
+            logging.error(f"ValidationError: {err.messages}")
+            print(f"ValidationError: {err.messages}", file=sys.stderr)
             meeting_ns.abort(400, "Validation error", errors=err.messages)
 
         slot_id = data["slot_id"]
@@ -212,6 +217,12 @@ class BookMeetingAPI(Resource):
         if not slot or slot.is_booked:
             meeting_ns.abort(400, "Invalid or already booked slot")
 
+        if not slot.available_from:
+            meeting_ns.abort(400, "Slot has no scheduled start time")
+
+        if not slot.tutor_id or not db.session.get(User, slot.tutor_id):
+            meeting_ns.abort(400, "Slot tutor is no longer available")
+
         # Calculate duration from slot range
         duration = 15
         if slot.available_from and slot.available_to:
@@ -219,22 +230,36 @@ class BookMeetingAPI(Resource):
             if diff > 0:
                 duration = int(diff)
 
+        try:
+            organizer_id = int(get_jwt_identity())
+        except (TypeError, ValueError):
+            meeting_ns.abort(401, "Invalid user identity")
+
         meeting = Meeting(
             meeting_name=meeting_name,
             scheduled_at=ensure_utc(slot.available_from),
             duration_minutes=duration,
             meeting_link=meeting_link,
-            organizer_id=int(get_jwt_identity()),
+            organizer_id=organizer_id,
             participant_id=slot.tutor_id,
             status="scheduled"
         )
 
         slot.is_booked = True
 
-        db.session.add(meeting)
-        db.session.commit()
+        try:
+            db.session.add(meeting)
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+            meeting_ns.abort(500, "Failed to book meeting")
 
-        send_meeting_notification_email.delay(meeting.id)
+        # Notification should never block successful booking creation.
+        try:
+            send_meeting_notification_email.delay(meeting.id)
+        except Exception:
+            pass
+
         return {"message": "Meeting booked successfully"}, 201
 
 

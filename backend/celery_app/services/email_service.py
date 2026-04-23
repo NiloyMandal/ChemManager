@@ -4,6 +4,7 @@ import os
 import smtplib
 import logging
 from datetime import datetime, timezone
+from email.mime.application import MIMEApplication
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 
@@ -12,27 +13,43 @@ from models import EmailLog
 
 logger = logging.getLogger(__name__)
 
-SMTP_SERVER = os.getenv("EMAIL_SMTP_SERVER", "localhost")
-SMTP_PORT = int(os.getenv("EMAIL_SMTP_PORT", 1025))
-SENDER_EMAIL = os.getenv("EMAIL_SENDER", "admin@yourapp.com")
-EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "False").lower() in ("1", "true", "yes")
-EMAIL_USERNAME = os.getenv("EMAIL_USERNAME")
-EMAIL_PASSWORD = os.getenv("EMAIL_PASSWORD")
+def send_email(
+    to: str,
+    subject: str,
+    html_content: str,
+    attachment_bytes: bytes | None = None,
+    attachment_filename: str | None = None,
+):
+    # Read SMTP config at call time so .env changes are picked up by workers
+    smtp_server = os.getenv("EMAIL_SMTP_SERVER", "localhost")
+    smtp_port = int(os.getenv("EMAIL_SMTP_PORT", 1025))
+    sender_email = os.getenv("EMAIL_SENDER", "admin@yourapp.com")
+    use_tls = os.getenv("EMAIL_USE_TLS", "False").lower() in ("1", "true", "yes")
+    username = os.getenv("EMAIL_USERNAME")
+    password = os.getenv("EMAIL_PASSWORD")
 
-
-def send_email(to: str, subject: str, html_content: str):
     msg = MIMEMultipart()
     msg["To"] = to
-    msg["From"] = SENDER_EMAIL
+    msg["From"] = sender_email
     msg["Subject"] = subject
     msg.attach(MIMEText(html_content, "html"))
 
+    if attachment_bytes is not None:
+        filename = attachment_filename or "attachment.pdf"
+        attachment_part = MIMEApplication(attachment_bytes, _subtype="pdf")
+        attachment_part.add_header(
+            "Content-Disposition",
+            "attachment",
+            filename=filename,
+        )
+        msg.attach(attachment_part)
+
     try:
-        with smtplib.SMTP(SMTP_SERVER, SMTP_PORT) as server:
-            if EMAIL_USE_TLS:
+        with smtplib.SMTP(smtp_server, smtp_port) as server:
+            if use_tls:
                 server.starttls()
-            if EMAIL_USERNAME:
-                server.login(EMAIL_USERNAME, EMAIL_PASSWORD or "")
+            if username:
+                server.login(username, password or "")
             server.send_message(msg)
         logger.info(f"[EMAIL SENT] → {to}")
     except Exception as e:
@@ -40,7 +57,15 @@ def send_email(to: str, subject: str, html_content: str):
         raise
 
 
-def send_email_with_log(to: str, subject: str, html_content: str, related_type: str, related_id: int):
+def send_email_with_log(
+    to: str,
+    subject: str,
+    html_content: str,
+    related_type: str,
+    related_id: int,
+    attachment_bytes: bytes | None = None,
+    attachment_filename: str | None = None,
+):
     log_entry = EmailLog(
         recipient_email=to,
         subject=subject,
@@ -52,7 +77,13 @@ def send_email_with_log(to: str, subject: str, html_content: str, related_type: 
     db.session.commit()
 
     try:
-        send_email(to, subject, html_content)
+        send_email(
+            to,
+            subject,
+            html_content,
+            attachment_bytes=attachment_bytes,
+            attachment_filename=attachment_filename,
+        )
         log_entry.status = "sent"
         log_entry.sent_at = datetime.now(timezone.utc)
         db.session.commit()

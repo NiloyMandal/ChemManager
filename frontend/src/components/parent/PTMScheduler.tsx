@@ -86,7 +86,6 @@ export default function PTMScheduler() {
         body: JSON.stringify({
           slot_id: selectedSlot.id,
           meeting_name: reason.trim() || "Parent-Teacher Meeting",
-          meeting_link: "",
         }),
       });
       if (!res.ok) {

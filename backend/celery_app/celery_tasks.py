@@ -31,6 +31,16 @@ from .services.performance_service import (
     get_previous_month_performances,
     build_performance_email,
 )
+from .services.pdf_service import (
+    PDFRenderError,
+    build_announcement_pdf,
+    build_assignment_pdf,
+    build_class_schedule_pdf,
+    build_doubt_reply_pdf,
+    build_fee_pdf,
+    build_meeting_pdf,
+    build_performance_pdf,
+)
 
 logger = get_task_logger(__name__)
 
@@ -54,7 +64,36 @@ def _already_sent(recipient_email, related_type, related_id, subject):
     )
 
 
-def _send_bulk_emails(subject, recipients, html_builder, related_type, related_id, chunk_size=50):
+def _build_pdf_attachment(pdf_builder, filename_builder, recipient):
+    if pdf_builder is None:
+        return None, None
+
+    try:
+        attachment_bytes = pdf_builder(recipient)
+    except PDFRenderError as exc:
+        logger.warning("PDF generation unavailable for %s: %s", recipient.email, exc)
+        return None, None
+    except Exception:
+        logger.exception("PDF generation failed for %s", recipient.email)
+        return None, None
+
+    if not attachment_bytes:
+        return None, None
+
+    attachment_filename = filename_builder(recipient) if filename_builder else "report.pdf"
+    return attachment_bytes, attachment_filename
+
+
+def _send_bulk_emails(
+    subject,
+    recipients,
+    html_builder,
+    related_type,
+    related_id,
+    pdf_builder=None,
+    filename_builder=None,
+    chunk_size=50,
+):
     recipients = [u for u in recipients if getattr(u, "email", None)]
     logger.info(
         "Sending email batch: related=%s:%s recipients=%d",
@@ -70,12 +109,19 @@ def _send_bulk_emails(subject, recipients, html_builder, related_type, related_i
                 continue
 
             html_content = html_builder(recipient)
+            attachment_bytes, attachment_filename = _build_pdf_attachment(
+                pdf_builder,
+                filename_builder,
+                recipient,
+            )
             send_email_with_log(
                 recipient.email,
                 subject,
                 html_content,
                 related_type,
                 related_id,
+                attachment_bytes=attachment_bytes,
+                attachment_filename=attachment_filename,
             )
 
 
@@ -100,22 +146,36 @@ def monthly_fee_reminder(self):
         subject = "Monthly Fee Reminder"
 
         if student.email:
+            attachment_bytes, attachment_filename = _build_pdf_attachment(
+                lambda _: build_fee_pdf(student, fee),
+                lambda _: f"fee-statement-{fee.id}.pdf",
+                student,
+            )
             send_email_with_log(
                 student.email,
                 subject,
                 content,
                 "fee",
                 fee.id,
+                attachment_bytes=attachment_bytes,
+                attachment_filename=attachment_filename,
             )
 
         parent = getattr(student, "parent", None)
         if parent and getattr(parent, "email", None):
+            attachment_bytes, attachment_filename = _build_pdf_attachment(
+                lambda _: build_fee_pdf(student, fee, recipient_name=parent.name),
+                lambda _: f"fee-statement-{fee.id}.pdf",
+                parent,
+            )
             send_email_with_log(
                 parent.email,
                 subject,
                 content,
                 "fee",
                 fee.id,
+                attachment_bytes=attachment_bytes,
+                attachment_filename=attachment_filename,
             )
 
 
@@ -184,12 +244,20 @@ def monthly_performance_report(self):
             logger.warning("Skipping performance report for student %s because email content is empty", student.id)
             continue
 
+        attachment_bytes, attachment_filename = _build_pdf_attachment(
+            lambda _: build_performance_pdf(student, perf, report_month, parent=parent),
+            lambda _: f"performance-report-{student.id}-{report_month.strftime('%Y-%m')}.pdf",
+            parent,
+        )
+
         send_email_with_log(
             parent_email,
             subject,
             content,
             "performance",
             perf.student_id,
+            attachment_bytes=attachment_bytes,
+            attachment_filename=attachment_filename,
         )
         emails_sent += 1
 
@@ -234,6 +302,8 @@ def send_assignment_notification_email(self, assignment_id):
         lambda student: assignment_email_template(assignment, student),
         "assignment",
         assignment.id,
+        pdf_builder=lambda student: build_assignment_pdf(assignment, student),
+        filename_builder=lambda student: f"assignment-{assignment.id}-student-{student.id}.pdf",
     )
 
 
@@ -267,6 +337,8 @@ def send_announcement_emails(self, announcement_id):
         lambda student: announcement_template(announcement, student),
         "announcement",
         announcement.id,
+        pdf_builder=lambda student: build_announcement_pdf(announcement, student),
+        filename_builder=lambda student: f"announcement-{announcement.id}-student-{student.id}.pdf",
     )
 
 
@@ -290,12 +362,19 @@ def send_doubt_reply_email(self, doubt_id):
 
     subject = "Your doubt has been answered"
     html_content = doubt_reply_template(doubt)
+    attachment_bytes, attachment_filename = _build_pdf_attachment(
+        lambda _: build_doubt_reply_pdf(doubt),
+        lambda _: f"doubt-response-{doubt.id}.pdf",
+        doubt.student,
+    )
     send_email_with_log(
         doubt.student.email,
         subject,
         html_content,
         "doubt",
         doubt.id,
+        attachment_bytes=attachment_bytes,
+        attachment_filename=attachment_filename,
     )
 
 
@@ -326,12 +405,19 @@ def send_meeting_notification_email(self, meeting_id):
     subject = f"Meeting Scheduled: {meeting.meeting_name or 'Upcoming Meeting'}"
     for user in {recipient.email: recipient for recipient in recipients}.values():
         html_content = meeting_template(meeting, user)
+        attachment_bytes, attachment_filename = _build_pdf_attachment(
+            lambda recipient: build_meeting_pdf(meeting, recipient),
+            lambda recipient: f"meeting-{meeting.id}-user-{recipient.id}.pdf",
+            user,
+        )
         send_email_with_log(
             user.email,
             subject,
             html_content,
             "meeting",
             meeting.id,
+            attachment_bytes=attachment_bytes,
+            attachment_filename=attachment_filename,
         )
 
 
@@ -361,6 +447,8 @@ def send_class_schedule_email(self, class_id):
         lambda student: class_schedule_template(coaching_class, student),
         "class",
         coaching_class.id,
+        pdf_builder=lambda student: build_class_schedule_pdf(coaching_class, student),
+        filename_builder=lambda student: f"class-{coaching_class.id}-student-{student.id}.pdf",
     )
 
 
@@ -398,6 +486,8 @@ def send_assignment_reminders(self):
             lambda student: assignment_email_template(assignment, student),
             "assignment",
             assignment.id,
+            pdf_builder=lambda student: build_assignment_pdf(assignment, student, is_reminder=True),
+            filename_builder=lambda student: f"assignment-reminder-{assignment.id}-student-{student.id}.pdf",
         )
 
 
@@ -431,6 +521,8 @@ def send_class_reminders(self):
             lambda student: class_schedule_template(coaching_class, student),
             "class",
             coaching_class.id,
+            pdf_builder=lambda student: build_class_schedule_pdf(coaching_class, student, is_reminder=True),
+            filename_builder=lambda student: f"class-reminder-{coaching_class.id}-student-{student.id}.pdf",
         )
 
 
@@ -470,10 +562,17 @@ def send_meeting_reminders(self):
                 continue
 
             html_content = meeting_template(meeting, user)
+            attachment_bytes, attachment_filename = _build_pdf_attachment(
+                lambda recipient: build_meeting_pdf(meeting, recipient, is_reminder=True),
+                lambda recipient: f"meeting-reminder-{meeting.id}-user-{recipient.id}.pdf",
+                user,
+            )
             send_email_with_log(
                 user.email,
                 subject,
                 html_content,
                 "meeting",
                 meeting.id,
+                attachment_bytes=attachment_bytes,
+                attachment_filename=attachment_filename,
             )

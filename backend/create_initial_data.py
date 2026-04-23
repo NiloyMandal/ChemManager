@@ -25,7 +25,7 @@ def create_initial_data():
         db.session.commit()
 
         # creating Admin user 
-        teacher_email = "teacher@study.com"
+        teacher_email = "syphonop@gmail.com"
         teacher_user = User.query.filter_by(email=teacher_email).first()
 
         if not teacher_user:
@@ -39,18 +39,35 @@ def create_initial_data():
             db.session.add(teacher_user)
             db.session.commit()
 
-        # Create student account
+        # Create or migrate student account
         student_role = Role.query.filter_by(name="student").first()
-        student_user = User.query.filter_by(email="sonu@study.com").first()
-        if student_role and not student_user:
-            student_user = User(
-                name="Sonu",
-                email="sonu@study.com",
-                password_hash=generate_password_hash("11032003"),
-                role_id=student_role.id
-            )
-            db.session.add(student_user)
-            db.session.commit()
+        old_student_email = "sonu@study.com"
+        new_student_email = "niloymandal0@gmail.com"
+        student_password = "11032003"
+        student_user = User.query.filter_by(email=new_student_email).first()
+        old_student_user = User.query.filter_by(email=old_student_email).first()
+        if student_role:
+            if student_user:
+                student_user.name = "Sonu"
+                student_user.role_id = student_role.id
+                student_user.password_hash = generate_password_hash(student_password)
+                db.session.commit()
+            elif old_student_user:
+                old_student_user.email = new_student_email
+                old_student_user.name = "Sonu"
+                old_student_user.role_id = student_role.id
+                old_student_user.password_hash = generate_password_hash(student_password)
+                student_user = old_student_user
+                db.session.commit()
+            else:
+                student_user = User(
+                    name="Sonu",
+                    email=new_student_email,
+                    password_hash=generate_password_hash(student_password),
+                    role_id=student_role.id
+                )
+                db.session.add(student_user)
+                db.session.commit()
 
         # Create parent account
         parent_role = Role.query.filter_by(name="parent").first()

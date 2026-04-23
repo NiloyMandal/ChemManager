@@ -20,6 +20,20 @@ class CreateChemicalSchema(Schema):
     ph_value = fields.Float(load_default=7.0)
 
 
+class UpdateChemicalSchema(Schema):
+    name = fields.String(validate=validate.Length(min=1, max=120))
+    chemical_type = fields.String(
+        validate=validate.OneOf(["acid", "base", "metal", "salt", "indicator", "neutral"])
+    )
+    color = fields.String(load_default=None)
+    hex_color = fields.String(load_default=None)
+    formula = fields.String(validate=validate.Length(min=1, max=50))
+    state = fields.String(
+        validate=validate.OneOf(["liquid", "solid"])
+    )
+    ph_value = fields.Float()
+
+
 # ----------- CREATE REACTION -----------
 
 class CreateReactionSchema(Schema):
@@ -40,6 +54,22 @@ class CreateReactionSchema(Schema):
     heat = fields.Integer(load_default=None)
     ph_change = fields.Float(load_default=None)
     consumes_solids = fields.Boolean(load_default=False)
+    safety_warning = fields.String(load_default=None, validate=validate.Length(max=500))
+
+
+class UpdateReactionSchema(Schema):
+    equation = fields.String(load_default=None, validate=validate.Length(max=255))
+    description = fields.String(validate=validate.Length(max=500))
+    result_color = fields.String(load_default=None)
+    result_hex = fields.String(load_default=None)
+    bubbles = fields.Boolean()
+    precipitate = fields.String(
+        load_default=None,
+        validate=validate.OneOf([None, "white", "brown", "blue", "green", "yellow"])
+    )
+    heat = fields.Integer(load_default=None)
+    ph_change = fields.Float(load_default=None)
+    consumes_solids = fields.Boolean()
     safety_warning = fields.String(load_default=None, validate=validate.Length(max=500))
 
 

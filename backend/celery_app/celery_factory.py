@@ -11,6 +11,7 @@ class CeleryConfig:
     result_serializer = "json"
     task_track_started = True
     task_reject_on_worker_lost = True
+    task_default_queue = "default"
 
 
 def _get_flask_app() -> Flask:
@@ -84,6 +85,7 @@ def celery_init_app(app: Flask, celery_app: Celery) -> Celery:
         task_reject_on_worker_lost=app.config.get("CELERY_TASK_REJECT_ON_WORKER_LOST", CeleryConfig.task_reject_on_worker_lost),
         task_always_eager=app.config.get("CELERY_TASK_ALWAYS_EAGER", False),
         task_eager_propagates=app.config.get("CELERY_TASK_EAGER_PROPAGATES", False),
+        task_default_queue=app.config.get("CELERY_DEFAULT_QUEUE", CeleryConfig.task_default_queue),
     )
 
     # Set the Flask app on the Task class so tasks can access app context

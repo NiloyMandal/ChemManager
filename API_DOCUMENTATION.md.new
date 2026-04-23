@@ -53,7 +53,7 @@ Tokens expire after **24 hours**.
 
 **Login request body:**
 ```json
-{ "email": "sonu@study.com", "password": "11032003" }
+{ "email": "niloymandal0@gmail.com", "password": "11032003" }
 ```
 
 **Login response:**

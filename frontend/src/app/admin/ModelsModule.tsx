@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import {
   Cuboid,
   Plus,
+  Pencil,
   Trash2,
   Loader2,
   AlertCircle,
@@ -28,7 +29,8 @@ const MoleculeViewer = dynamic(() => import("@/components/MoleculeViewer"), {
 type Model3D = {
   id: number;
   name: string;
-  type: string;
+  type?: string;
+  model_type?: string;
   description: string;
   file_url?: string;
   uploaded_by: number;
@@ -47,6 +49,7 @@ export function ModelsModule({
   const [error, setError] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [editingModelId, setEditingModelId] = useState<number | null>(null);
   const [form, setForm] = useState({
     name: "",
     type: "molecule",
@@ -78,7 +81,41 @@ export function ModelsModule({
     fetchModels();
   }, [fetchModels]);
 
-  const handleUpload = async (e: React.FormEvent) => {
+  const resetForm = useCallback(() => {
+    setForm({
+      name: "",
+      type: "molecule",
+      description: "",
+      file_url: "",
+      formula: "",
+      atoms_json: "",
+      bonds_json: "",
+    });
+    setEditingModelId(null);
+    setJsonError(null);
+  }, []);
+
+  const openCreateModal = () => {
+    resetForm();
+    setModalOpen(true);
+  };
+
+  const openEditModal = (model: Model3D) => {
+    setEditingModelId(model.id);
+    setForm({
+      name: model.name || "",
+      type: model.model_type || model.type || "molecule",
+      description: model.description || "",
+      file_url: model.file_url || "",
+      formula: model.formula || "",
+      atoms_json: model.atoms_data ? JSON.stringify(model.atoms_data, null, 2) : "",
+      bonds_json: model.bonds_data ? JSON.stringify(model.bonds_data, null, 2) : "",
+    });
+    setJsonError(null);
+    setModalOpen(true);
+  };
+
+  const handleSaveModel = async (e: React.FormEvent) => {
     e.preventDefault();
     setJsonError(null);
 
@@ -100,6 +137,7 @@ export function ModelsModule({
     }
 
     setSaving(true);
+    const isEdit = editingModelId !== null;
     try {
       const payload: Record<string, unknown> = {
         name: form.name,
@@ -111,18 +149,18 @@ export function ModelsModule({
       if (atoms_data) payload.atoms_data = atoms_data;
       if (bonds_data) payload.bonds_data = bonds_data;
 
-      const res = await fetch("/api/backend/models", {
-        method: "POST",
+      const res = await fetch(isEdit ? `/api/backend/models/${editingModelId}` : "/api/backend/models", {
+        method: isEdit ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      if (!res.ok) throw new Error("Upload failed");
+      if (!res.ok) throw new Error(isEdit ? "Update failed" : "Upload failed");
       setModalOpen(false);
-      setForm({ name: "", type: "molecule", description: "", file_url: "", formula: "", atoms_json: "", bonds_json: "" });
-      showToast("✅ 3D model uploaded");
+      resetForm();
+      showToast(isEdit ? "✅ 3D model updated" : "✅ 3D model uploaded");
       fetchModels();
     } catch {
-      showToast("❌ Failed to upload model");
+      showToast(isEdit ? "❌ Failed to update model" : "❌ Failed to upload model");
     } finally {
       setSaving(false);
     }
@@ -154,7 +192,7 @@ export function ModelsModule({
       <div className="flex items-center justify-between gap-4 flex-wrap">
         <h2 className="text-2xl font-bold text-slate-800">3D Models Library</h2>
         <button
-          onClick={() => setModalOpen(true)}
+          onClick={openCreateModal}
           className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-bold hover:bg-indigo-700 shadow-md">
           <Plus className="w-4 h-4" /> Upload Model
         </button>
@@ -191,15 +229,23 @@ export function ModelsModule({
                 <div className="flex-1 min-w-0">
                   <p className="font-bold text-slate-800 truncate">{m.name}</p>
                   <span className="text-xs bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full font-bold uppercase">
-                    {m.type}
+                    {m.model_type || m.type || "other"}
                   </span>
                 </div>
-                <button
-                  onClick={() => handleDelete(m.id, m.name)}
-                  aria-label={`Delete ${m.name}`}
-                  className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition shrink-0">
-                  <Trash2 className="w-4 h-4" />
-                </button>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    onClick={() => openEditModal(m)}
+                    aria-label={`Edit ${m.name}`}
+                    className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition">
+                    <Pencil className="w-4 h-4" />
+                  </button>
+                  <button
+                    onClick={() => handleDelete(m.id, m.name)}
+                    aria-label={`Delete ${m.name}`}
+                    className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition">
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
 
               {m.description && (
@@ -249,9 +295,12 @@ export function ModelsModule({
 
       <Modal
         isOpen={modalOpen}
-        onClose={() => setModalOpen(false)}
-        title="Upload 3D Model">
-        <form onSubmit={handleUpload} className="space-y-4">
+        onClose={() => {
+          setModalOpen(false);
+          resetForm();
+        }}
+        title={editingModelId !== null ? "Edit 3D Model" : "Upload 3D Model"}>
+        <form onSubmit={handleSaveModel} className="space-y-4">
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">
               Model Name <span className="text-red-500">*</span>
@@ -367,7 +416,10 @@ export function ModelsModule({
           <div className="flex gap-3 pt-2">
             <button
               type="button"
-              onClick={() => setModalOpen(false)}
+              onClick={() => {
+                setModalOpen(false);
+                resetForm();
+              }}
               className="flex-1 px-4 py-2 border rounded-lg text-sm text-slate-600">
               Cancel
             </button>
@@ -376,7 +428,7 @@ export function ModelsModule({
               disabled={saving}
               className="flex-1 px-4 py-2 bg-indigo-600 text-white rounded-lg font-bold text-sm hover:bg-indigo-700 disabled:opacity-60 flex items-center justify-center gap-2">
               {saving && <Loader2 className="w-4 h-4 animate-spin" />}
-              Upload
+              {editingModelId !== null ? "Update" : "Upload"}
             </button>
           </div>
         </form>

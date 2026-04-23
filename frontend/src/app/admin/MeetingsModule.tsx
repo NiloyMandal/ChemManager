@@ -130,6 +130,23 @@ export function MeetingsModule({
 
   const handleAddSlot = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    const fromTime = new Date(slotFrom);
+    const toTime = new Date(slotTo);
+
+    if (
+      Number.isNaN(fromTime.getTime()) ||
+      Number.isNaN(toTime.getTime())
+    ) {
+      showToast("Please enter valid start and end date/time.");
+      return;
+    }
+
+    if (fromTime >= toTime) {
+      showToast("Available from must be earlier than available to.");
+      return;
+    }
+
     setSaving(true);
     try {
       const res = await fetch("/api/backend/meetings/availability", {
@@ -140,14 +157,17 @@ export function MeetingsModule({
           available_to: slotTo,
         }),
       });
-      if (!res.ok) throw new Error("Failed to create slot");
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message ?? "Failed to create slot");
+      }
       setSlotModalOpen(false);
       setSlotFrom("");
       setSlotTo("");
       showToast("Availability slot added");
       fetchData();
-    } catch {
-      showToast("Failed to add slot");
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to add slot");
     } finally {
       setSaving(false);
     }

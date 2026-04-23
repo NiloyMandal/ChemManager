@@ -1,6 +1,7 @@
 from datetime import datetime
 from urllib import response
 
+from api import meeting as meeting_api
 from models.meeting import Meeting, TutorAvailability
 
 from extensions import db
@@ -227,3 +228,47 @@ def test_meetings_book_unauthenticated_returns_401(client):
     )
 
     assert response.status_code == 401
+
+
+def test_meetings_book_succeeds_when_notification_enqueue_fails(
+    client,
+    app,
+    student_token,
+    teacher_token,
+    monkeypatch,
+):
+    student_jwt, student_id = student_token
+    _, teacher_id = teacher_token
+
+    slot_id = _create_slot(
+        app,
+        tutor_id=teacher_id,
+        available_from=datetime.fromisoformat("2027-01-20T15:00:00"),
+        available_to=datetime.fromisoformat("2027-01-20T15:30:00"),
+    )
+
+    def _raise_enqueue_error(*args, **kwargs):
+        raise RuntimeError("broker unavailable")
+
+    monkeypatch.setattr(meeting_api.send_meeting_notification_email, "delay", _raise_enqueue_error)
+
+    response = _post_book_meeting(
+        client,
+        {
+            "slot_id": slot_id,
+            "meeting_name": "Notification Failure Resilience",
+        },
+        token=student_jwt,
+    )
+
+    assert response.status_code == 201
+    assert response.get_json()["message"] == "Meeting booked successfully"
+
+    with app.app_context():
+        slot = db.session.get(TutorAvailability, slot_id)
+        assert slot.is_booked is True
+
+        meeting = Meeting.query.order_by(Meeting.id.desc()).first()
+        assert meeting is not None
+        assert meeting.organizer_id == student_id
+        assert meeting.participant_id == teacher_id
