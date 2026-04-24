@@ -136,6 +136,9 @@ def monthly_fee_reminder(self):
 
     fees = get_pending_fees()
 
+    now = datetime.now(timezone.utc)
+    subject = f"Monthly Fee Reminder - {now.strftime('%B %Y')}"
+
     for fee in fees:
         student = getattr(fee, "student", None)
         if not student:
@@ -143,40 +146,45 @@ def monthly_fee_reminder(self):
             continue
 
         content = build_fee_email(student, fee)
-        subject = "Monthly Fee Reminder"
 
         if student.email:
-            attachment_bytes, attachment_filename = _build_pdf_attachment(
-                lambda _: build_fee_pdf(student, fee),
-                lambda _: f"fee-statement-{fee.id}.pdf",
-                student,
-            )
-            send_email_with_log(
-                student.email,
-                subject,
-                content,
-                "fee",
-                fee.id,
-                attachment_bytes=attachment_bytes,
-                attachment_filename=attachment_filename,
-            )
+            if _already_sent(student.email, "fee", fee.id, subject):
+                logger.info("Skipping duplicate fee reminder to %s for fee %s", student.email, fee.id)
+            else:
+                attachment_bytes, attachment_filename = _build_pdf_attachment(
+                    lambda _: build_fee_pdf(student, fee),
+                    lambda _: f"fee-statement-{fee.id}.pdf",
+                    student,
+                )
+                send_email_with_log(
+                    student.email,
+                    subject,
+                    content,
+                    "fee",
+                    fee.id,
+                    attachment_bytes=attachment_bytes,
+                    attachment_filename=attachment_filename,
+                )
 
         parent = getattr(student, "parent", None)
         if parent and getattr(parent, "email", None):
-            attachment_bytes, attachment_filename = _build_pdf_attachment(
-                lambda _: build_fee_pdf(student, fee, recipient_name=parent.name),
-                lambda _: f"fee-statement-{fee.id}.pdf",
-                parent,
-            )
-            send_email_with_log(
-                parent.email,
-                subject,
-                content,
-                "fee",
-                fee.id,
-                attachment_bytes=attachment_bytes,
-                attachment_filename=attachment_filename,
-            )
+            if _already_sent(parent.email, "fee", fee.id, subject):
+                logger.info("Skipping duplicate fee reminder to %s for fee %s", parent.email, fee.id)
+            else:
+                attachment_bytes, attachment_filename = _build_pdf_attachment(
+                    lambda _: build_fee_pdf(student, fee, recipient_name=parent.name),
+                    lambda _: f"fee-statement-{fee.id}.pdf",
+                    parent,
+                )
+                send_email_with_log(
+                    parent.email,
+                    subject,
+                    content,
+                    "fee",
+                    fee.id,
+                    attachment_bytes=attachment_bytes,
+                    attachment_filename=attachment_filename,
+                )
 
 
 @shared_task(
