@@ -201,10 +201,6 @@ class BookMeetingAPI(Resource):
         try:
             data = book_meeting_schema.load(request.get_json())
         except ValidationError as err:
-            import logging
-            import sys
-            logging.error(f"ValidationError: {err.messages}")
-            print(f"ValidationError: {err.messages}", file=sys.stderr)
             meeting_ns.abort(400, "Validation error", errors=err.messages)
 
         slot_id = data["slot_id"]
