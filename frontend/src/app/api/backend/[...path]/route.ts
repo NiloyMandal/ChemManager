@@ -92,11 +92,26 @@ async function proxyRequest(
       body: body ? JSON.stringify(body) : undefined,
     });
 
-    // Parse and return the backend response
-    const responseData = await backendResponse.json();
+    // Parse and return backend response without masking backend error statuses.
+    const rawBody = await backendResponse.text();
+    const contentType = backendResponse.headers.get("content-type") || "";
 
-    return NextResponse.json(responseData, {
+    if (contentType.includes("application/json")) {
+      try {
+        const responseData = rawBody ? JSON.parse(rawBody) : {};
+        return NextResponse.json(responseData, {
+          status: backendResponse.status,
+        });
+      } catch {
+        // Fall through to return plain text when backend sends invalid JSON.
+      }
+    }
+
+    return new NextResponse(rawBody, {
       status: backendResponse.status,
+      headers: {
+        "content-type": contentType || "text/plain; charset=utf-8",
+      },
     });
   } catch (error) {
     console.error("Proxy error:", error);

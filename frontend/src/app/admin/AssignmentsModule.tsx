@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   AlertCircle,
+  AlertTriangle,
   BookOpen,
   Loader2,
   PlusCircle,
@@ -93,6 +94,7 @@ export function AssignmentsModule({
     num_questions: 5,
   });
   const [aiGenerating, setAiGenerating] = useState(false);
+  const [aiGuardrailError, setAiGuardrailError] = useState<string | null>(null);
   const [aiPreview, setAiPreview] = useState<AIQuestion[] | null>(null);
   const [aiPreviewTitle, setAiPreviewTitle] = useState("");
   const [aiPreviewLevel, setAiPreviewLevel] = useState(3);
@@ -303,6 +305,7 @@ export function AssignmentsModule({
     e.preventDefault();
     setAiGenerating(true);
     setError(null);
+    setAiGuardrailError(null);
     setAiPreview(null);
     try {
       const res = await fetch("/api/backend/assignments/generate", {
@@ -312,6 +315,10 @@ export function AssignmentsModule({
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
+        if (res.status === 400 || res.status === 422) {
+          setAiGuardrailError(err.message ?? "Input rejected by content policy.");
+          return;
+        }
         throw new Error(err.message ?? `Generation failed (${res.status})`);
       }
       const data = await res.json();
@@ -521,6 +528,12 @@ export function AssignmentsModule({
       {/* ─── AI Generation Tab ──────────────────────────────────────────── */}
       {activeTab === "ai" && (
         <div className="space-y-6">
+          {aiGuardrailError && (
+            <div className="flex items-start gap-2 p-3 bg-amber-50 border border-amber-200 rounded-lg text-amber-800 text-sm">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{aiGuardrailError}</span>
+            </div>
+          )}
           {!aiPreview ? (
             <form onSubmit={generateAI} className="bg-white border rounded-2xl p-6 shadow-sm space-y-4">
               <div className="flex items-center gap-2 mb-1">

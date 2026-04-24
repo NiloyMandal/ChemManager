@@ -182,13 +182,74 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 
 #### Demo Login Credentials
 
-| Role    | Email             | Password        |
-| ------- | ----------------- | --------------- |
-| Student | sonu@study.com    | 11032003        |
-| Admin   | teacher@study.com | TeacherPassword |
-| Parent  | parent@study.com  | password        |
+| Role    | Email                  | Password        |
+| ------- | ---------------------- | --------------- |
+| Student | niloymandal0@gmail.com | 11032003        |
+| Admin   | syphonop@gmail.com     | TeacherPassword |
+| Parent  | parent@study.com       | password        |
 
 Each role redirects to its own dashboard (`/student`, `/admin`, `/parent`).
+
+---
+
+### 5. Optional: Redis + Celery Background Tasks
+
+Redis and Celery are optional for core app usage, but required for background jobs such as reminder emails and periodic reports.
+
+#### Install & Start Redis
+
+```bash
+# Ubuntu / Debian
+sudo apt-get update
+sudo apt-get install -y redis-server
+redis-server
+```
+
+```bash
+# macOS (Homebrew)
+brew install redis
+redis-server
+```
+
+For Windows, use WSL and run the same Ubuntu commands above.
+
+#### Add Celery Configuration (backend/.env)
+
+```bash
+CELERY_BROKER_URL=redis://localhost:6379/0
+CELERY_RESULT_BACKEND=redis://localhost:6379/0
+```
+
+#### Run Worker and Scheduler
+
+Open separate terminals:
+
+```bash
+# Terminal 1: Flask API
+cd backend
+source venv/bin/activate
+flask --app app run --debug
+```
+
+```bash
+# Terminal 2: Celery worker
+cd backend
+source venv/bin/activate
+celery -A celery_app worker --loglevel=info
+```
+
+```bash
+# Terminal 3: Celery beat scheduler
+cd backend
+source venv/bin/activate
+celery -A celery_app beat --loglevel=info
+```
+
+#### Quick Troubleshooting
+
+- If worker/beat cannot connect, verify Redis is running on `localhost:6379`.
+- If tasks are not processed, confirm both worker and beat are running.
+- Check terminal logs for import/path errors, then restart the process after fixes.
 
 ---
 
@@ -242,12 +303,14 @@ Student fills form (subjects, priorities, available hours, weak areas)
 
 ### Backend
 
-| Command                         | Description                      |
-| ------------------------------- | -------------------------------- |
-| `flask --app app run --debug`   | Start dev server with hot reload |
-| `python create_initial_data.py` | Seed database with initial data  |
-| `pytest`                        | Run test suite                   |
-| `pytest -v --cov`               | Tests with coverage report       |
+| Command                                       | Description                             |
+| --------------------------------------------- | --------------------------------------- |
+| `flask --app app run --debug`                 | Start dev server with hot reload        |
+| `celery -A celery_app worker --loglevel=info` | Start Celery worker for background jobs |
+| `celery -A celery_app beat --loglevel=info`   | Start Celery beat scheduler             |
+| `python create_initial_data.py`               | Seed database with initial data         |
+| `pytest`                                      | Run test suite                          |
+| `pytest -v --cov`                             | Tests with coverage report              |
 
 ---
 
@@ -255,15 +318,17 @@ Student fills form (subjects, priorities, available hours, weak areas)
 
 ### Backend (`backend/.env`)
 
-| Variable         | Description                      | Default             |
-| ---------------- | -------------------------------- | ------------------- |
-| `SECRET_KEY`     | Flask secret key                 | `dev-secret-key`    |
-| `JWT_SECRET_KEY` | JWT signing key                  | `jwt-dev-secret`    |
-| `DATABASE_URL`   | Database URI                     | `sqlite:///app.db`  |
-| `AIPIPE_TOKEN`   | AI Pipe proxy token (for Gemini) | _(required for AI)_ |
-| `GENAI_MODEL`    | Gemini model name                | `gemini-2.0-flash`  |
-| `REDIS_HOST`     | Redis host (optional)            | `localhost`         |
-| `REDIS_PORT`     | Redis port (optional)            | `6379`              |
+| Variable                | Description                      | Default                    |
+| ----------------------- | -------------------------------- | -------------------------- |
+| `SECRET_KEY`            | Flask secret key                 | `dev-secret-key`           |
+| `JWT_SECRET_KEY`        | JWT signing key                  | `jwt-dev-secret`           |
+| `DATABASE_URL`          | Database URI                     | `sqlite:///app.db`         |
+| `AIPIPE_TOKEN`          | AI Pipe proxy token (for Gemini) | _(required for AI)_        |
+| `GENAI_MODEL`           | Gemini model name                | `gemini-2.0-flash`         |
+| `CELERY_BROKER_URL`     | Celery broker URL (optional)     | `redis://localhost:6379/0` |
+| `CELERY_RESULT_BACKEND` | Celery result backend (optional) | `redis://localhost:6379/0` |
+| `REDIS_HOST`            | Redis host (optional)            | `localhost`                |
+| `REDIS_PORT`            | Redis port (optional)            | `6379`                     |
 
 ### Frontend (`frontend/.env.local`)
 

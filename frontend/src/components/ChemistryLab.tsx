@@ -101,6 +101,13 @@ export default function ChemistryLab() {
 
   const BEAKER_CAPACITY = 500; // ml
 
+  const renderFormulaWithSubscripts = (formula: string) =>
+    formula.split(/(\d+)/).map((chunk, index) =>
+      /^\d+$/.test(chunk)
+        ? <sub key={`${chunk}-${index}`}>{chunk}</sub>
+        : <span key={`${chunk}-${index}`}>{chunk}</span>,
+    );
+
   // Calculate current mixed color from beaker contents
   const currentColor = useMemo(() => {
     if (reactionResult?.resultHex) return reactionResult.resultHex;
@@ -386,7 +393,7 @@ export default function ChemistryLab() {
                     chem.state === "solid" ? "rounded-sm" : "",
                   )}
                   style={{ backgroundColor: chem.hexColor }}>
-                  {chem.formula}
+                  {renderFormulaWithSubscripts(chem.formula)}
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="font-bold text-sm lg:text-base text-slate-200 leading-tight">

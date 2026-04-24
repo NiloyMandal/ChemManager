@@ -3,7 +3,8 @@ from flask_restx import Namespace, Resource, fields
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 from werkzeug.exceptions import HTTPException
 from marshmallow import ValidationError
-from services.genai_service import generate_assignment_content
+from services.genai_service import GeminiRateLimitError, generate_assignment_content
+from services.guardrails import GuardrailError, check_content_safety, check_topic_domain, validate_question_output
 
 import logging
 import traceback
@@ -700,15 +701,29 @@ class GenerateAssignmentAPI(Resource):
             assignment_ns.abort(400, e.messages)
 
         try:
+            check_content_safety(data)
+            check_topic_domain(data)
+        except GuardrailError as e:
+            assignment_ns.abort(e.status_code, e.message)
+
+        try:
             ai_result = generate_assignment_content(data)
+        except GeminiRateLimitError:
+            logging.warning("AI assignment generation rate limited")
+            assignment_ns.abort(429, "AI service is rate limited. Please try again in a minute.")
         except Exception:
             logging.exception("AI generation failed")
             assignment_ns.abort(500, "Failed to generate assignment")
 
+        try:
+            valid_questions = validate_question_output(ai_result.get("questions", []))
+        except GuardrailError as e:
+            assignment_ns.abort(e.status_code, e.message)
+
         return {
             "title": data["title"],
             "level": data["difficulty"],
-            "questions": ai_result.get("questions", [])
+            "questions": valid_questions
         }, 200
 
 # =====================================================

@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      @page {
+        size: A4;
+        margin: 22mm 16mm 20mm;
+      }
+
+      body {
+        margin: 0;
+        color: #163046;
+        font-family:
+          DejaVu Sans,
+          Arial,
+          sans-serif;
+        font-size: 12px;
+        line-height: 1.55;
+        background: #f5f7fa;
+      }
+
+      .page {
+        background: #ffffff;
+      }
+
+      .hero {
+        padding: 24px 28px;
+        border-radius: 18px;
+        background: linear-gradient(
+          135deg,
+          #123b5d 0%,
+          #1e5a88 55%,
+          #3ca0c9 100%
+        );
+        color: #ffffff;
+      }
+
+      .eyebrow {
+        margin: 0 0 8px;
+        font-size: 10px;
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        opacity: 0.88;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: 28px;
+        line-height: 1.15;
+      }
+
+      .subtitle {
+        margin: 8px 0 0;
+        font-size: 14px;
+        opacity: 0.9;
+      }
+
+      .badge {
+        display: inline-block;
+        margin-top: 16px;
+        padding: 6px 12px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.16);
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .intro {
+        margin: 18px 0 0;
+        font-size: 13px;
+      }
+
+      .highlights {
+        margin: 18px 0 0;
+        width: 100%;
+        border-collapse: separate;
+        border-spacing: 12px;
+      }
+
+      .highlights td {
+        width: 25%;
+        vertical-align: top;
+      }
+
+      .highlight-card {
+        min-height: 84px;
+        padding: 14px 16px;
+        border-radius: 16px;
+        background: #eef5fb;
+        border: 1px solid #d8e6f3;
+      }
+
+      .highlight-label {
+        margin: 0 0 8px;
+        color: #577188;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .highlight-value {
+        margin: 0;
+        color: #123b5d;
+        font-size: 18px;
+        font-weight: 700;
+      }
+
+      .section {
+        margin-top: 18px;
+        padding: 18px 20px;
+        border-radius: 16px;
+        background: #ffffff;
+        border: 1px solid #dbe4ec;
+      }
+
+      h2 {
+        margin: 0 0 12px;
+        color: #123b5d;
+        font-size: 16px;
+      }
+
+      table.details {
+        width: 100%;
+        border-collapse: collapse;
+      }
+
+      table.details tr:nth-child(odd) {
+        background: #f7fafc;
+      }
+
+      table.details td {
+        padding: 10px 12px;
+        border-top: 1px solid #e4ebf1;
+        vertical-align: top;
+      }
+
+      table.details tr:first-child td {
+        border-top: none;
+      }
+
+      td.label {
+        width: 32%;
+        color: #516c84;
+        font-weight: 700;
+      }
+
+      td.value {
+        color: #163046;
+      }
+
+      .footer {
+        margin-top: 18px;
+        padding: 14px 18px;
+        border-radius: 14px;
+        background: #eff4f8;
+        color: #4b647a;
+        font-size: 11px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <section class="hero">
+        <p class="eyebrow">ChemManager Report</p>
+        <h1>{{ title }}</h1>
+        <p class="subtitle">{{ subtitle }}</p>
+        <div class="badge">{{ badge }}</div>
+        <p class="intro">{{ intro }}</p>
+      </section>
+
+      {% if highlights %}
+      <table class="highlights">
+        <tr>
+          {% for item in highlights %}
+          <td>
+            <div class="highlight-card">
+              <p class="highlight-label">{{ item.label }}</p>
+              <p class="highlight-value">{{ item.value }}</p>
+            </div>
+          </td>
+          {% endfor %}
+        </tr>
+      </table>
+      {% endif %} {% for section in sections %}
+      <section class="section">
+        <h2>{{ section.title }}</h2>
+        <table class="details">
+          {% for row in section.rows %}
+          <tr>
+            <td class="label">{{ row.label }}</td>
+            <td class="value">{{ row.value }}</td>
+          </tr>
+          {% endfor %}
+        </table>
+      </section>
+      {% endfor %}
+
+      <div class="footer">{{ footer_note }}</div>
+    </div>
+  </body>
+</html>

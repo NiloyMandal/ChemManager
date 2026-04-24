@@ -107,11 +107,11 @@ The frontend proxies API requests at `/backend/*` to the Flask server via Next.j
 
 ## 4. Demo Accounts
 
-| Role    | Email               | Password          |
-| ------- | ------------------- | ----------------- |
-| Admin   | `teacher@study.com` | `TeacherPassword` |
-| Student | `sonu@study.com`    | `11032003`        |
-| Parent  | `parent@study.com`  | `password`        |
+| Role    | Email                    | Password          |
+| ------- | ------------------------ | ----------------- |
+| Admin   | `syphonop@gmail.com`     | `TeacherPassword` |
+| Student | `niloymandal0@gmail.com` | `11032003`        |
+| Parent  | `parent@study.com`       | `password`        |
 
 Each role redirects to its own dashboard: `/admin`, `/student`, `/parent`.
 

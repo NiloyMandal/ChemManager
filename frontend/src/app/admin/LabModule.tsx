@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import dynamic from "next/dynamic";
-import { Plus, Trash2, FlaskConical, Atom, Loader2, Beaker } from "lucide-react";
+import { Plus, Trash2, FlaskConical, Atom, Loader2, Beaker, Pencil } from "lucide-react";
 
 const ChemistryLab = dynamic(() => import("@/components/ChemistryLab"), {
   ssr: false,
@@ -43,6 +43,36 @@ interface ReactionRow {
 const CHEMICAL_TYPES = ["acid", "base", "metal", "salt", "indicator", "neutral"];
 const STATES = ["liquid", "solid"];
 const PRECIPITATE_OPTIONS = ["", "white", "brown", "blue", "green", "yellow"];
+const SUBSCRIPT_TO_ASCII: Record<string, string> = {
+  "\u2080": "0",
+  "\u2081": "1",
+  "\u2082": "2",
+  "\u2083": "3",
+  "\u2084": "4",
+  "\u2085": "5",
+  "\u2086": "6",
+  "\u2087": "7",
+  "\u2088": "8",
+  "\u2089": "9",
+};
+
+const COMMON_FORMULAS = [
+  { formula: "H2O", name: "Water" },
+  { formula: "HCl", name: "Hydrochloric Acid" },
+  { formula: "H2SO4", name: "Sulfuric Acid" },
+  { formula: "HNO3", name: "Nitric Acid" },
+  { formula: "CH3COOH", name: "Acetic Acid" },
+  { formula: "NaOH", name: "Sodium Hydroxide" },
+  { formula: "KOH", name: "Potassium Hydroxide" },
+  { formula: "NH4OH", name: "Ammonium Hydroxide" },
+  { formula: "NaCl", name: "Sodium Chloride" },
+  { formula: "CuSO4", name: "Copper Sulfate" },
+  { formula: "AgNO3", name: "Silver Nitrate" },
+  { formula: "CaCO3", name: "Calcium Carbonate" },
+  { formula: "CO2", name: "Carbon Dioxide" },
+  { formula: "O2", name: "Oxygen" },
+  { formula: "H2", name: "Hydrogen" },
+];
 
 const emptyChemical = {
   slug: "",
@@ -77,9 +107,13 @@ export function LabModule({ showToast }: { showToast: (m: string) => void }) {
 
   const [showChemForm, setShowChemForm] = useState(false);
   const [chemForm, setChemForm] = useState({ ...emptyChemical });
+  const [editingChemicalId, setEditingChemicalId] = useState<number | null>(null);
+  const [formulaQuery, setFormulaQuery] = useState("");
+  const [showFormulaDropdown, setShowFormulaDropdown] = useState(false);
 
   const [showRxnForm, setShowRxnForm] = useState(false);
   const [rxnForm, setRxnForm] = useState({ ...emptyReaction });
+  const [editingReactionId, setEditingReactionId] = useState<number | null>(null);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -103,28 +137,164 @@ export function LabModule({ showToast }: { showToast: (m: string) => void }) {
     fetchData();
   }, [fetchData]);
 
-  const addChemical = async () => {
+  const renderFormulaWithSubscripts = (formula: string) =>
+    formula.split(/(\d+)/).map((chunk, index) =>
+      /^\d+$/.test(chunk) ? <sub key={`${chunk}-${index}`}>{chunk}</sub> : <span key={`${chunk}-${index}`}>{chunk}</span>,
+    );
+
+  const normalizeFormulaToAscii = (value: string) =>
+    value
+      .trim()
+      .replace(/[\u2080-\u2089]/g, (char) => SUBSCRIPT_TO_ASCII[char] || char)
+      .replace(/\s+/g, "");
+
+  const closeChemicalForm = () => {
+    setShowChemForm(false);
+    setEditingChemicalId(null);
+    setChemForm({ ...emptyChemical });
+    setFormulaQuery("");
+    setShowFormulaDropdown(false);
+  };
+
+  const openCreateChemicalForm = () => {
+    setShowChemForm((prev) => {
+      const next = !prev;
+      if (next) {
+        setEditingChemicalId(null);
+        setChemForm({ ...emptyChemical });
+        setFormulaQuery("");
+        setShowFormulaDropdown(false);
+      }
+      return next;
+    });
+  };
+
+  const formulaSuggestions = (() => {
+    const query = normalizeFormulaToAscii(formulaQuery).toLowerCase();
+    if (!query) {
+      return [];
+    }
+
+    const fromChemicals = chemicals.map((c) => ({
+      formula: normalizeFormulaToAscii(c.formula),
+      name: c.name,
+    }));
+    const merged = [...COMMON_FORMULAS, ...fromChemicals];
+    const seen = new Set<string>();
+    const unique = merged.filter((item) => {
+      const key = `${item.formula.toLowerCase()}::${item.name.toLowerCase()}`;
+      if (seen.has(key)) {
+        return false;
+      }
+      seen.add(key);
+      return true;
+    });
+
+    const rank = (formula: string, name: string) => {
+      const formulaLc = formula.toLowerCase();
+      const nameLc = name.toLowerCase();
+      if (formulaLc === query) {
+        return 0;
+      }
+      if (formulaLc.startsWith(query)) {
+        return 1;
+      }
+      if (nameLc.startsWith(query)) {
+        return 2;
+      }
+      if (formulaLc.includes(query)) {
+        return 3;
+      }
+      if (nameLc.includes(query)) {
+        return 4;
+      }
+      return 5;
+    };
+
+    return unique
+      .filter((item) => {
+        const formulaLc = item.formula.toLowerCase();
+        const nameLc = item.name.toLowerCase();
+        return formulaLc.includes(query) || nameLc.includes(query);
+      })
+      .sort((a, b) => rank(a.formula, a.name) - rank(b.formula, b.name))
+      .slice(0, 7);
+  })();
+
+  const saveChemical = async () => {
+    const normalizedFormula = normalizeFormulaToAscii(chemForm.formula);
+
     if (!chemForm.slug || !chemForm.name || !chemForm.formula) {
       showToast("Slug, name, and formula are required");
       return;
     }
+    if (normalizedFormula.length > 50) {
+      showToast("Formula must be 50 characters or less");
+      return;
+    }
+
+    const isEdit = editingChemicalId !== null;
+    const payload: Record<string, string | number> = {
+      name: chemForm.name.trim(),
+      chemical_type: chemForm.chemical_type,
+      color: chemForm.color.trim(),
+      hex_color: chemForm.hex_color.trim(),
+      formula: normalizedFormula,
+      state: chemForm.state,
+      ph_value: chemForm.ph_value,
+    };
+
+    if (!isEdit) {
+      payload.slug = chemForm.slug.trim();
+    }
+
     try {
-      const res = await fetch("/api/backend/simulation/chemicals", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(chemForm),
-      });
+      const res = await fetch(
+        isEdit ? `/api/backend/simulation/chemicals/${editingChemicalId}` : "/api/backend/simulation/chemicals",
+        {
+          method: isEdit ? "PUT" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        },
+      );
       if (!res.ok) {
         const err = await res.json();
-        showToast(err.message || "Failed to add chemical");
+        showToast(err.message || `Failed to ${isEdit ? "update" : "add"} chemical`);
         return;
       }
-      showToast("Chemical added!");
-      setChemForm({ ...emptyChemical });
-      setShowChemForm(false);
+      showToast(`Chemical ${isEdit ? "updated" : "added"}!`);
+      closeChemicalForm();
       fetchData();
     } catch {
-      showToast("Error adding chemical");
+      showToast(`Error ${isEdit ? "updating" : "adding"} chemical`);
+    }
+  };
+
+  const startEditChemical = async (id: number) => {
+    try {
+      const res = await fetch(`/api/backend/simulation/chemicals/${id}`);
+      if (!res.ok) {
+        const err = await res.json();
+        showToast(err.message || "Failed to load chemical for edit");
+        return;
+      }
+      const chemical = (await res.json()) as ChemicalRow;
+      setChemForm({
+        slug: chemical.slug,
+        name: chemical.name,
+        chemical_type: chemical.chemical_type,
+        color: chemical.color || "",
+        hex_color: chemical.hex_color || "#999999",
+        formula: normalizeFormulaToAscii(chemical.formula),
+        state: chemical.state,
+        ph_value: Number(chemical.ph_value ?? 7),
+      });
+      setFormulaQuery(chemical.formula || "");
+      setEditingChemicalId(chemical.id);
+      setShowChemForm(true);
+      setShowFormulaDropdown(false);
+    } catch {
+      showToast("Error loading chemical for edit");
     }
   };
 
@@ -141,35 +311,100 @@ export function LabModule({ showToast }: { showToast: (m: string) => void }) {
     }
   };
 
-  const addReaction = async () => {
+  const closeReactionForm = () => {
+    setShowRxnForm(false);
+    setEditingReactionId(null);
+    setRxnForm({ ...emptyReaction });
+  };
+
+  const openCreateReactionForm = () => {
+    setShowRxnForm((prev) => {
+      const next = !prev;
+      if (next) {
+        setEditingReactionId(null);
+        setRxnForm({ ...emptyReaction });
+      }
+      return next;
+    });
+  };
+
+  const startEditReaction = async (id: number) => {
+    try {
+      const res = await fetch(`/api/backend/simulation/reactions/${id}`);
+      if (!res.ok) {
+        const err = await res.json();
+        showToast(err.message || "Failed to load reaction for edit");
+        return;
+      }
+
+      const reaction = (await res.json()) as ReactionRow;
+      setRxnForm({
+        reactant_slugs: (reaction.reactant_slugs || "").split("+").filter(Boolean),
+        equation: reaction.equation || "",
+        description: reaction.description || "",
+        result_color: reaction.result_color || "",
+        result_hex: reaction.result_hex || "#999999",
+        bubbles: reaction.bubbles ?? false,
+        precipitate: reaction.precipitate || "",
+        heat: Number(reaction.heat ?? 0),
+        ph_change: Number(reaction.ph_change ?? 7),
+        consumes_solids: reaction.consumes_solids ?? false,
+        safety_warning: reaction.safety_warning || "",
+      });
+      setEditingReactionId(id);
+      setShowRxnForm(true);
+    } catch {
+      showToast("Error loading reaction for edit");
+    }
+  };
+
+  const saveReaction = async () => {
     if (rxnForm.reactant_slugs.length < 2 || !rxnForm.description) {
       showToast("At least 2 reactants and a description are required");
       return;
     }
+
+    const isEdit = editingReactionId !== null;
+
     try {
-      const body = {
-        ...rxnForm,
+      const baseBody = {
         precipitate: rxnForm.precipitate || null,
         heat: rxnForm.heat || null,
         ph_change: rxnForm.ph_change ?? null,
         safety_warning: rxnForm.safety_warning || null,
+        equation: rxnForm.equation || null,
+        description: rxnForm.description,
+        result_color: rxnForm.result_color || null,
+        result_hex: rxnForm.result_hex || null,
+        bubbles: rxnForm.bubbles,
+        consumes_solids: rxnForm.consumes_solids,
       };
-      const res = await fetch("/api/backend/simulation/reactions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
+
+      const body = isEdit
+        ? baseBody
+        : {
+            ...baseBody,
+            reactant_slugs: rxnForm.reactant_slugs,
+          };
+
+      const res = await fetch(
+        isEdit ? `/api/backend/simulation/reactions/${editingReactionId}` : "/api/backend/simulation/reactions",
+        {
+          method: isEdit ? "PUT" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        },
+      );
       if (!res.ok) {
         const err = await res.json();
-        showToast(err.message || "Failed to add reaction");
+        showToast(err.message || `Failed to ${isEdit ? "update" : "add"} reaction`);
         return;
       }
-      showToast("Reaction added!");
-      setRxnForm({ ...emptyReaction });
-      setShowRxnForm(false);
+      showToast(`Reaction ${isEdit ? "updated" : "added"}!`);
+      closeReactionForm();
       fetchData();
     } catch {
-      showToast("Error adding reaction");
+      showToast(`Error ${isEdit ? "updating" : "adding"} reaction`);
     }
   };
 
@@ -230,7 +465,7 @@ export function LabModule({ showToast }: { showToast: (m: string) => void }) {
       {tab === "chemicals" && (
         <div className="space-y-4">
           <button
-            onClick={() => setShowChemForm(!showChemForm)}
+            onClick={openCreateChemicalForm}
             className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 text-sm font-medium">
             <Plus className="w-4 h-4" /> Add Chemical
           </button>
@@ -244,8 +479,12 @@ export function LabModule({ showToast }: { showToast: (m: string) => void }) {
                     value={chemForm.slug}
                     onChange={(e) => setChemForm({ ...chemForm, slug: e.target.value })}
                     placeholder="e.g. hcl"
+                    disabled={editingChemicalId !== null}
                     className="w-full px-3 py-2 border rounded-lg text-sm"
                   />
+                  {editingChemicalId !== null && (
+                    <p className="mt-1 text-[0.7rem] text-slate-500">Slug cannot be changed during edit.</p>
+                  )}
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-600 mb-1">Name *</label>
@@ -258,12 +497,46 @@ export function LabModule({ showToast }: { showToast: (m: string) => void }) {
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-600 mb-1">Formula *</label>
-                  <input
-                    value={chemForm.formula}
-                    onChange={(e) => setChemForm({ ...chemForm, formula: e.target.value })}
-                    placeholder="HCl"
-                    className="w-full px-3 py-2 border rounded-lg text-sm"
-                  />
+                  <div className="relative">
+                    <input
+                      value={chemForm.formula}
+                      onChange={(e) => {
+                        const value = normalizeFormulaToAscii(e.target.value);
+                        setChemForm({ ...chemForm, formula: value });
+                        setFormulaQuery(e.target.value);
+                        setShowFormulaDropdown(true);
+                      }}
+                      onFocus={() => setShowFormulaDropdown(true)}
+                      onBlur={() => {
+                        setTimeout(() => setShowFormulaDropdown(false), 120);
+                        setChemForm((prev) => ({ ...prev, formula: normalizeFormulaToAscii(prev.formula) }));
+                        setFormulaQuery("");
+                      }}
+                      placeholder="H2SO4"
+                      className="w-full px-3 py-2 border rounded-lg text-sm"
+                    />
+                    {showFormulaDropdown && formulaSuggestions.length > 0 && (
+                      <ul className="absolute z-20 mt-1 w-full bg-white border rounded-lg shadow-lg max-h-48 overflow-auto">
+                        {formulaSuggestions.map((item) => (
+                          <li
+                            key={`${item.formula}-${item.name}`}
+                            onClick={() => {
+                              setChemForm({ ...chemForm, formula: item.formula });
+                              setFormulaQuery("");
+                              setShowFormulaDropdown(false);
+                            }}
+                            className="px-3 py-2 text-sm cursor-pointer hover:bg-indigo-50 flex justify-between items-center">
+                            <span className="font-medium text-slate-800">{renderFormulaWithSubscripts(item.formula)}</span>
+                            <span className="text-xs text-slate-500">{item.name}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                  <p className="mt-1 text-[0.7rem] text-slate-500">
+                    Preview: <span className="font-medium text-slate-700">{renderFormulaWithSubscripts(chemForm.formula || "-")}</span>
+                  </p>
+                  <p className="text-[0.7rem] text-slate-500">Store format: ASCII only (e.g. H2SO4).</p>
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-600 mb-1">Type</label>
@@ -324,10 +597,10 @@ export function LabModule({ showToast }: { showToast: (m: string) => void }) {
                 </div>
               </div>
               <div className="flex gap-2">
-                <button onClick={addChemical} className="px-4 py-2 bg-green-600 text-white rounded-lg text-sm font-medium hover:bg-green-700">
-                  Save Chemical
+                <button onClick={saveChemical} className="px-4 py-2 bg-green-600 text-white rounded-lg text-sm font-medium hover:bg-green-700">
+                  {editingChemicalId !== null ? "Update Chemical" : "Save Chemical"}
                 </button>
-                <button onClick={() => setShowChemForm(false)} className="px-4 py-2 bg-slate-200 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-300">
+                <button onClick={closeChemicalForm} className="px-4 py-2 bg-slate-200 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-300">
                   Cancel
                 </button>
               </div>
@@ -353,7 +626,7 @@ export function LabModule({ showToast }: { showToast: (m: string) => void }) {
                   <tr key={c.id} className="hover:bg-slate-50">
                     <td className="px-4 py-3 font-mono text-xs">{c.slug}</td>
                     <td className="px-4 py-3">{c.name}</td>
-                    <td className="px-4 py-3">{c.formula}</td>
+                    <td className="px-4 py-3">{renderFormulaWithSubscripts(c.formula)}</td>
                     <td className="px-4 py-3 capitalize">{c.chemical_type}</td>
                     <td className="px-4 py-3 capitalize">{c.state}</td>
                     <td className="px-4 py-3">{c.ph_value}</td>
@@ -361,9 +634,14 @@ export function LabModule({ showToast }: { showToast: (m: string) => void }) {
                       <div className="w-6 h-6 rounded border" style={{ backgroundColor: c.hex_color }} />
                     </td>
                     <td className="px-4 py-3">
-                      <button onClick={() => deleteChemical(c.id)} className="text-red-500 hover:text-red-700">
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <button onClick={() => startEditChemical(c.id)} className="text-slate-500 hover:text-indigo-700" aria-label={`Edit ${c.name}`}>
+                          <Pencil className="w-4 h-4" />
+                        </button>
+                        <button onClick={() => deleteChemical(c.id)} className="text-red-500 hover:text-red-700" aria-label={`Delete ${c.name}`}>
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -384,7 +662,7 @@ export function LabModule({ showToast }: { showToast: (m: string) => void }) {
       {tab === "reactions" && (
         <div className="space-y-4">
           <button
-            onClick={() => setShowRxnForm(!showRxnForm)}
+            onClick={openCreateReactionForm}
             className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 text-sm font-medium">
             <Plus className="w-4 h-4" /> Add Reaction
           </button>
@@ -400,15 +678,22 @@ export function LabModule({ showToast }: { showToast: (m: string) => void }) {
                     {rxnForm.reactant_slugs.map((slug, i) => (
                       <span key={i} className="px-2 py-1 bg-indigo-100 text-indigo-700 rounded text-xs font-medium flex items-center gap-1">
                         {slug}
-                        <button onClick={() => setRxnForm({
-                          ...rxnForm,
-                          reactant_slugs: rxnForm.reactant_slugs.filter((_, idx) => idx !== i),
-                        })} className="text-indigo-400 hover:text-red-500">&times;</button>
+                        <button
+                          disabled={editingReactionId !== null}
+                          onClick={() => setRxnForm({
+                            ...rxnForm,
+                            reactant_slugs: rxnForm.reactant_slugs.filter((_, idx) => idx !== i),
+                          })}
+                          className="text-indigo-400 hover:text-red-500 disabled:opacity-50">&times;</button>
                       </span>
                     ))}
                   </div>
+                  {editingReactionId !== null && (
+                    <p className="text-[0.7rem] text-slate-500 mb-2">Reactants are locked during edit.</p>
+                  )}
                   <select
                     value=""
+                    disabled={editingReactionId !== null}
                     onChange={(e) => {
                       if (e.target.value && !rxnForm.reactant_slugs.includes(e.target.value)) {
                         setRxnForm({
@@ -528,10 +813,10 @@ export function LabModule({ showToast }: { showToast: (m: string) => void }) {
                 </div>
               </div>
               <div className="flex gap-2">
-                <button onClick={addReaction} className="px-4 py-2 bg-green-600 text-white rounded-lg text-sm font-medium hover:bg-green-700">
-                  Save Reaction
+                <button onClick={saveReaction} className="px-4 py-2 bg-green-600 text-white rounded-lg text-sm font-medium hover:bg-green-700">
+                  {editingReactionId !== null ? "Update Reaction" : "Save Reaction"}
                 </button>
-                <button onClick={() => setShowRxnForm(false)} className="px-4 py-2 bg-slate-200 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-300">
+                <button onClick={closeReactionForm} className="px-4 py-2 bg-slate-200 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-300">
                   Cancel
                 </button>
               </div>
@@ -564,9 +849,14 @@ export function LabModule({ showToast }: { showToast: (m: string) => void }) {
                       </div>
                     </td>
                     <td className="px-4 py-3">
-                      <button onClick={() => deleteReaction(r.id)} className="text-red-500 hover:text-red-700">
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <button onClick={() => startEditReaction(r.id)} className="text-slate-500 hover:text-indigo-700" aria-label={`Edit reaction ${r.reactant_slugs}`}>
+                          <Pencil className="w-4 h-4" />
+                        </button>
+                        <button onClick={() => deleteReaction(r.id)} className="text-red-500 hover:text-red-700" aria-label={`Delete reaction ${r.reactant_slugs}`}>
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}

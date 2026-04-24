@@ -35,6 +35,10 @@ const DAY_ORDER = [
   "Sunday",
 ] as const;
 
+const MAX_TEXT_LEN = 1000;
+const MAX_SUBJECTS = 10;
+const MAX_WEEKLY_HOURS = 80;
+
 export default function StudyPlannerPage() {
   const { status } = useSession();
 
@@ -115,9 +119,22 @@ export default function StudyPlannerPage() {
     }, {});
   }, [hours]);
 
+  const totalWeeklyHours = useMemo(
+    () => Object.values(dailyAvailableHours).reduce((sum, h) => sum + h, 0),
+    [dailyAvailableHours]
+  );
+
   const addSubjectPriority = () => {
     const clean = subjectName.trim();
     if (!clean) return;
+    if (clean.length > 50) {
+      setError("Subject name must be at most 50 characters.");
+      return;
+    }
+    if (subjectPriorities.length >= MAX_SUBJECTS) {
+      setError(`You can add at most ${MAX_SUBJECTS} subjects.`);
+      return;
+    }
     const priority = Number(subjectPriority);
     setSubjectPriorities((prev) => {
       const withoutSame = prev.filter((item) => item.subject.toLowerCase() !== clean.toLowerCase());
@@ -125,6 +142,7 @@ export default function StudyPlannerPage() {
     });
     setSubjectName("");
     setSubjectPriority("3");
+    setError(null);
   };
 
   const removeSubjectPriority = (subject: string) => {
@@ -133,6 +151,28 @@ export default function StudyPlannerPage() {
 
   const generatePlan = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+
+    // Client-side guardrails
+    if (preferences.length > MAX_TEXT_LEN) {
+      setError(`Preferences must be at most ${MAX_TEXT_LEN} characters.`);
+      return;
+    }
+    if (performanceSummary.length > MAX_TEXT_LEN) {
+      setError(`Performance summary must be at most ${MAX_TEXT_LEN} characters.`);
+      return;
+    }
+    if (issues.length > MAX_TEXT_LEN) {
+      setError(`Issues field must be at most ${MAX_TEXT_LEN} characters.`);
+      return;
+    }
+    if (totalWeeklyHours > MAX_WEEKLY_HOURS) {
+      setError(`Total weekly hours cannot exceed ${MAX_WEEKLY_HOURS}. Currently: ${totalWeeklyHours}.`);
+      return;
+    }
+    if (totalWeeklyHours === 0) {
+      setError("Please enter at least some available hours to generate a meaningful plan.");
+      return;
+    }
 
     setGenerating(true);
     setError(null);
@@ -183,9 +223,13 @@ export default function StudyPlannerPage() {
                 value={preferences}
                 onChange={(e) => setPreferences(e.target.value)}
                 rows={2}
+                maxLength={MAX_TEXT_LEN}
                 placeholder="Preferred study time, break pattern, revision style..."
                 className="mt-1 w-full border rounded-lg px-3 py-2 text-sm"
               />
+              <p className={`text-xs mt-0.5 text-right ${preferences.length > MAX_TEXT_LEN * 0.9 ? "text-amber-600" : "text-slate-400"}`}>
+                {preferences.length}/{MAX_TEXT_LEN}
+              </p>
             </div>
 
             <div>
@@ -194,9 +238,13 @@ export default function StudyPlannerPage() {
                 value={performanceSummary}
                 onChange={(e) => setPerformanceSummary(e.target.value)}
                 rows={2}
+                maxLength={MAX_TEXT_LEN}
                 placeholder="Example: weak in numericals, good in theory"
                 className="mt-1 w-full border rounded-lg px-3 py-2 text-sm"
               />
+              <p className={`text-xs mt-0.5 text-right ${performanceSummary.length > MAX_TEXT_LEN * 0.9 ? "text-amber-600" : "text-slate-400"}`}>
+                {performanceSummary.length}/{MAX_TEXT_LEN}
+              </p>
             </div>
 
             <div>
@@ -205,18 +253,28 @@ export default function StudyPlannerPage() {
                 value={issues}
                 onChange={(e) => setIssues(e.target.value)}
                 rows={2}
+                maxLength={MAX_TEXT_LEN}
                 placeholder="Example: organic reaction mechanisms are confusing"
                 className="mt-1 w-full border rounded-lg px-3 py-2 text-sm"
               />
+              <p className={`text-xs mt-0.5 text-right ${issues.length > MAX_TEXT_LEN * 0.9 ? "text-amber-600" : "text-slate-400"}`}>
+                {issues.length}/{MAX_TEXT_LEN}
+              </p>
             </div>
 
             <div className="border rounded-xl p-3 bg-slate-50">
-              <p className="text-sm font-semibold text-slate-700 mb-2">Subject Priorities (1 low - 5 high)</p>
+              <p className="text-sm font-semibold text-slate-700 mb-2">
+                Subject Priorities (1 low - 5 high)
+                <span className="ml-2 text-xs font-normal text-slate-400">
+                  {subjectPriorities.length}/{MAX_SUBJECTS}
+                </span>
+              </p>
               <div className="flex gap-2">
                 <input
                   value={subjectName}
                   onChange={(e) => setSubjectName(e.target.value)}
                   placeholder="Subject name"
+                  maxLength={50}
                   className="flex-1 border rounded-lg px-3 py-2 text-sm"
                 />
                 <select
@@ -232,10 +290,14 @@ export default function StudyPlannerPage() {
                 <button
                   type="button"
                   onClick={addSubjectPriority}
-                  className="px-3 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold">
+                  disabled={subjectPriorities.length >= MAX_SUBJECTS}
+                  className="px-3 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed">
                   Add
                 </button>
               </div>
+              {subjectPriorities.length >= MAX_SUBJECTS && (
+                <p className="mt-1.5 text-xs text-amber-600">Maximum {MAX_SUBJECTS} subjects reached.</p>
+              )}
               {subjectPriorities.length > 0 && (
                 <div className="mt-3 flex flex-wrap gap-2">
                   {subjectPriorities.map((item) => (
@@ -252,7 +314,17 @@ export default function StudyPlannerPage() {
             </div>
 
             <div className="border rounded-xl p-3 bg-slate-50">
-              <p className="text-sm font-semibold text-slate-700 mb-2">Available Hours Per Day</p>
+              <div className="flex items-center justify-between mb-2">
+                <p className="text-sm font-semibold text-slate-700">Available Hours Per Day</p>
+                <span className={`text-xs font-medium ${totalWeeklyHours > MAX_WEEKLY_HOURS ? "text-red-600" : totalWeeklyHours === 0 ? "text-slate-400" : "text-slate-500"}`}>
+                  Total: {totalWeeklyHours}h / {MAX_WEEKLY_HOURS}h
+                </span>
+              </div>
+              {totalWeeklyHours > MAX_WEEKLY_HOURS && (
+                <p className="mb-2 text-xs text-red-600">
+                  Total exceeds the {MAX_WEEKLY_HOURS}h weekly limit. Please reduce some values.
+                </p>
+              )}
               <div className="grid grid-cols-2 gap-2">
                 {DAY_ORDER.map((day) => (
                   <label key={day} className="text-xs text-slate-600">
@@ -260,6 +332,7 @@ export default function StudyPlannerPage() {
                     <input
                       type="number"
                       min="0"
+                      max="24"
                       step="0.5"
                       value={hours[day]}
                       onChange={(e) =>
@@ -277,7 +350,7 @@ export default function StudyPlannerPage() {
 
             <button
               type="submit"
-              disabled={generating}
+              disabled={generating || totalWeeklyHours > MAX_WEEKLY_HOURS}
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-indigo-600 text-white text-sm font-bold hover:bg-indigo-700 disabled:opacity-60">
               {generating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
               {generating ? "Generating..." : "Generate Weekly Plan"}

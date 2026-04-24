@@ -12,7 +12,9 @@ from schemas.experiment_schema import (
     MixChemicalsSchema,
     ExperimentCollectionSchema,
     CreateChemicalSchema,
+    UpdateChemicalSchema,
     CreateReactionSchema,
+    UpdateReactionSchema,
 )
 
 simulation_ns = Namespace("simulation", description="Virtual Lab APIs")
@@ -115,7 +117,9 @@ start_schema = StartExperimentSchema()
 mix_schema = MixChemicalsSchema()
 collection_schema = ExperimentCollectionSchema()
 create_chemical_schema = CreateChemicalSchema()
+update_chemical_schema = UpdateChemicalSchema()
 create_reaction_schema = CreateReactionSchema()
+update_reaction_schema = UpdateReactionSchema()
 
 
 # =====================================================
@@ -385,6 +389,46 @@ class CreateChemicalAPI(Resource):
 @simulation_ns.route("/chemicals/<int:chemical_id>")
 class DeleteChemicalAPI(Resource):
 
+    @simulation_ns.marshal_with(chemical_response_model)
+    @jwt_required()
+    def get(self, chemical_id):
+        chemical = db.session.get(Chemical, chemical_id)
+        if not chemical:
+            simulation_ns.abort(404, "Chemical not found")
+
+        return {
+            "id": chemical.id,
+            "slug": chemical.slug,
+            "name": chemical.name,
+            "chemical_type": chemical.chemical_type,
+            "color": chemical.color,
+            "hex_color": chemical.hex_color,
+            "formula": chemical.formula,
+            "state": chemical.state,
+            "ph_value": chemical.ph_value,
+        }, 200
+
+    @simulation_ns.marshal_with(message_response_model)
+    @jwt_required()
+    def put(self, chemical_id):
+        if get_jwt().get("role") != "teacher":
+            simulation_ns.abort(403, "Only teacher allowed")
+
+        chemical = db.session.get(Chemical, chemical_id)
+        if not chemical:
+            simulation_ns.abort(404, "Chemical not found")
+
+        payload = request.get_json() or {}
+        if "slug" in payload:
+            simulation_ns.abort(400, "Slug cannot be updated")
+
+        data = update_chemical_schema.load(payload)
+        for key, value in data.items():
+            setattr(chemical, key, value)
+
+        db.session.commit()
+        return {"message": "Chemical updated"}, 200
+
     @simulation_ns.marshal_with(message_response_model)
     @jwt_required()
     def delete(self, chemical_id):
@@ -460,6 +504,49 @@ class CreateReactionAPI(Resource):
 
 @simulation_ns.route("/reactions/<int:reaction_id>")
 class DeleteReactionAPI(Resource):
+
+    @simulation_ns.marshal_with(reaction_response_model)
+    @jwt_required()
+    def get(self, reaction_id):
+        reaction = db.session.get(Reaction, reaction_id)
+        if not reaction:
+            simulation_ns.abort(404, "Reaction not found")
+
+        return {
+            "id": reaction.id,
+            "reactant_slugs": reaction.reactant_slugs,
+            "equation": reaction.equation,
+            "description": reaction.description,
+            "result_color": reaction.result_color,
+            "result_hex": reaction.result_hex,
+            "bubbles": reaction.bubbles,
+            "precipitate": reaction.precipitate,
+            "heat": reaction.heat,
+            "ph_change": reaction.ph_change,
+            "consumes_solids": reaction.consumes_solids,
+            "safety_warning": reaction.safety_warning,
+        }, 200
+
+    @simulation_ns.marshal_with(message_response_model)
+    @jwt_required()
+    def put(self, reaction_id):
+        if get_jwt().get("role") != "teacher":
+            simulation_ns.abort(403, "Only teacher allowed")
+
+        reaction = db.session.get(Reaction, reaction_id)
+        if not reaction:
+            simulation_ns.abort(404, "Reaction not found")
+
+        payload = request.get_json() or {}
+        if "reactant_slugs" in payload:
+            simulation_ns.abort(400, "Reactant slugs cannot be updated")
+
+        data = update_reaction_schema.load(payload)
+        for key, value in data.items():
+            setattr(reaction, key, value)
+
+        db.session.commit()
+        return {"message": "Reaction updated"}, 200
 
     @simulation_ns.marshal_with(message_response_model)
     @jwt_required()
