@@ -230,6 +230,7 @@ export default function AdminDashboard() {
             month: "short",
             day: "numeric",
             year: "numeric",
+            timeZone: "Asia/Kolkata",
           }),
         }));
         setFees(mappedFees);

@@ -489,6 +489,7 @@ export default function AssignmentsPage() {
                           {new Date(a.deadline).toLocaleDateString("en-IN", {
                             day: "numeric",
                             month: "short",
+                            timeZone: "Asia/Kolkata",
                           })}
                         </span>
                       )}

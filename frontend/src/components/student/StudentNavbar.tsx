@@ -354,6 +354,7 @@ export default function StudentNavbar({ userName }: { userName: string }) {
                                   month: "short",
                                   hour: "2-digit",
                                   minute: "2-digit",
+                                  timeZone: "Asia/Kolkata",
                                 })}
                               </span>
                             </div>

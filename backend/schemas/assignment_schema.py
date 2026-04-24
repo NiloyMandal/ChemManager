@@ -133,3 +133,15 @@ class AIPublishAssignmentSchema(Schema):
         required=True,
         validate=validate.Length(min=1, max=50),
     )
+
+
+# --------------------
+# Question Bank Schema
+# --------------------
+
+class ImportQuestionsSchema(Schema):
+    question_ids = fields.List(
+        fields.Integer(strict=True),
+        required=True,
+        validate=validate.Length(min=1, max=100),
+    )

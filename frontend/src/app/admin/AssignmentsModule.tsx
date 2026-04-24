@@ -5,6 +5,9 @@ import {
   AlertCircle,
   AlertTriangle,
   BookOpen,
+  ChevronDown,
+  ChevronRight,
+  Library,
   Loader2,
   PlusCircle,
   Users,
@@ -51,6 +54,17 @@ type AIQuestion = {
   marks?: number;
   negative_marks?: number;
   options: AIOption[];
+};
+
+type BankOption = { id: number; option_text: string; is_correct: boolean };
+type BankQuestion = {
+  id: number;
+  text: string;
+  marks: number;
+  negative_marks: number;
+  assignment_id: number;
+  assignment_title: string | null;
+  options: BankOption[];
 };
 
 const LEVELS = [1, 2, 3, 4, 5];
@@ -111,6 +125,16 @@ export function AssignmentsModule({
   const [editingOptionId, setEditingOptionId] = useState<number | null>(null);
   const [editingOptionText, setEditingOptionText] = useState("");
   const [editingOptionCorrect, setEditingOptionCorrect] = useState(false);
+
+  // ─── Question Bank State ───────────────────────────────────────────────────
+  const [bankOpen, setBankOpen] = useState(false);
+  const [bankQuestions, setBankQuestions] = useState<BankQuestion[]>([]);
+  const [bankLoading, setBankLoading] = useState(false);
+  const [bankError, setBankError] = useState<string | null>(null);
+  const [selectedBankIds, setSelectedBankIds] = useState<Set<number>>(new Set());
+  const [bankImporting, setBankImporting] = useState(false);
+  const [bankExpandedIds, setBankExpandedIds] = useState<Set<number>>(new Set());
+  const [bankSearch, setBankSearch] = useState("");
 
   const loadAssignments = useCallback(
     async (level: number) => {
@@ -485,7 +509,81 @@ export function AssignmentsModule({
     }
   };
 
+  // ─── Question Bank Handlers ───────────────────────────────────────────────
+
+  const openQuestionBank = async () => {
+    setBankOpen(true);
+    setBankLoading(true);
+    setBankError(null);
+    setBankQuestions([]);
+    setSelectedBankIds(new Set());
+    setBankSearch("");
+    setBankExpandedIds(new Set());
+    try {
+      const res = await fetch("/api/backend/assignments/questions/bank");
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error((err as { message?: string }).message ?? `Failed (${res.status})`);
+      }
+      const data = await res.json();
+      setBankQuestions(Array.isArray(data) ? data : []);
+    } catch (err) {
+      setBankError(err instanceof Error ? err.message : "Failed to load question bank");
+    } finally {
+      setBankLoading(false);
+    }
+  };
+
+  const toggleBankSelect = (id: number) => {
+    setSelectedBankIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleBankExpand = (id: number) => {
+    setBankExpandedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const importSelectedQuestions = async () => {
+    if (!activeAssignment || selectedBankIds.size === 0) return;
+    setBankImporting(true);
+    setBankError(null);
+    try {
+      const res = await fetch(
+        `/api/backend/assignments/${activeAssignment.id}/questions/import`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ question_ids: Array.from(selectedBankIds) }),
+        },
+      );
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error((err as { message?: string }).message ?? "Failed to import questions");
+      }
+      const data = await res.json() as { imported: number };
+      showToast(`✅ Imported ${data.imported} question(s)`);
+      setBankOpen(false);
+      setSelectedBankIds(new Set());
+      await openAssignment(activeAssignment.id);
+    } catch (err) {
+      setBankError(err instanceof Error ? err.message : "Failed to import questions");
+      showToast("❌ Failed to import questions");
+    } finally {
+      setBankImporting(false);
+    }
+  };
+
   return (
+    <>
     <div className="space-y-6 max-w-6xl mx-auto">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -924,6 +1022,14 @@ export function AssignmentsModule({
               className="px-3 py-2 bg-indigo-600 text-white rounded-lg text-sm font-bold disabled:opacity-60">
               Add Question
             </button>
+            <button
+              type="button"
+              onClick={openQuestionBank}
+              disabled={saving}
+              className="px-3 py-2 bg-white border border-indigo-300 text-indigo-600 rounded-lg text-sm font-bold hover:bg-indigo-50 disabled:opacity-60 inline-flex items-center gap-1.5">
+              <Library className="w-4 h-4" />
+              Browse Question Bank
+            </button>
           </form>
 
           {activeAssignment.questions.length === 0 ? (
@@ -1141,6 +1247,7 @@ export function AssignmentsModule({
                                   month: "short",
                                   hour: "2-digit",
                                   minute: "2-digit",
+                                  timeZone: "Asia/Kolkata",
                                 },
                               )
                             : "—"}
@@ -1157,5 +1264,180 @@ export function AssignmentsModule({
         </>
       )}
     </div>
+
+      {/* ─── Question Bank Modal ──────────────────────────────────────────── */}
+      {bankOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[85vh] flex flex-col">
+
+            {/* Header */}
+            <div className="flex items-center justify-between px-6 py-4 border-b">
+              <div className="flex items-center gap-2">
+                <Library className="w-5 h-5 text-indigo-500" />
+                <h3 className="font-bold text-slate-800">Question Bank</h3>
+                {!bankLoading && (
+                  <span className="text-xs bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded-full font-bold">
+                    {bankQuestions.length} questions
+                  </span>
+                )}
+              </div>
+              <button
+                onClick={() => setBankOpen(false)}
+                className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Search + select controls */}
+            <div className="px-6 py-3 border-b flex gap-3 items-center flex-wrap">
+              <input
+                value={bankSearch}
+                onChange={(e) => setBankSearch(e.target.value)}
+                placeholder="Filter questions or assignments..."
+                className="flex-1 min-w-[200px] px-3 py-1.5 border rounded-lg text-sm"
+              />
+              <button
+                type="button"
+                className="text-xs text-indigo-600 hover:underline"
+                onClick={() => {
+                  const filtered = bankQuestions.filter(
+                    (q) =>
+                      !bankSearch ||
+                      q.text.toLowerCase().includes(bankSearch.toLowerCase()) ||
+                      (q.assignment_title ?? "").toLowerCase().includes(bankSearch.toLowerCase()),
+                  );
+                  setSelectedBankIds(new Set(filtered.map((q) => q.id)));
+                }}>
+                Select All
+              </button>
+              <button
+                type="button"
+                className="text-xs text-slate-500 hover:underline"
+                onClick={() => setSelectedBankIds(new Set())}>
+                Deselect All
+              </button>
+              {selectedBankIds.size > 0 && (
+                <span className="text-xs font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-full">
+                  {selectedBankIds.size} selected
+                </span>
+              )}
+            </div>
+
+            {/* Question list */}
+            <div className="overflow-y-auto flex-1 px-6 py-3 space-y-2">
+              {bankLoading && (
+                <div className="py-16 flex items-center justify-center gap-2 text-slate-400 text-sm">
+                  <Loader2 className="w-4 h-4 animate-spin" /> Loading questions...
+                </div>
+              )}
+              {bankError && (
+                <div className="flex items-center gap-2 p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  {bankError}
+                </div>
+              )}
+              {!bankLoading && !bankError && bankQuestions.length === 0 && (
+                <div className="py-16 text-center text-slate-400 text-sm">
+                  No questions in the bank yet.
+                </div>
+              )}
+              {!bankLoading &&
+                bankQuestions
+                  .filter(
+                    (q) =>
+                      !bankSearch ||
+                      q.text.toLowerCase().includes(bankSearch.toLowerCase()) ||
+                      (q.assignment_title ?? "").toLowerCase().includes(bankSearch.toLowerCase()),
+                  )
+                  .map((q) => {
+                    const isSelected = selectedBankIds.has(q.id);
+                    const isExpanded = bankExpandedIds.has(q.id);
+                    return (
+                      <div
+                        key={q.id}
+                        className={`border rounded-xl p-3 transition ${isSelected ? "border-indigo-400 bg-indigo-50" : "hover:bg-slate-50"}`}>
+                        <div className="flex items-start gap-3">
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onChange={() => toggleBankSelect(q.id)}
+                            className="mt-1 accent-indigo-600"
+                          />
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm font-medium text-slate-800 leading-snug">{q.text}</p>
+                            <div className="flex flex-wrap gap-2 mt-1">
+                              {q.assignment_title && (
+                                <span className="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">
+                                  {q.assignment_title}
+                                </span>
+                              )}
+                              <span className="text-xs text-slate-400">
+                                {q.marks} mark{q.marks !== 1 ? "s" : ""}
+                                {q.negative_marks > 0 && ` · -${q.negative_marks} neg`}
+                              </span>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => toggleBankExpand(q.id)}
+                            className="text-xs text-slate-400 hover:text-slate-600 shrink-0 flex items-center gap-1">
+                            {isExpanded ? (
+                              <ChevronDown className="w-4 h-4" />
+                            ) : (
+                              <ChevronRight className="w-4 h-4" />
+                            )}
+                          </button>
+                        </div>
+                        {isExpanded && q.options.length > 0 && (
+                          <div className="mt-2 ml-8 space-y-1">
+                            {q.options.map((opt) => (
+                              <div
+                                key={opt.id}
+                                className={`flex items-center gap-2 text-xs px-2 py-1 rounded-lg ${opt.is_correct ? "bg-emerald-50 text-emerald-700 font-medium" : "text-slate-600"}`}>
+                                {opt.is_correct ? (
+                                  <CheckCircle2 className="w-3 h-3 text-emerald-500 shrink-0" />
+                                ) : (
+                                  <span className="w-3 h-3 rounded-full border border-slate-300 shrink-0 inline-block" />
+                                )}
+                                {opt.option_text}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+            </div>
+
+            {/* Footer */}
+            <div className="px-6 py-4 border-t flex justify-between items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setBankOpen(false)}
+                className="px-4 py-2 text-sm text-slate-600 border rounded-lg hover:bg-slate-50">
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={importSelectedQuestions}
+                disabled={selectedBankIds.size === 0 || bankImporting}
+                className="px-5 py-2 bg-indigo-600 text-white rounded-lg text-sm font-bold hover:bg-indigo-700 disabled:opacity-60 inline-flex items-center gap-2">
+                {bankImporting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" /> Importing...
+                  </>
+                ) : (
+                  <>
+                    <Check className="w-4 h-4" />
+                    Import Selected{selectedBankIds.size > 0 ? ` (${selectedBankIds.size})` : ""}
+                  </>
+                )}
+              </button>
+            </div>
+
+          </div>
+        </div>
+      )}
+    </>
   );
 }

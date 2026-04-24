@@ -358,17 +358,20 @@ export function MeetingsModule({
                             weekday: "short",
                             day: "numeric",
                             month: "short",
+                            timeZone: "Asia/Kolkata",
                           })}
                         </p>
                         <p className="text-xs text-slate-500">
                           {from.toLocaleTimeString("en-IN", {
                             hour: "2-digit",
                             minute: "2-digit",
+                            timeZone: "Asia/Kolkata",
                           })}{" "}
                           –{" "}
                           {to.toLocaleTimeString("en-IN", {
                             hour: "2-digit",
                             minute: "2-digit",
+                            timeZone: "Asia/Kolkata",
                           })}
                         </p>
                       </div>
@@ -464,12 +467,13 @@ export function MeetingsModule({
                           day: "numeric",
                           month: "short",
                           year: "numeric",
+                          timeZone: "Asia/Kolkata",
                         })}
                         <br />
                         <span className="text-xs text-slate-400">
                           {new Date(m.scheduled_at).toLocaleTimeString(
                             "en-IN",
-                            { hour: "2-digit", minute: "2-digit" },
+                            { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" },
                           )}
                         </span>
                       </td>

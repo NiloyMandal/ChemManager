@@ -154,6 +154,7 @@ export default function StudentMeetingsPage() {
                   month: "short",
                   hour: "2-digit",
                   minute: "2-digit",
+                  timeZone: "Asia/Kolkata",
                 })}{" "}
                 · {nextMeeting.duration_minutes} min
                 · with {nextMeeting.organizer_name}
@@ -210,17 +211,20 @@ export default function StudentMeetingsPage() {
                             weekday: "short",
                             day: "numeric",
                             month: "short",
+                            timeZone: "Asia/Kolkata",
                           })}
                         </p>
                         <p className="text-xs text-slate-500 mt-1">
                           {from.toLocaleTimeString("en-IN", {
                             hour: "2-digit",
                             minute: "2-digit",
+                            timeZone: "Asia/Kolkata",
                           })}{" "}
                           –{" "}
                           {to.toLocaleTimeString("en-IN", {
                             hour: "2-digit",
                             minute: "2-digit",
+                            timeZone: "Asia/Kolkata",
                           })}
                         </p>
                         <p className="text-xs text-indigo-600 mt-1 font-medium">
@@ -308,12 +312,14 @@ export default function StudentMeetingsPage() {
                             day: "numeric",
                             month: "short",
                             year: "numeric",
+                            timeZone: "Asia/Kolkata",
                           })}
                           <br />
                           <span className="text-xs text-slate-400">
                             {new Date(m.scheduled_at).toLocaleTimeString("en-IN", {
                               hour: "2-digit",
                               minute: "2-digit",
+                              timeZone: "Asia/Kolkata",
                             })}
                           </span>
                         </td>

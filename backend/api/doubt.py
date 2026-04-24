@@ -32,12 +32,17 @@ doubt_response_model = doubt_ns.model("DoubtResponse", {
     "question_text": fields.String,
     "tutor_reply": fields.String,
     "status": fields.String,
+    "student_name": fields.String,
     "created_at": fields.DateTime,
     "replied_at": fields.DateTime
 })
 
 doubt_list_pending_model = doubt_ns.model("PendingDoubtListResponse", {
     "pending_doubts": fields.List(fields.Nested(doubt_response_model))
+})
+
+doubt_list_all_model = doubt_ns.model("AllDoubtListResponse", {
+    "doubts": fields.List(fields.Nested(doubt_response_model))
 })
 
 doubt_list_my_model = doubt_ns.model("MyDoubtListResponse", {
@@ -113,6 +118,28 @@ class ViewPendingDoubtsAPI(Resource):
 
 
 # =====================================================
+#   Tutor Views All Doubts (Pending + Resolved)
+# =====================================================
+
+@doubt_ns.route("/all")
+class ViewAllDoubtsAPI(Resource):
+
+    @doubt_ns.marshal_with(doubt_list_all_model)
+    @doubt_ns.response(403, "Only tutor allowed")
+    @jwt_required()
+    def get(self):
+
+        if get_jwt().get("role") != "teacher":
+            doubt_ns.abort(403, "Only tutor allowed")
+
+        doubts = Doubt.query.order_by(Doubt.created_at.desc()).all()
+
+        return {
+            "doubts": doubts
+        }, 200
+
+
+# =====================================================
 #   Tutor Replies to Doubt
 # =====================================================
 
@@ -146,7 +173,10 @@ class ReplyDoubtAPI(Resource):
 
         db.session.commit()
 
-        send_doubt_reply_email.delay(doubt.id)
+        try:
+            send_doubt_reply_email.delay(doubt.id)
+        except Exception:
+            pass
         return doubt, 200
 
 

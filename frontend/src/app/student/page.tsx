@@ -182,6 +182,7 @@ export default function StudentDashboard() {
                   with {nextMeeting.organizer_name} &middot;{" "}
                   {new Date(nextMeeting.scheduled_at).toLocaleString("en-IN", {
                     day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
+                    timeZone: "Asia/Kolkata",
                   })}
                 </p>
               </div>

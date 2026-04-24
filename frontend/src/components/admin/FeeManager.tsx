@@ -99,6 +99,7 @@ export default function FeeManager({
             month: "short",
             day: "numeric",
             year: "numeric",
+            timeZone: "Asia/Kolkata",
           }),
         },
         ...prev,
@@ -167,6 +168,7 @@ export default function FeeManager({
                   month: "short",
                   day: "numeric",
                   year: "numeric",
+                  timeZone: "Asia/Kolkata",
                 }),
               }
             : f,
