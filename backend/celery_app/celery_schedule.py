@@ -19,12 +19,14 @@ def register_periodic_tasks(celery_app):
         {
             "monthly_fee_reminder": {
                 "task": monthly_fee_reminder.name,
-                "schedule": crontab(minute="*/5"),
+                # Run on the 1st of every month at 09:00 UTC
+                "schedule": crontab(day_of_month=1, hour=9, minute=0),
                 "options": {"queue": "default"},
             },
             "monthly_performance_report": {
                 "task": monthly_performance_report.name,
-                "schedule": crontab(minute="*/5"),
+                # Run on the 1st of every month at 09:00 UTC
+                "schedule": crontab(day_of_month=1, hour=9, minute=0),
                 "options": {"queue": "default"},
             },
             "assignment_deadline_reminder": {

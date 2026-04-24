@@ -9,6 +9,7 @@ Three checks applied in GenerateAssignmentAPI:
 
 import logging
 import re
+from collections.abc import Iterable
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -72,9 +73,6 @@ _CHEMISTRY_KEYWORDS: set[str] = {
     "carbohydrate", "lipid", "glucose",
     # Short formulas (≤3 chars, matched with word boundaries)
     "h2o", "co2", "nacl", "hcl", "naoh", "nh3",
-    # Related sciences (permitted on this science platform)
-    "physics", "biology", "science", "scientific", "nuclear",
-    "radiation", "radioactive",
 }
 
 # Partition into short (word-boundary) and long (substring) sets.
@@ -88,6 +86,47 @@ def _text_contains_chemistry_keyword(text: str) -> bool:
         if kw in text:
             return True
     for kw in _SHORT_KEYWORDS:
+        if re.search(r"\b" + re.escape(kw) + r"\b", text):
+            return True
+    return False
+
+
+# ---------------------------------------------------------------------------
+# Valid school subject allowlist (for weekly planner garbage-input rejection)
+# ---------------------------------------------------------------------------
+
+_VALID_SUBJECT_KEYWORDS: set[str] = {
+    # Core school subjects
+    "chemistry", "physics", "biology", "mathematics", "math", "maths",
+    "english", "history", "geography", "science",
+    # Sciences
+    "botany", "zoology", "anatomy", "astronomy", "geology", "ecology",
+    # Social / humanities
+    "economics", "commerce", "civics", "politics", "sociology",
+    "psychology", "philosophy", "ethics",
+    # Languages
+    "hindi", "french", "spanish", "german", "language", "literature",
+    "grammar", "linguistics",
+    # Maths sub-topics
+    "algebra", "calculus", "trigonometry", "statistics", "geometry",
+    # Computing
+    "computer", "computing", "informatics", "programming",
+    # Commerce
+    "accounting", "finance", "business",
+    # Physical education
+    "physical", "sports",
+}
+
+_SHORT_SUBJECT_KEYWORDS = {kw for kw in _VALID_SUBJECT_KEYWORDS if len(kw) <= 3}
+_LONG_SUBJECT_KEYWORDS = _VALID_SUBJECT_KEYWORDS - _SHORT_SUBJECT_KEYWORDS
+
+
+def _text_contains_subject_keyword(text: str) -> bool:
+    """Return True if *text* contains any recognised school-subject keyword."""
+    for kw in _LONG_SUBJECT_KEYWORDS:
+        if kw in text:
+            return True
+    for kw in _SHORT_SUBJECT_KEYWORDS:
         if re.search(r"\b" + re.escape(kw) + r"\b", text):
             return True
     return False
@@ -162,22 +201,37 @@ def check_content_safety(data: dict[str, Any]) -> None:
 
 
 def check_topic_domain(data: dict[str, Any]) -> None:
-    """Raise GuardrailError(422) if topic is not related to chemistry/science.
+    """Raise GuardrailError(422) if topic is not related to chemistry.
 
-    Combines topic + description for the check so that e.g. a description
-    mentioning 'organic reactions' can rescue a generic title.
+    Checks only the topic field to prevent description-field bypass.
     """
-    combined = " ".join([
-        data.get("topic", "") or "",
-        data.get("description", "") or "",
-    ]).lower()
+    topic = (data.get("topic") or "").lower()
 
-    if not _text_contains_chemistry_keyword(combined):
+    if not _text_contains_chemistry_keyword(topic):
         raise GuardrailError(
-            "Topic must be related to chemistry or science. "
-            "Please use a chemistry or science subject.",
+            "Topic must be related to chemistry. "
+            "Please use a chemistry subject for assignment generation.",
             status_code=422,
         )
+
+
+def check_subject_validity(subjects: Iterable[str]) -> None:
+    """Raise GuardrailError(400) if any subject name looks like garbage.
+
+    A subject is valid if it contains at least one recognised school-subject
+    keyword. Rejects random strings like "asdfgh", "random123", "!!@@##".
+    """
+    for subject in subjects:
+        lower = subject.lower().strip()
+        if not lower:
+            continue
+        if not _text_contains_subject_keyword(lower):
+            logger.warning("Subject validity guardrail triggered: unrecognised subject")
+            raise GuardrailError(
+                f"Invalid subject '{subject}'. "
+                "Please use recognised school subjects (e.g. Chemistry, Physics, Mathematics).",
+                status_code=400,
+            )
 
 
 def validate_question_output(questions: list[dict[str, Any]]) -> list[dict[str, Any]]:

@@ -12,6 +12,7 @@ from extensions import db
 from models import Assignment, Task, User
 from schemas.task_schema import WeeklyPlanRequestSchema
 from services.genai_service import GeminiRateLimitError, generate_weekly_plan
+from services.guardrails import GuardrailError, check_subject_validity
 
 task_ns = Namespace("tasks", description="Weekly Study Planner APIs")
 
@@ -128,6 +129,12 @@ class WeeklyPlanAPI(Resource):
             data = create_schema.load(request.get_json() or {})
         except ValidationError as err:
             task_ns.abort(400, "Validation error", errors=err.messages)
+
+        subjects = list((data.get("subject_priorities") or {}).keys())
+        try:
+            check_subject_validity(subjects)
+        except GuardrailError as e:
+            task_ns.abort(e.status_code, e.message)
 
         week_start, week_end = _get_week_range(data.get("week_start"))
 

@@ -1,11 +1,25 @@
 from __future__ import annotations
 
+import importlib.util
+import logging
 from decimal import Decimal
 from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from utils.datetime_utils import to_ist
+
+logger = logging.getLogger(__name__)
+
+# Check WeasyPrint availability once at import time so workers see a single
+# startup warning rather than a warning per email recipient.
+_WEASYPRINT_AVAILABLE = importlib.util.find_spec("weasyprint") is not None
+if not _WEASYPRINT_AVAILABLE:
+    logger.warning(
+        "WeasyPrint is not installed — PDF attachments will be skipped. "
+        "Install WeasyPrint and the required system libraries (libpango, libcairo, "
+        "libgdk-pixbuf) to enable PDF generation: pip install weasyprint"
+    )
 
 
 _TEMPLATE_DIR = Path(__file__).resolve().parent.parent / "templates" / "pdf"
@@ -33,6 +47,11 @@ def _format_datetime(value, fallback="Not scheduled") -> str:
 def _render_report_pdf(context: dict) -> bytes:
     template = _TEMPLATE_ENV.get_template("detailed_report.html")
     html = template.render(**context)
+
+    if not _WEASYPRINT_AVAILABLE:
+        raise PDFRenderError(
+            "WeasyPrint is not installed. Install backend dependencies and required system packages."
+        )
 
     try:
         from weasyprint import HTML
