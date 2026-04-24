@@ -1,4 +1,5 @@
 from marshmallow import Schema, fields, validate
+from .datetime_schema import DateTimeField
 
 
 class ProfileResponseSchema(Schema):
@@ -12,7 +13,7 @@ class ProfileResponseSchema(Schema):
     roll_number = fields.String()
     class_id = fields.Int()
     class_name = fields.Method("get_class_name")
-    created_at = fields.DateTime()
+    created_at = DateTimeField()
 
     def get_class_name(self, obj):
         return obj.coaching_class.class_name if obj.coaching_class else None

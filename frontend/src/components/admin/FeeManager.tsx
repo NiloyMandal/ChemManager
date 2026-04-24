@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { Wallet, Clock, AlertCircle, Search, PlusCircle } from "lucide-react";
 import { Modal } from "./Modals";
 import { FeeRecord } from "@/app/admin/types";
+import { dateToIST } from "@/lib/dateUtils";
 
 type StudentOption = { id: number; name: string; email: string };
 
@@ -66,6 +67,9 @@ export default function FeeManager({
     if (!selectedStudent || !totalAmount) return;
     setCreateLoading(true);
     try {
+      // Convert date to IST datetime (midnight IST)
+      const dueDateIST = dueDate ? dateToIST(dueDate) : null;
+
       const res = await fetch("/api/backend/fees", {
         method: "POST",
         headers: {
@@ -74,7 +78,7 @@ export default function FeeManager({
         body: JSON.stringify({
           student_id: selectedStudent.id,
           total_amount: Number(totalAmount),
-          due_date: dueDate || null,
+          due_date: dueDateIST,
         }),
       });
 

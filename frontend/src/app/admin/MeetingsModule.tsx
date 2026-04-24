@@ -15,6 +15,7 @@ import {
   CalendarClock,
 } from "lucide-react";
 import { Modal } from "@/components/admin/Modals";
+import { userPickedDatetimeToIST } from "@/lib/dateUtils";
 
 type Meeting = {
   id: number;
@@ -149,12 +150,16 @@ export function MeetingsModule({
 
     setSaving(true);
     try {
+      // Convert user-picked datetimes to IST UTC for backend
+      const availableFromUTC = userPickedDatetimeToIST(slotFrom);
+      const availableToUTC = userPickedDatetimeToIST(slotTo);
+
       const res = await fetch("/api/backend/meetings/availability", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          available_from: slotFrom,
-          available_to: slotTo,
+          available_from: availableFromUTC,
+          available_to: availableToUTC,
         }),
       });
       if (!res.ok) {
@@ -177,12 +182,15 @@ export function MeetingsModule({
     e.preventDefault();
     setSaving(true);
     try {
+      // Convert user-picked datetime to IST UTC for backend
+      const scheduledAtUTC = userPickedDatetimeToIST(scheduledAt);
+
       const res = await fetch("/api/backend/meetings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           meeting_name: meetingName,
-          scheduled_at: scheduledAt,
+          scheduled_at: scheduledAtUTC,
           participant_id: parseInt(participantId),
           meeting_link: meetingLink || null,
           duration_minutes: duration,
@@ -242,11 +250,14 @@ export function MeetingsModule({
     if (!rescheduleId || !rescheduleAt) return;
     setSaving(true);
     try {
+      // Convert user-picked datetime to IST UTC for backend
+      const rescheduleAtUTC = userPickedDatetimeToIST(rescheduleAt);
+
       const res = await fetch(`/api/backend/meetings/${rescheduleId}/reschedule`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          scheduled_at: rescheduleAt,
+          scheduled_at: rescheduleAtUTC,
           duration_minutes: rescheduleDuration,
         }),
       });
