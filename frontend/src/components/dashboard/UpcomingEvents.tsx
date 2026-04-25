@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { motion } from "framer-motion";
 import { cn } from "@/lib/ui";
+import { formatDateIST, formatTimeIST, toISTDateSlug } from "@/lib/dateUtils";
 import { useState, useEffect, ReactNode } from "react";
 import { useSession } from "next-auth/react";
 
@@ -66,11 +67,11 @@ export function nextOccurrence(dayName: string, timeStr: string): Date | null {
 }
 
 function formatDate(dt: Date) {
-  return dt.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return formatDateIST(dt, { month: "short", day: "numeric" });
 }
 
 function formatTime(dt: Date) {
-  return dt.toLocaleTimeString("en-US", {
+  return formatTimeIST(dt, {
     hour: "2-digit",
     minute: "2-digit",
     hour12: true,
@@ -103,7 +104,7 @@ export default function UpcomingEvents() {
             const dt = new Date(s.scheduled_datetime);
             if (dt.getTime() >= now) {
               coachingKeys.add(
-                `${s.class_name}::${dt.toISOString().slice(0, 10)}`,
+                `${s.class_name}::${toISTDateSlug(dt)}`,
               );
               items.push({
                 id: `coaching-${s.id}`,
@@ -141,7 +142,7 @@ export default function UpcomingEvents() {
             if (ts < now || ts > weekAhead) continue;
 
             // Deduplicate against coaching sessions for the same class on the same day
-            const dedupKey = `${entry.subject}::${dt.toISOString().slice(0, 10)}`;
+            const dedupKey = `${entry.subject}::${toISTDateSlug(dt)}`;
             if (coachingKeys.has(dedupKey)) continue;
 
             items.push({

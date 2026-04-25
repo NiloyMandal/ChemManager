@@ -16,7 +16,7 @@ import StatCard from "@/components/admin/StatCard";
 import { Student, FeeRecord } from "./types";
 
 function getTodayDayName(): string {
-  return new Date().toLocaleDateString("en-US", { weekday: "long" });
+  return new Date().toLocaleDateString("en-IN", { weekday: "long", timeZone: "Asia/Kolkata" });
 }
 
 // ── SVG Bar Chart: fee paid-amount grouped by month ──────────────────────────
@@ -28,6 +28,7 @@ function FeeBarChart({ fees }: { fees: FeeRecord[] }) {
     const key = new Date(f.lastPayment).toLocaleDateString("en-IN", {
       month: "short",
       year: "numeric",
+      timeZone: "Asia/Kolkata",
     });
     grouped[key] = (grouped[key] ?? 0) + f.paid;
   });
@@ -356,16 +357,16 @@ export function OverviewModule({
                 <div key={s.id} className="flex items-center gap-3 p-3 bg-slate-50 rounded-xl">
                   <div className="flex flex-col items-center justify-center w-12 h-12 shrink-0 border-l-4 border-purple-500 rounded-l bg-white">
                     <span className="text-[10px] uppercase tracking-wider leading-none mb-0.5 text-slate-500">
-                      {dt.toLocaleDateString("en-US", { month: "short" })}
+                      {dt.toLocaleDateString("en-IN", { month: "short", timeZone: "Asia/Kolkata" })}
                     </span>
                     <span className="text-lg leading-none font-bold text-slate-800">
-                      {dt.getDate()}
+                      {dt.toLocaleDateString("en-IN", { day: "numeric", timeZone: "Asia/Kolkata" })}
                     </span>
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="font-bold text-slate-800 text-sm truncate">{s.class_name}</p>
                     <p className="text-xs text-slate-500">
-                      {dt.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: true })}
+                      {dt.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" })}
                     </p>
                   </div>
                   {s.session_link && (

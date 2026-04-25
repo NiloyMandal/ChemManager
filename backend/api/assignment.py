@@ -25,7 +25,8 @@ from schemas.assignment_schema import (
     QuestionUpdateSchema,
     OptionUpdateSchema,
     AIGenerateAssignmentSchema,
-    AIPublishAssignmentSchema
+    AIPublishAssignmentSchema,
+    ImportQuestionsSchema,
 )
 
 assignment_ns = Namespace("assignments", description="Assignment APIs")
@@ -143,6 +144,40 @@ publish_ai_model = assignment_ns.model("PublishAIAssignment", {
     "questions": fields.List(fields.Raw, required=True)
 })
 
+bank_option_model = assignment_ns.model("BankOption", {
+    "id": fields.Integer,
+    "option_text": fields.String,
+    "is_correct": fields.Boolean,
+})
+bank_question_model = assignment_ns.model("BankQuestion", {
+    "id": fields.Integer,
+    "text": fields.String,
+    "marks": fields.Float,
+    "negative_marks": fields.Float,
+    "assignment_id": fields.Integer,
+    "assignment_title": fields.String,
+    "options": fields.List(fields.Nested(bank_option_model)),
+})
+import_questions_model = assignment_ns.model("ImportQuestions", {
+    "question_ids": fields.List(fields.Integer, required=True),
+})
+import_option_resp = assignment_ns.model("ImportOptionResp", {
+    "id": fields.Integer,
+    "option_text": fields.String,
+    "is_correct": fields.Boolean,
+})
+import_question_resp = assignment_ns.model("ImportQuestionResp", {
+    "id": fields.Integer,
+    "text": fields.String,
+    "marks": fields.Float,
+    "negative_marks": fields.Float,
+    "options": fields.List(fields.Nested(import_option_resp)),
+})
+import_response_model = assignment_ns.model("ImportResponse", {
+    "imported": fields.Integer,
+    "questions": fields.List(fields.Nested(import_question_resp)),
+})
+
 # =====================================================
 # Marshmallow Schemas (Validation)
 # =====================================================
@@ -156,6 +191,7 @@ option_create_schema = OptionCreateSchema()
 option_update_schema = OptionUpdateSchema()
 ai_generate_schema = AIGenerateAssignmentSchema()
 ai_publish_schema = AIPublishAssignmentSchema()
+import_questions_schema = ImportQuestionsSchema()
 
 
 # =====================================================
@@ -192,7 +228,10 @@ class CreateAssignmentAPI(Resource):
         db.session.add(assignment)
         db.session.commit()
 
-        send_assignment_notification_email.delay(assignment.id)
+        try:
+            send_assignment_notification_email.delay(assignment.id)
+        except Exception:
+            pass
         return assignment, 201
 
 
@@ -829,6 +868,137 @@ class PublishAIAssignmentAPI(Resource):
             db.session.rollback()
             logging.exception("Error while publishing AI assignment")
             assignment_ns.abort(500, "Failed to publish AI assignment")
+
+
+# =====================================================
+#   Question Bank — List All Questions (Teacher)
+# =====================================================
+
+@assignment_ns.route("/questions/bank")
+class QuestionBankAPI(Resource):
+
+    @assignment_ns.response(200, "Success")
+    @assignment_ns.response(403, "Only tutor allowed")
+    @jwt_required()
+    def get(self):
+        if get_jwt().get("role") != "teacher":
+            assignment_ns.abort(403, "Only tutor allowed")
+
+        questions = (
+            Question.query
+            .options(
+                selectinload(Question.options),
+                selectinload(Question.assignment),
+            )
+            .order_by(Question.assignment_id, Question.id)
+            .all()
+        )
+
+        return [
+            {
+                "id": q.id,
+                "text": q.text,
+                "marks": q.marks,
+                "negative_marks": q.negative_marks,
+                "assignment_id": q.assignment_id,
+                "assignment_title": q.assignment.title if q.assignment else None,
+                "options": [
+                    {
+                        "id": o.id,
+                        "option_text": o.option_text,
+                        "is_correct": o.is_correct,
+                    }
+                    for o in q.options
+                ],
+            }
+            for q in questions
+        ], 200
+
+
+# =====================================================
+#   Question Bank — Import Questions Into Assignment
+# =====================================================
+
+@assignment_ns.route("/<int:assignment_id>/questions/import")
+class ImportQuestionsAPI(Resource):
+
+    @assignment_ns.expect(import_questions_model)
+    @assignment_ns.response(201, "Questions imported", import_response_model)
+    @assignment_ns.response(400, "Invalid input")
+    @assignment_ns.response(403, "Only tutor allowed")
+    @assignment_ns.response(404, "Assignment or questions not found")
+    @jwt_required()
+    def post(self, assignment_id):
+        if get_jwt().get("role") != "teacher":
+            assignment_ns.abort(403, "Only tutor allowed")
+
+        assignment = db.session.get(Assignment, assignment_id)
+        if not assignment:
+            assignment_ns.abort(404, "Assignment not found")
+
+        try:
+            data = import_questions_schema.load(request.get_json() or {})
+        except ValidationError as e:
+            assignment_ns.abort(400, e.messages)
+
+        source_questions = (
+            Question.query
+            .options(selectinload(Question.options))
+            .filter(Question.id.in_(data["question_ids"]))
+            .all()
+        )
+
+        if not source_questions:
+            assignment_ns.abort(404, "No matching questions found")
+
+        try:
+            created = []
+            for src_q in source_questions:
+                new_q = Question(
+                    text=src_q.text,
+                    marks=src_q.marks,
+                    negative_marks=src_q.negative_marks,
+                    assignment_id=assignment_id,
+                )
+                db.session.add(new_q)
+                db.session.flush()
+
+                new_opts = []
+                for src_opt in src_q.options:
+                    new_opt = AnswerOption(
+                        option_text=src_opt.option_text,
+                        is_correct=src_opt.is_correct,
+                        question_id=new_q.id,
+                    )
+                    db.session.add(new_opt)
+                    new_opts.append(new_opt)
+
+                db.session.flush()
+
+                created.append({
+                    "id": new_q.id,
+                    "text": new_q.text,
+                    "marks": new_q.marks,
+                    "negative_marks": new_q.negative_marks,
+                    "options": [
+                        {
+                            "id": o.id,
+                            "option_text": o.option_text,
+                            "is_correct": o.is_correct,
+                        }
+                        for o in new_opts
+                    ],
+                })
+
+            db.session.commit()
+            return {"imported": len(created), "questions": created}, 201
+
+        except HTTPException:
+            raise
+        except Exception:
+            db.session.rollback()
+            logging.exception("Error while importing questions")
+            assignment_ns.abort(500, "Failed to import questions")
 
 
 # =====================================================

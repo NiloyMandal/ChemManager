@@ -27,6 +27,9 @@ class Config:
     CELERY_BROKER_URL = os.getenv("CELERY_BROKER_URL", "redis://localhost:6379/0")
     CELERY_RESULT_BACKEND = os.getenv("CELERY_RESULT_BACKEND", "redis://localhost:6379/0")
 
+    # ---------------- Timezone (IST for India) ----------------
+    TIMEZONE = os.getenv("TIMEZONE", "Asia/Kolkata")
+
     # ---------------- CORS ----------------
     CORS_ORIGINS = os.getenv("CORS_ORIGINS", "http://localhost:3000")
 

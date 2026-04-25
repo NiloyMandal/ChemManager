@@ -77,7 +77,7 @@ export default function MyMeetings() {
           {meetings.map((m) => (
             <div key={m.id} className="border rounded-lg p-3 text-sm">
               <p className="font-medium text-slate-800">{m.meeting_name}</p>
-              <p className="text-xs text-slate-500">{new Date(m.scheduled_at).toLocaleString("en-IN")}</p>
+              <p className="text-xs text-slate-500">{new Date(m.scheduled_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}</p>
               {m.meeting_link && m.status === "scheduled" && (
                 <a
                   href={m.meeting_link}

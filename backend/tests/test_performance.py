@@ -111,8 +111,7 @@ class TestPerformanceAfterAttempt:
         # Get the question ID
         resp = _get(client, f"/api/assignments/{assignment_id}", s_token)
         questions = resp.get_json().get("questions", [])
-        if not questions:
-            pytest.skip("No questions returned to verify performance")
+        assert questions, "No questions returned to verify performance"
 
         q_id = questions[0]["id"]
 

@@ -1,9 +1,10 @@
 from marshmallow import Schema, fields, validate, validates_schema, ValidationError
+from .datetime_schema import DateTimeField
 
 
 class CreateMeetingSchema(Schema):
     meeting_name = fields.String(required=True, validate=validate.Length(min=1, max=120))
-    scheduled_at = fields.DateTime(required=True)
+    scheduled_at = DateTimeField(required=True, metadata={"description": "Meeting time in ISO format (assumed IST if no timezone)"})
     participant_id = fields.Integer(required=True)
     meeting_link = fields.Url(required=False)
     duration_minutes = fields.Integer(required=False, validate=validate.Range(min=1))
@@ -12,14 +13,14 @@ class CreateMeetingSchema(Schema):
 class MeetingSchema(Schema):
     id = fields.Integer()
     meeting_name = fields.String()
-    scheduled_at = fields.DateTime()
+    scheduled_at = DateTimeField()
     meeting_link = fields.String()
     organizer_id = fields.Integer()
     participant_id = fields.Integer()
     status = fields.String()
     duration_minutes = fields.Integer()
     notes = fields.String(allow_none=True)
-    created_at = fields.DateTime()
+    created_at = DateTimeField()
 
 
 class MeetingCollectionSchema(Schema):
@@ -27,8 +28,8 @@ class MeetingCollectionSchema(Schema):
 
 
 class CreateAvailabilitySchema(Schema):
-    available_from = fields.DateTime(required=True)
-    available_to = fields.DateTime(required=True)
+    available_from = DateTimeField(required=True, metadata={"description": "Availability start time (assumed IST if no timezone)"})
+    available_to = DateTimeField(required=True, metadata={"description": "Availability end time (assumed IST if no timezone)"})
 
     @validates_schema
     def validate_times(self, data, **kwargs):
@@ -45,5 +46,5 @@ class BookMeetingSchema(Schema):
 
 
 class RescheduleMeetingSchema(Schema):
-    scheduled_at = fields.DateTime(required=True)
+    scheduled_at = DateTimeField(required=True, metadata={"description": "New meeting time (assumed IST if no timezone)"})
     duration_minutes = fields.Integer(required=False, validate=validate.Range(min=1))
