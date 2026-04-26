@@ -1,0 +1,554 @@
+openapi: 3.0.3
+info:
+  title: Assignment Levels Secondary User Story 1
+  version: 1.0.0
+  description: "User Story: As a student, I want access to assignments organized into\
+    \ Levels 1–5 (easy to advanced) within the learning portal,\nso that I can progressively\
+    \ improve my understanding and prepare for competitive exams.\n\nThis YAML documents\
+    \ the backend assignment feature implemented by:\n  - backend/api/assignment.py\n\
+    \  - backend/models/assignment.py\n  - backend/schemas/assignment_schema.py\n"
+servers:
+- url: http://localhost:5000
+  description: Local development server
+paths:
+  /api/assignments:
+    post:
+      summary: Create a new assignment
+      tags:
+      - Assignments
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignmentCreateRequest'
+      responses:
+        '201':
+          description: Assignment created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssignmentResponse'
+        '403':
+          description: Only tutor allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Bad request or validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: post_api_assignments
+  /api/assignments/level/{level}:
+    get:
+      summary: Retrieve assignments for a given difficulty level (1-5)
+      tags:
+      - Assignments
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: level
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 5
+      responses:
+        '200':
+          description: Assignments retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AssignmentResponse'
+        '400':
+          description: Invalid level
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden - insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Resource not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_assignments_level_level
+  /api/assignments/{assignment_id}:
+    get:
+      summary: Retrieve an assignment with questions and student attempt history
+      tags:
+      - Assignments
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: assignment_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Assignment details retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssignmentDetail'
+        '403':
+          description: Assignment not accessible
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Assignment not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Bad request or validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_assignments_assignment_id
+  /api/assignments/{assignment_id}/question:
+    post:
+      summary: Add a question to an assignment
+      tags:
+      - Assignments
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: assignment_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuestionCreateRequest'
+      responses:
+        '201':
+          description: Question added successfully
+        '403':
+          description: Only tutor allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Assignment not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Bad request or validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: post_api_assignments_assignment_id_question
+  /api/assignments/question/{question_id}/option:
+    post:
+      summary: Add an answer option to a question
+      tags:
+      - Assignments
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: question_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OptionCreateRequest'
+      responses:
+        '201':
+          description: Option added successfully
+        '403':
+          description: Only tutor allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Question not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Bad request or validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: post_api_assignments_question_question_id_option
+  /api/assignments/{assignment_id}/attempts:
+    get:
+      summary: Retrieve student attempts for an assignment
+      tags:
+      - Assignments
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: assignment_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Assignment attempts retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttemptsList'
+        '403':
+          description: Only tutor allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Assignment not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Bad request or validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_assignments_assignment_id_attempts
+  /api/assignments/performance:
+    get:
+      summary: Retrieve assignment performance summary for the current student
+      tags:
+      - Assignments
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Student performance retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PerformanceSummary'
+        '403':
+          description: Only students allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_assignments_performance
+  /api/assignments/submit:
+    post:
+      summary: Submit answers for an assignment
+      tags:
+      - Assignments
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubmitAssignmentRequest'
+      responses:
+        '200':
+          description: Assignment submitted successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubmitAssignmentResponse'
+        '400':
+          description: Submission invalid or multiple attempts not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Only students allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Assignment not found
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: post_api_assignments_submit
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    AssignmentCreateRequest:
+      type: object
+      required:
+      - title
+      - level
+      properties:
+        title:
+          type: string
+        level:
+          type: integer
+          minimum: 1
+          maximum: 5
+        deadline:
+          type: string
+          format: date-time
+        allow_multiple_attempts:
+          type: boolean
+        class_id:
+          type: integer
+    AssignmentResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        level:
+          type: integer
+        deadline:
+          type: string
+          format: date-time
+        allow_multiple_attempts:
+          type: boolean
+        class_id:
+          type: integer
+        class_name:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        attempted:
+          type: boolean
+    QuestionCreateRequest:
+      type: object
+      required:
+      - text
+      properties:
+        text:
+          type: string
+        marks:
+          type: number
+          format: float
+        negative_marks:
+          type: number
+          format: float
+    OptionCreateRequest:
+      type: object
+      required:
+      - option_text
+      - is_correct
+      properties:
+        option_text:
+          type: string
+        is_correct:
+          type: boolean
+    AnswerOptionResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+        option_text:
+          type: string
+    QuestionResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+        text:
+          type: string
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnswerOptionResponse'
+    AssignmentDetail:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        level:
+          type: integer
+        deadline:
+          type: string
+          format: date-time
+        allow_multiple_attempts:
+          type: boolean
+        questions:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuestionResponse'
+        has_attempted:
+          type: boolean
+        previous_score:
+          type: number
+          format: float
+        previous_max_score:
+          type: number
+          format: float
+        previous_percentage:
+          type: number
+          format: float
+    AttemptDetail:
+      type: object
+      properties:
+        id:
+          type: integer
+        student_id:
+          type: integer
+        student_name:
+          type: string
+        student_email:
+          type: string
+        attempt_number:
+          type: integer
+        score:
+          type: number
+          format: float
+        max_score:
+          type: number
+          format: float
+        percentage:
+          type: number
+          format: float
+        attempted_at:
+          type: string
+          format: date-time
+    AttemptsList:
+      type: object
+      properties:
+        attempts:
+          type: array
+          items:
+            $ref: '#/components/schemas/AttemptDetail'
+    PerformanceSummary:
+      type: object
+      properties:
+        total_score:
+          type: number
+          format: float
+        total_attempts:
+          type: integer
+    SubmitAssignmentRequest:
+      type: object
+      required:
+      - assignment_id
+      - answers
+      properties:
+        assignment_id:
+          type: integer
+        answers:
+          type: array
+          items:
+            type: object
+            properties:
+              question_id:
+                type: integer
+              selected_option_id:
+                type: integer
+    SubmitAssignmentResponse:
+      type: object
+      properties:
+        score:
+          type: number
+          format: float
+        max_score:
+          type: number
+          format: float
+        percentage:
+          type: number
+          format: float
+    ErrorResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          description: Error message
+          type: string
+          description: Application-specific error code
+      required:
+      - message
+tags:
+- name: Assignments
+  description: Assignment and assessment endpoints

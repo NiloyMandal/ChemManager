@@ -528,9 +528,10 @@ export default function ProfilePage() {
                   <p className="text-sm text-slate-600 mb-1">Member Since</p>
                   <p className="text-lg font-bold text-purple-600">
                     {createdAt
-                      ? new Date(createdAt).toLocaleDateString("en-US", {
+                      ? new Date(createdAt).toLocaleDateString("en-IN", {
                           month: "long",
                           year: "numeric",
+                          timeZone: "Asia/Kolkata",
                         })
                       : "—"}
                   </p>

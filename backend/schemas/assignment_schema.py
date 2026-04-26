@@ -1,4 +1,5 @@
 from marshmallow import Schema, fields, validate
+from .datetime_schema import DateTimeField
 
 
 # --------------------
@@ -13,7 +14,7 @@ class AssignmentCreateSchema(Schema):
         validate=validate.Range(min=1, max=5)
     )
 
-    deadline = fields.DateTime(required=False)
+    deadline = DateTimeField(required=False, allow_none=True, metadata={"description": "Assignment deadline (assumed IST if no timezone)"})
 
     allow_multiple_attempts = fields.Boolean(required=False)
     class_id = fields.Integer(required=False, allow_none=True)
@@ -23,12 +24,12 @@ class AssignmentResponseSchema(Schema):
     id = fields.Integer()
     title = fields.String()
     level = fields.Integer()
-    deadline = fields.DateTime()
+    deadline = DateTimeField(allow_none=True)
     allow_multiple_attempts = fields.Boolean()
     class_id = fields.Integer()
     class_name = fields.String()
     created_by = fields.Integer()
-    created_at = fields.DateTime()
+    created_at = DateTimeField()
 
 
 # --------------------
@@ -74,7 +75,7 @@ class AttemptSchema(Schema):
 class AssignmentUpdateSchema(Schema):
     title = fields.String(validate=validate.Length(min=1, max=120))
     level = fields.Integer(validate=validate.Range(min=1, max=5))
-    deadline = fields.DateTime(allow_none=True)
+    deadline = DateTimeField(allow_none=True, metadata={"description": "Assignment deadline (assumed IST if no timezone)"})
     allow_multiple_attempts = fields.Boolean()
     class_id = fields.Integer(allow_none=True)
 
@@ -126,10 +127,22 @@ class AIQuestionSchema(Schema):
 class AIPublishAssignmentSchema(Schema):
     title = fields.String(required=True, validate=validate.Length(min=1, max=2000))
     level = fields.Integer(required=True, validate=validate.Range(min=1, max=5))
-    deadline = fields.DateTime(required=False)
+    deadline = fields.DateTime(required=False, allow_none=True)
     class_id = fields.Integer(required=False, allow_none=True)
     questions = fields.List(
         fields.Nested(AIQuestionSchema),
         required=True,
         validate=validate.Length(min=1, max=50),
+    )
+
+
+# --------------------
+# Question Bank Schema
+# --------------------
+
+class ImportQuestionsSchema(Schema):
+    question_ids = fields.List(
+        fields.Integer(strict=True),
+        required=True,
+        validate=validate.Length(min=1, max=100),
     )

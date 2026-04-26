@@ -39,3 +39,7 @@ class Doubt(db.Model):
 
     student = db.relationship("User", foreign_keys=[student_id])
     tutor = db.relationship("User", foreign_keys=[tutor_id])
+
+    @property
+    def student_name(self):
+        return self.student.name if self.student else None

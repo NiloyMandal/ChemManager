@@ -15,6 +15,7 @@ import {
   CalendarClock,
 } from "lucide-react";
 import { Modal } from "@/components/admin/Modals";
+import { userPickedDatetimeToIST } from "@/lib/dateUtils";
 
 type Meeting = {
   id: number;
@@ -130,24 +131,48 @@ export function MeetingsModule({
 
   const handleAddSlot = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    const fromTime = new Date(slotFrom);
+    const toTime = new Date(slotTo);
+
+    if (
+      Number.isNaN(fromTime.getTime()) ||
+      Number.isNaN(toTime.getTime())
+    ) {
+      showToast("Please enter valid start and end date/time.");
+      return;
+    }
+
+    if (fromTime >= toTime) {
+      showToast("Available from must be earlier than available to.");
+      return;
+    }
+
     setSaving(true);
     try {
+      // Convert user-picked datetimes to IST UTC for backend
+      const availableFromUTC = userPickedDatetimeToIST(slotFrom);
+      const availableToUTC = userPickedDatetimeToIST(slotTo);
+
       const res = await fetch("/api/backend/meetings/availability", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          available_from: slotFrom,
-          available_to: slotTo,
+          available_from: availableFromUTC,
+          available_to: availableToUTC,
         }),
       });
-      if (!res.ok) throw new Error("Failed to create slot");
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message ?? "Failed to create slot");
+      }
       setSlotModalOpen(false);
       setSlotFrom("");
       setSlotTo("");
       showToast("Availability slot added");
       fetchData();
-    } catch {
-      showToast("Failed to add slot");
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to add slot");
     } finally {
       setSaving(false);
     }
@@ -157,12 +182,15 @@ export function MeetingsModule({
     e.preventDefault();
     setSaving(true);
     try {
+      // Convert user-picked datetime to IST UTC for backend
+      const scheduledAtUTC = userPickedDatetimeToIST(scheduledAt);
+
       const res = await fetch("/api/backend/meetings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           meeting_name: meetingName,
-          scheduled_at: scheduledAt,
+          scheduled_at: scheduledAtUTC,
           participant_id: parseInt(participantId),
           meeting_link: meetingLink || null,
           duration_minutes: duration,
@@ -222,11 +250,14 @@ export function MeetingsModule({
     if (!rescheduleId || !rescheduleAt) return;
     setSaving(true);
     try {
+      // Convert user-picked datetime to IST UTC for backend
+      const rescheduleAtUTC = userPickedDatetimeToIST(rescheduleAt);
+
       const res = await fetch(`/api/backend/meetings/${rescheduleId}/reschedule`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          scheduled_at: rescheduleAt,
+          scheduled_at: rescheduleAtUTC,
           duration_minutes: rescheduleDuration,
         }),
       });
@@ -338,17 +369,20 @@ export function MeetingsModule({
                             weekday: "short",
                             day: "numeric",
                             month: "short",
+                            timeZone: "Asia/Kolkata",
                           })}
                         </p>
                         <p className="text-xs text-slate-500">
                           {from.toLocaleTimeString("en-IN", {
                             hour: "2-digit",
                             minute: "2-digit",
+                            timeZone: "Asia/Kolkata",
                           })}{" "}
                           –{" "}
                           {to.toLocaleTimeString("en-IN", {
                             hour: "2-digit",
                             minute: "2-digit",
+                            timeZone: "Asia/Kolkata",
                           })}
                         </p>
                       </div>
@@ -444,12 +478,13 @@ export function MeetingsModule({
                           day: "numeric",
                           month: "short",
                           year: "numeric",
+                          timeZone: "Asia/Kolkata",
                         })}
                         <br />
                         <span className="text-xs text-slate-400">
                           {new Date(m.scheduled_at).toLocaleTimeString(
                             "en-IN",
-                            { hour: "2-digit", minute: "2-digit" },
+                            { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" },
                           )}
                         </span>
                       </td>

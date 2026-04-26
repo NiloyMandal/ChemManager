@@ -38,7 +38,7 @@ export function DoubtsModule({
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/backend/doubts/pending");
+      const res = await fetch("/api/backend/doubts/all");
 
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
@@ -46,17 +46,15 @@ export function DoubtsModule({
       }
 
       const data = await res.json();
-      const pending = Array.isArray(data?.pending_doubts)
-        ? data.pending_doubts
-        : [];
+      const all = Array.isArray(data?.doubts) ? data.doubts : [];
 
-      const mapped: Doubt[] = pending.map((d: Record<string, unknown>) => ({
+      const mapped: Doubt[] = all.map((d: Record<string, unknown>) => ({
         id: Number(d.id),
         studentName: String(d.student_name ?? d.student ?? "Student"),
         question: String(d.question_text ?? ""),
         askedAt: String(d.created_at ?? new Date().toISOString()),
-        status: "pending",
-        reply: "",
+        status: d.status === "resolved" ? "resolved" : "pending",
+        reply: String(d.tutor_reply ?? ""),
       }));
 
       setDoubts(mapped);
@@ -155,7 +153,7 @@ export function DoubtsModule({
       {loading ? (
         <div className="flex items-center justify-center py-16 text-slate-400 gap-3">
           <Loader2 className="w-6 h-6 animate-spin" />
-          <span className="text-sm">Loading pending doubts...</span>
+          <span className="text-sm">Loading doubts...</span>
         </div>
       ) : filtered.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-16 text-slate-400 bg-white rounded-2xl border">
@@ -205,6 +203,7 @@ export function DoubtsModule({
                         {new Date(d.askedAt).toLocaleDateString("en-IN", {
                           month: "short",
                           day: "numeric",
+                          timeZone: "Asia/Kolkata",
                         })}
                       </span>
                     </div>

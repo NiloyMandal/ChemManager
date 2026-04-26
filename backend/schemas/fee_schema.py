@@ -1,5 +1,6 @@
 from marshmallow import Schema, fields, validate
 from decimal import Decimal
+from .datetime_schema import DateTimeField
 
 
 # -------- REQUEST SCHEMAS --------
@@ -11,7 +12,7 @@ class CreateFeeSchema(Schema):
         as_string=False,
         validate=validate.Range(min=Decimal('0.01'))
     )
-    due_date = fields.DateTime(required=False)
+    due_date = DateTimeField(required=False, metadata={"description": "Fee due date (assumed IST if no timezone)"})
 
 
 class RecordPaymentSchema(Schema):
@@ -27,7 +28,7 @@ class RecordPaymentSchema(Schema):
 class PaymentSchema(Schema):
     payment_id = fields.Integer(attribute="id")
     amount = fields.Decimal(as_string=False)
-    paid_at = fields.DateTime()
+    paid_at = DateTimeField()
     recorded_by = fields.Integer()
 
 
@@ -36,13 +37,13 @@ class FeeSummarySchema(Schema):
     student_id = fields.Integer()
     student_name = fields.String(attribute="student.name")
     total_amount = fields.Decimal(as_string=False)
-    paid_amount = fields.Decimal(as_string=False)
+    paid_amount = fields.Decimal(as_string=False, attribute="paid_amount_calculated")
     remaining_amount = fields.Decimal(as_string=False)
     status = fields.String(validate=validate.OneOf(["paid", "partial", "unpaid"]))
-    due_date = fields.DateTime()
+    due_date = DateTimeField()
     is_overdue = fields.Boolean()
-    created_at = fields.DateTime()
-    last_payment_date = fields.DateTime()
+    created_at = DateTimeField()
+    last_payment_date = DateTimeField()
 
 
 class FeeDetailSchema(FeeSummarySchema):

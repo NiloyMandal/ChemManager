@@ -2,17 +2,20 @@ from flask import request
 from flask_restx import Namespace, Resource, fields
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 from datetime import datetime, timezone
+from sqlalchemy import func
 from sqlalchemy.orm.attributes import flag_modified
 
 from extensions import db
-from models import Experiment, ExperimentAttempt, Chemical, Reaction
+from models import Experiment, ExperimentAttempt, Chemical, Reaction, Performance
 from schemas.experiment_schema import (
     CreateExperimentSchema,
     StartExperimentSchema,
     MixChemicalsSchema,
     ExperimentCollectionSchema,
     CreateChemicalSchema,
+    UpdateChemicalSchema,
     CreateReactionSchema,
+    UpdateReactionSchema,
 )
 
 simulation_ns = Namespace("simulation", description="Virtual Lab APIs")
@@ -58,7 +61,8 @@ mix_response_model = simulation_ns.model("MixResponse", {
 })
 
 submit_response_model = simulation_ns.model("SubmitResponse", {
-    "final_score": fields.Float
+    "final_score": fields.Float,
+    "max_score": fields.Float,
 })
 
 message_response_model = simulation_ns.model("MessageResponse", {
@@ -115,7 +119,9 @@ start_schema = StartExperimentSchema()
 mix_schema = MixChemicalsSchema()
 collection_schema = ExperimentCollectionSchema()
 create_chemical_schema = CreateChemicalSchema()
+update_chemical_schema = UpdateChemicalSchema()
 create_reaction_schema = CreateReactionSchema()
+update_reaction_schema = UpdateReactionSchema()
 
 
 # =====================================================
@@ -325,11 +331,111 @@ class SubmitExperimentAPI(Resource):
         attempt.is_submitted = True
         attempt.is_graded = True if score is not None else False
         attempt.submitted_at = datetime.now(timezone.utc)
+        attempt.graded_at = datetime.now(timezone.utc) if score is not None else None
         attempt.result_summary = "Experiment evaluated."
+
+        if score is not None:
+            student_id = attempt.student_id
+
+            latest_subq = (
+                db.session.query(
+                    ExperimentAttempt.experiment_id,
+                    func.max(ExperimentAttempt.id).label("latest_id"),
+                )
+                .filter(
+                    ExperimentAttempt.student_id == student_id,
+                    ExperimentAttempt.is_graded == True,
+                    ExperimentAttempt.score.isnot(None),
+                    ExperimentAttempt.max_score.isnot(None),
+                )
+                .group_by(ExperimentAttempt.experiment_id)
+                .subquery()
+            )
+
+            latest_attempts = (
+                db.session.query(ExperimentAttempt)
+                .join(latest_subq, ExperimentAttempt.id == latest_subq.c.latest_id)
+                .all()
+            )
+
+            perf = db.session.get(Performance, student_id)
+            if not perf:
+                perf = Performance(
+                    student_id=student_id,
+                    total_assignment_score=0,
+                    total_assignment_max_score=0,
+                    assignment_average=0,
+                    total_experiment_score=0,
+                    total_experiment_max_score=0,
+                    experiment_average=0,
+                    overall_average=0,
+                )
+                db.session.add(perf)
+
+            perf.total_experiment_score = sum(a.score for a in latest_attempts)
+            perf.total_experiment_max_score = sum(a.max_score for a in latest_attempts)
+            perf.experiment_average = (
+                (perf.total_experiment_score / perf.total_experiment_max_score) * 100
+                if perf.total_experiment_max_score > 0 else 0
+            )
+
+            total_all = perf.total_assignment_score + perf.total_experiment_score
+            max_all = perf.total_assignment_max_score + perf.total_experiment_max_score
+            perf.overall_average = (total_all / max_all * 100) if max_all > 0 else 0
 
         db.session.commit()
 
-        return {"final_score": score}, 200
+        return {"final_score": score, "max_score": max_score if score is not None else None}, 200
+
+
+# =====================================================
+# MY ATTEMPTS (Student history)
+# =====================================================
+
+my_attempts_item_model = simulation_ns.model("MyAttemptItem", {
+    "id": fields.Integer,
+    "experiment_id": fields.Integer,
+    "experiment_title": fields.String,
+    "mode": fields.String,
+    "score": fields.Float,
+    "max_score": fields.Float,
+    "is_graded": fields.Boolean,
+    "submitted_at": fields.String,
+})
+
+my_attempts_model = simulation_ns.model("MyAttempts", {
+    "attempts": fields.List(fields.Nested(my_attempts_item_model))
+})
+
+
+@simulation_ns.route("/my-attempts")
+class MyAttemptsAPI(Resource):
+
+    @simulation_ns.marshal_with(my_attempts_model)
+    @jwt_required()
+    def get(self):
+        student_id = int(get_jwt_identity())
+        attempts = (
+            ExperimentAttempt.query
+            .filter_by(student_id=student_id, is_submitted=True)
+            .order_by(ExperimentAttempt.submitted_at.desc())
+            .all()
+        )
+        return {
+            "attempts": [
+                {
+                    "id": a.id,
+                    "experiment_id": a.experiment_id,
+                    "experiment_title": a.experiment.title,
+                    "mode": a.mode,
+                    "score": a.score,
+                    "max_score": a.max_score,
+                    "is_graded": a.is_graded,
+                    "submitted_at": a.submitted_at.isoformat() if a.submitted_at else None,
+                }
+                for a in attempts
+            ]
+        }, 200
 
 
 # =====================================================
@@ -384,6 +490,46 @@ class CreateChemicalAPI(Resource):
 
 @simulation_ns.route("/chemicals/<int:chemical_id>")
 class DeleteChemicalAPI(Resource):
+
+    @simulation_ns.marshal_with(chemical_response_model)
+    @jwt_required()
+    def get(self, chemical_id):
+        chemical = db.session.get(Chemical, chemical_id)
+        if not chemical:
+            simulation_ns.abort(404, "Chemical not found")
+
+        return {
+            "id": chemical.id,
+            "slug": chemical.slug,
+            "name": chemical.name,
+            "chemical_type": chemical.chemical_type,
+            "color": chemical.color,
+            "hex_color": chemical.hex_color,
+            "formula": chemical.formula,
+            "state": chemical.state,
+            "ph_value": chemical.ph_value,
+        }, 200
+
+    @simulation_ns.marshal_with(message_response_model)
+    @jwt_required()
+    def put(self, chemical_id):
+        if get_jwt().get("role") != "teacher":
+            simulation_ns.abort(403, "Only teacher allowed")
+
+        chemical = db.session.get(Chemical, chemical_id)
+        if not chemical:
+            simulation_ns.abort(404, "Chemical not found")
+
+        payload = request.get_json() or {}
+        if "slug" in payload:
+            simulation_ns.abort(400, "Slug cannot be updated")
+
+        data = update_chemical_schema.load(payload)
+        for key, value in data.items():
+            setattr(chemical, key, value)
+
+        db.session.commit()
+        return {"message": "Chemical updated"}, 200
 
     @simulation_ns.marshal_with(message_response_model)
     @jwt_required()
@@ -460,6 +606,49 @@ class CreateReactionAPI(Resource):
 
 @simulation_ns.route("/reactions/<int:reaction_id>")
 class DeleteReactionAPI(Resource):
+
+    @simulation_ns.marshal_with(reaction_response_model)
+    @jwt_required()
+    def get(self, reaction_id):
+        reaction = db.session.get(Reaction, reaction_id)
+        if not reaction:
+            simulation_ns.abort(404, "Reaction not found")
+
+        return {
+            "id": reaction.id,
+            "reactant_slugs": reaction.reactant_slugs,
+            "equation": reaction.equation,
+            "description": reaction.description,
+            "result_color": reaction.result_color,
+            "result_hex": reaction.result_hex,
+            "bubbles": reaction.bubbles,
+            "precipitate": reaction.precipitate,
+            "heat": reaction.heat,
+            "ph_change": reaction.ph_change,
+            "consumes_solids": reaction.consumes_solids,
+            "safety_warning": reaction.safety_warning,
+        }, 200
+
+    @simulation_ns.marshal_with(message_response_model)
+    @jwt_required()
+    def put(self, reaction_id):
+        if get_jwt().get("role") != "teacher":
+            simulation_ns.abort(403, "Only teacher allowed")
+
+        reaction = db.session.get(Reaction, reaction_id)
+        if not reaction:
+            simulation_ns.abort(404, "Reaction not found")
+
+        payload = request.get_json() or {}
+        if "reactant_slugs" in payload:
+            simulation_ns.abort(400, "Reactant slugs cannot be updated")
+
+        data = update_reaction_schema.load(payload)
+        for key, value in data.items():
+            setattr(reaction, key, value)
+
+        db.session.commit()
+        return {"message": "Reaction updated"}, 200
 
     @simulation_ns.marshal_with(message_response_model)
     @jwt_required()

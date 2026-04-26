@@ -28,6 +28,8 @@ A full-stack chemistry learning platform built with **Next.js** (frontend) and *
 | Frontend   | Next.js 14, React 18, TypeScript, Tailwind CSS |
 | 3D/Viz     | Three.js, React Three Fiber, Recharts          |
 | Auth       | NextAuth.js v5 (beta)                          |
+| State      | Zustand, Zod (validation)                      |
+| Animation  | Framer Motion                                  |
 | Backend    | Flask, Flask-RESTX, Flask-JWT-Extended         |
 | Database   | PostgreSQL (prod) / SQLite (local dev)         |
 | ORM        | SQLAlchemy + Flask-Migrate                     |
@@ -54,15 +56,15 @@ A full-stack chemistry learning platform built with **Next.js** (frontend) and *
 ```
 SE-Project-Jan-2026/
 ├── backend/                    # Flask REST API
-│   ├── api/                    # Route handlers
+│   ├── api/                    # Route handlers (15 namespaces)
 │   │   ├── auth.py             # Authentication (login, register)
 │   │   ├── task.py             # AI study planner endpoints
 │   │   ├── assignment.py       # Assignment management
-│   │   ├── attendance.py       # Attendance tracking
+│   │   ├── attendance.py       # OTP-based attendance tracking
 │   │   ├── coaching_class.py   # Coaching class management
 │   │   ├── doubt.py            # Doubt forum
-│   │   ├── experiment.py       # Chemistry experiments
-│   │   ├── fee.py              # Fee management
+│   │   ├── experiment.py       # Virtual chemistry lab
+│   │   ├── fee.py              # Fee & payment management
 │   │   ├── meeting.py          # Meeting scheduler
 │   │   ├── model3d.py          # 3D model metadata
 │   │   ├── performance.py      # Performance analytics
@@ -74,12 +76,19 @@ SE-Project-Jan-2026/
 │   ├── schemas/                # Marshmallow validation schemas
 │   ├── services/
 │   │   └── genai_service.py    # AI Pipe / Gemini integration
+│   ├── celery_app/             # Async task queue (optional)
+│   │   ├── celery_factory.py   # Celery app factory
+│   │   ├── celery_schedule.py  # Periodic task schedule
+│   │   └── celery_tasks.py     # Background tasks (fee reminders, reports)
+│   ├── migrations/             # Alembic database migrations
 │   ├── tests/                  # Pytest test suite
 │   ├── app.py                  # App factory + error handlers
 │   ├── config.py               # Configuration
 │   ├── extensions.py           # Flask extensions (db, jwt)
-│   ├── create_initial_data.py  # DB seed script
-│   └── req.txt                 # Python dependencies
+│   ├── create_initial_data.py  # DB seed script (roles + demo users)
+│   ├── seed_sample_data.py     # Extended sample data (optional)
+│   ├── req.txt                 # Python dependencies
+│   └── requirements-dev.txt    # Dev/test dependencies
 ├── frontend/                   # Next.js application
 │   ├── src/
 │   │   ├── app/                # App Router pages
@@ -127,6 +136,8 @@ pip install -r req.txt
 cat > .env << 'EOF'
 SECRET_KEY=dev-secret-key
 JWT_SECRET_KEY=jwt-dev-secret
+TZ=Asia/Kolkata
+TIMEZONE=Asia/Kolkata
 AIPIPE_TOKEN=your_aipipe_token_here
 GENAI_MODEL=gemini-2.0-flash
 EOF
@@ -134,8 +145,12 @@ EOF
 # Seed the database with initial roles & user accounts
 python create_initial_data.py
 
+# Optional: load extended sample data (students, attendance, questions, etc.)
+# python seed_sample_data.py
+
 # Start the Flask server (runs on http://127.0.0.1:5000)
 flask --app app run --debug
+# Swagger UI available at http://127.0.0.1:5000/api/docs
 ```
 
 ---
@@ -169,13 +184,74 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 
 #### Demo Login Credentials
 
-| Role    | Email             | Password        |
-| ------- | ----------------- | --------------- |
-| Student | sonu@study.com    | 11032003        |
-| Admin   | teacher@study.com | TeacherPassword |
-| Parent  | parent@study.com  | password        |
+| Role    | Email                  | Password        |
+| ------- | ---------------------- | --------------- |
+| Student | niloymandal0@gmail.com | 11032003        |
+| Admin   | syphonop@gmail.com     | TeacherPassword |
+| Parent  | parent@study.com       | password        |
 
 Each role redirects to its own dashboard (`/student`, `/admin`, `/parent`).
+
+---
+
+### 5. Optional: Redis + Celery Background Tasks
+
+Redis and Celery are optional for core app usage, but required for background jobs such as reminder emails and periodic reports.
+
+#### Install & Start Redis
+
+```bash
+# Ubuntu / Debian
+sudo apt-get update
+sudo apt-get install -y redis-server
+redis-server
+```
+
+```bash
+# macOS (Homebrew)
+brew install redis
+redis-server
+```
+
+For Windows, use WSL and run the same Ubuntu commands above.
+
+#### Add Celery Configuration (backend/.env)
+
+```bash
+CELERY_BROKER_URL=redis://localhost:6379/0
+CELERY_RESULT_BACKEND=redis://localhost:6379/0
+```
+
+#### Run Worker and Scheduler
+
+Open separate terminals:
+
+```bash
+# Terminal 1: Flask API
+cd backend
+source venv/bin/activate
+flask --app app run --debug
+```
+
+```bash
+# Terminal 2: Celery worker
+cd backend
+source venv/bin/activate
+celery -A celery_app worker --loglevel=info
+```
+
+```bash
+# Terminal 3: Celery beat scheduler
+cd backend
+source venv/bin/activate
+celery -A celery_app beat --loglevel=info
+```
+
+#### Quick Troubleshooting
+
+- If worker/beat cannot connect, verify Redis is running on `localhost:6379`.
+- If tasks are not processed, confirm both worker and beat are running.
+- Check terminal logs for import/path errors, then restart the process after fixes.
 
 ---
 
@@ -217,21 +293,26 @@ Student fills form (subjects, priorities, available hours, weak areas)
 
 ### Frontend
 
-| Command         | Description            |
-| --------------- | ---------------------- |
-| `npm run dev`   | Start dev server       |
-| `npm run build` | Production build       |
-| `npm run start` | Serve production build |
-| `npm run lint`  | Run ESLint             |
-| `npm run test`  | Run Vitest tests       |
+| Command                 | Description             |
+| ----------------------- | ----------------------- |
+| `npm run dev`           | Start dev server        |
+| `npm run build`         | Production build        |
+| `npm run start`         | Serve production build  |
+| `npm run lint`          | Run ESLint              |
+| `npm test`              | Run Vitest tests        |
+| `npm run test:watch`    | Run tests in watch mode |
+| `npm run test:coverage` | Tests with coverage     |
 
 ### Backend
 
-| Command                         | Description                      |
-| ------------------------------- | -------------------------------- |
-| `flask --app app run --debug`   | Start dev server with hot reload |
-| `python create_initial_data.py` | Seed database with initial data  |
-| `pytest`                        | Run test suite                   |
+| Command                                       | Description                             |
+| --------------------------------------------- | --------------------------------------- |
+| `flask --app app run --debug`                 | Start dev server with hot reload        |
+| `celery -A celery_app worker --loglevel=info` | Start Celery worker for background jobs |
+| `celery -A celery_app beat --loglevel=info`   | Start Celery beat scheduler             |
+| `python create_initial_data.py`               | Seed database with initial data         |
+| `pytest`                                      | Run test suite                          |
+| `pytest -v --cov`                             | Tests with coverage report              |
 
 ---
 
@@ -239,15 +320,19 @@ Student fills form (subjects, priorities, available hours, weak areas)
 
 ### Backend (`backend/.env`)
 
-| Variable         | Description                      | Default             |
-| ---------------- | -------------------------------- | ------------------- |
-| `SECRET_KEY`     | Flask secret key                 | `dev-secret-key`    |
-| `JWT_SECRET_KEY` | JWT signing key                  | `jwt-dev-secret`    |
-| `DATABASE_URL`   | Database URI                     | `sqlite:///app.db`  |
-| `AIPIPE_TOKEN`   | AI Pipe proxy token (for Gemini) | _(required for AI)_ |
-| `GENAI_MODEL`    | Gemini model name                | `gemini-2.0-flash`  |
-| `REDIS_HOST`     | Redis host (optional)            | `localhost`         |
-| `REDIS_PORT`     | Redis port (optional)            | `6379`              |
+| Variable                | Description                       | Default                    |
+| ----------------------- | --------------------------------- | -------------------------- |
+| `SECRET_KEY`            | Flask secret key                  | `dev-secret-key`           |
+| `JWT_SECRET_KEY`        | JWT signing key                   | `jwt-dev-secret`           |
+| `DATABASE_URL`          | Database URI                      | `sqlite:///app.db`         |
+| `AIPIPE_TOKEN`          | AI Pipe proxy token (for Gemini)  | _(required for AI)_        |
+| `GENAI_MODEL`           | Gemini model name                 | `gemini-2.0-flash`         |
+| `TZ`                    | Preferred system/runtime timezone | `Asia/Kolkata`             |
+| `TIMEZONE`              | App-level timezone fallback       | `Asia/Kolkata`             |
+| `CELERY_BROKER_URL`     | Celery broker URL (optional)      | `redis://localhost:6379/0` |
+| `CELERY_RESULT_BACKEND` | Celery result backend (optional)  | `redis://localhost:6379/0` |
+| `REDIS_HOST`            | Redis host (optional)             | `localhost`                |
+| `REDIS_PORT`            | Redis port (optional)             | `6379`                     |
 
 ### Frontend (`frontend/.env.local`)
 

@@ -28,6 +28,8 @@ import MyMeetings from "@/components/parent/MyMeetings";
 // ─── Types ───────────────────────────────────────────────────────────────────
 type FeeRecord = {
   fee_id: number;
+  student_id: number;
+  student_name: string;
   total_amount: number;
   paid_amount: number;
   due_date: string | null;
@@ -52,6 +54,15 @@ type AttendanceChild = {
   class_name: string;
   days: { date: string; status: string }[];
   summary: { total_sessions: number; present: number; absent: number; percentage: number };
+};
+
+type PerformanceRecord = {
+  student_id: number;
+  student_name: string;
+  class_name?: string;
+  assignment_average?: number;
+  experiment_average?: number;
+  overall_average?: number;
 };
 
 function getInitials(name?: string | null) {
@@ -147,20 +158,16 @@ function Sidebar({
 // ─── Overview Tab ─────────────────────────────────────────────────────────────
 function OverviewTab({
   studentName,
+  childList,
   fees,
   performanceData,
   attendanceData,
   className: classNameProp,
 }: {
   studentName: string;
+  childList: { id: number; name: string; class_name: string | null }[];
   fees: FeeRecord[];
-  performanceData: {
-    student_name?: string;
-    assignment_average?: number;
-    experiment_average?: number;
-    overall_average?: number;
-    class_name?: string;
-  } | null;
+  performanceData: PerformanceRecord[];
   attendanceData: AttendanceChild[];
   className: string;
 }) {
@@ -168,6 +175,18 @@ function OverviewTab({
     (a, f) => a + (f.total_amount - f.paid_amount),
     0,
   );
+  const feesByStudent = childList.map((child) => {
+    const childFees = fees.filter((f) => f.student_id === child.id);
+    const childTotal = childFees.reduce((acc, f) => acc + f.total_amount, 0);
+    const childPaid = childFees.reduce((acc, f) => acc + f.paid_amount, 0);
+    return {
+      student_id: child.id,
+      student_name: child.name,
+      total_amount: childTotal,
+      paid_amount: childPaid,
+      remaining_amount: childTotal - childPaid,
+    };
+  });
   const hasOverdue = fees.some((f) => f.status === "overdue");
 
   // Aggregate attendance from all children
@@ -175,26 +194,53 @@ function OverviewTab({
   const totalSessions = attendanceData.reduce((a, c) => a + c.summary.total_sessions, 0);
   const attendancePct = totalSessions > 0 ? Math.round((totalPresent / totalSessions) * 100) : 0;
 
-  const className = classNameProp || attendanceData[0]?.class_name || performanceData?.class_name || "";
+  const className = classNameProp || attendanceData[0]?.class_name || performanceData[0]?.class_name || "";
 
-  let overallAverage = 0;
-  let chartData = [
-    { name: "Assignments", score: 0, avg: 75 },
-    { name: "Experiments", score: 0, avg: 72 },
-    { name: "Overall", score: 0, avg: 74 },
-  ];
+  const childPerformance = performanceData.length > 0 ? performanceData : [];
+  const overallAverage = childPerformance.length
+    ? Math.round(
+        childPerformance.reduce(
+          (acc, perf) => acc + (perf.overall_average || 0),
+          0,
+        ) / childPerformance.length,
+      )
+    : 0;
 
-  if (performanceData?.overall_average !== undefined) {
-    overallAverage = Math.round(performanceData.overall_average || 0);
-    const assignmentAvg = Math.round(performanceData.assignment_average || 0);
-    const experimentAvg = Math.round(performanceData.experiment_average || 0);
-
-    chartData = [
-      { name: "Assignments", score: assignmentAvg, avg: 75 },
-      { name: "Experiments", score: experimentAvg, avg: 72 },
-      { name: "Overall", score: overallAverage, avg: 74 },
-    ];
-  }
+  const chartData = childPerformance.length
+    ? [
+        {
+          name: "Assignments",
+          ...childPerformance.reduce((acc, perf) => {
+            acc[`student_${perf.student_id}`] = Math.round(
+              perf.assignment_average || 0,
+            );
+            return acc;
+          }, {} as Record<string, number>),
+        },
+        {
+          name: "Experiments",
+          ...childPerformance.reduce((acc, perf) => {
+            acc[`student_${perf.student_id}`] = Math.round(
+              perf.experiment_average || 0,
+            );
+            return acc;
+          }, {} as Record<string, number>),
+        },
+        {
+          name: "Overall",
+          ...childPerformance.reduce((acc, perf) => {
+            acc[`student_${perf.student_id}`] = Math.round(
+              perf.overall_average || 0,
+            );
+            return acc;
+          }, {} as Record<string, number>),
+        },
+      ]
+    : [
+        { name: "Assignments", score: 0, avg: 75 },
+        { name: "Experiments", score: 0, avg: 72 },
+        { name: "Overall", score: 0, avg: 74 },
+      ];
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto">
@@ -258,6 +304,22 @@ function OverviewTab({
         </div>
       </div>
 
+      {childList.length > 1 && (
+        <div className="bg-white rounded-2xl border shadow-sm p-6">
+          <h3 className="text-lg font-bold text-slate-800 mb-4">Child Fee Summary</h3>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {feesByStudent.map((summary) => (
+              <div key={summary.student_id} className="bg-slate-50 rounded-2xl p-4 border">
+                <p className="text-sm font-medium text-slate-600 mb-2">{summary.student_name}</p>
+                <p className="text-2xl font-bold text-slate-800">₹{summary.remaining_amount.toLocaleString()}</p>
+                <p className="text-sm text-slate-500 mt-1">Due of ₹{summary.total_amount.toLocaleString()}</p>
+                <p className="text-sm text-slate-500">Paid ₹{summary.paid_amount.toLocaleString()}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Attendance calendar */}
       <div className="bg-white rounded-2xl border shadow-sm p-6">
         <h3 className="font-bold text-slate-800 mb-4">
@@ -276,7 +338,7 @@ function OverviewTab({
                 <div className="flex flex-wrap gap-2">
                   {sessionDays.map((d) => {
                     const day = new Date(d.date).getDate();
-                    const monthShort = new Date(d.date).toLocaleString("en", { month: "short" });
+                    const monthShort = new Date(d.date).toLocaleString("en-IN", { month: "short", timeZone: "Asia/Kolkata" });
                     return (
                       <div
                         key={d.date}
@@ -304,7 +366,15 @@ function OverviewTab({
 
       {/* Progress chart */}
       <div className="h-[380px] min-w-0 w-full">
-        <ProgressChart data={chartData} />
+        <ProgressChart
+          data={chartData}
+          studentLabels={Object.fromEntries(
+            childPerformance.map((perf) => [
+              `student_${perf.student_id}`,
+              perf.student_name || `Student ${perf.student_id}`,
+            ]),
+          )}
+        />
       </div>
     </div>
   );
@@ -389,6 +459,7 @@ function FeesTab({ fees, loading }: { fees: FeeRecord[]; loading: boolean }) {
         <table className="w-full text-sm text-left">
           <thead className="bg-slate-50 text-slate-500 border-b text-xs uppercase">
             <tr>
+              <th className="px-5 py-3">Student</th>
               <th className="px-5 py-3">Fee</th>
               <th className="px-5 py-3">Paid</th>
               <th className="px-5 py-3">Due</th>
@@ -399,6 +470,9 @@ function FeesTab({ fees, loading }: { fees: FeeRecord[]; loading: boolean }) {
           <tbody className="divide-y">
             {fees.map((f) => (
               <tr key={f.fee_id} className="hover:bg-slate-50/50">
+                <td className="px-5 py-4 text-slate-800">
+                  {f.student_name || "Student"}
+                </td>
                 <td className="px-5 py-4 font-bold text-slate-800">
                   ₹{f.total_amount.toLocaleString()}
                 </td>
@@ -414,6 +488,7 @@ function FeesTab({ fees, loading }: { fees: FeeRecord[]; loading: boolean }) {
                         year: "numeric",
                         month: "short",
                         day: "numeric",
+                        timeZone: "Asia/Kolkata",
                       })
                     : "—"}
                 </td>
@@ -497,6 +572,7 @@ function NoticesTab({ fees, announcements }: { fees: FeeRecord[]; announcements:
                   month: "short",
                   hour: "2-digit",
                   minute: "2-digit",
+                  timeZone: "Asia/Kolkata",
                 })}
               </p>
             </div>
@@ -742,28 +818,22 @@ export default function ParentDashboard() {
   }, [status]);
 
   // Fetch performance data
-  const [performanceData, setPerformanceData] = useState<{
-    student_name?: string;
-    assignment_average?: number;
-    experiment_average?: number;
-    overall_average?: number;
-    class_name?: string;
-  } | null>(null);
+  const [performanceData, setPerformanceData] = useState<PerformanceRecord[]>([]);
 
   useEffect(() => {
     if (status === "loading" || status !== "authenticated") return;
-    fetch("/api/backend/performance", {
-    })
+    fetch("/api/backend/performance")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
-        if (d?.performances && d.performances.length > 0) {
-          // Use first child's performance for the overview
-          setPerformanceData(d.performances[0]);
+        if (Array.isArray(d?.performances)) {
+          setPerformanceData(d.performances);
+        } else if (d?.student_id) {
+          setPerformanceData([d]);
         } else {
-          setPerformanceData(d);
+          setPerformanceData([]);
         }
       })
-      .catch(() => setPerformanceData(null));
+      .catch(() => setPerformanceData([]));
   }, [status]);
 
   // Fetch attendance data for children
@@ -780,7 +850,7 @@ export default function ParentDashboard() {
       .catch(() => setAttendanceData([]));
   }, [status]);
 
-  const childName = children[0]?.name || performanceData?.student_name || attendanceData[0]?.student_name || "";
+  const childName = children[0]?.name || performanceData[0]?.student_name || attendanceData[0]?.student_name || "";
   const studentName = childName || "Student";
   const initials = getInitials(studentName);
 
@@ -846,9 +916,6 @@ export default function ParentDashboard() {
                 <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-indigo-600 to-purple-600 text-white flex items-center justify-center font-bold text-sm select-none">
                   {initials}
                 </div>
-                <span className="hidden sm:block text-sm font-medium text-slate-700 truncate max-w-[120px]">
-                  {studentName}
-                </span>
               </div>
             </div>
           </header>
@@ -856,7 +923,8 @@ export default function ParentDashboard() {
           <div className="flex-1 overflow-auto p-4 md:p-8">
             {activeTab === "Overview" && (
               <OverviewTab
-                studentName={studentName}
+                studentName={children.length === 1 ? children[0]?.name || "Student" : "Children Overview"}
+                childList={children}
                 fees={fees}
                 performanceData={performanceData}
                 attendanceData={attendanceData}

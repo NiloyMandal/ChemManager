@@ -5,6 +5,8 @@ from sqlalchemy.orm import selectinload
 
 from extensions import db
 from models import Announcement, User, CoachingClass
+from celery_app.celery_tasks import send_announcement_emails
+from utils.datetime_utils import ensure_utc
 from schemas.announcement_schema import (
     AnnouncementCreateSchema,
     AnnouncementResponseSchema,
@@ -64,7 +66,7 @@ def _serialize(ann):
         "batch_name": ann.batch.class_name if ann.batch else None,
         "created_by": ann.created_by,
         "author_name": ann.author.name if ann.author else "Unknown",
-        "created_at": ann.created_at.isoformat() if ann.created_at else None,
+        "created_at": ensure_utc(ann.created_at).isoformat() if ann.created_at else None,
     }
 
 
@@ -160,6 +162,10 @@ class AnnouncementListAPI(Resource):
         db.session.add(ann)
         db.session.commit()
 
+        try:
+            send_announcement_emails.delay(ann.id)
+        except Exception:
+            pass
         return _serialize(ann), 201
 
 

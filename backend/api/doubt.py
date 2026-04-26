@@ -2,9 +2,11 @@ from flask import request
 from flask_restx import Namespace, Resource, fields
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 from datetime import datetime, timezone
+from marshmallow import ValidationError as MarshmallowValidationError
 
 from extensions import db
 from models import Doubt
+from celery_app.celery_tasks import send_doubt_reply_email
 from schemas.doubt_schema import (
     DoubtCreateSchema,
     DoubtReplySchema,
@@ -30,12 +32,17 @@ doubt_response_model = doubt_ns.model("DoubtResponse", {
     "question_text": fields.String,
     "tutor_reply": fields.String,
     "status": fields.String,
+    "student_name": fields.String,
     "created_at": fields.DateTime,
     "replied_at": fields.DateTime
 })
 
 doubt_list_pending_model = doubt_ns.model("PendingDoubtListResponse", {
     "pending_doubts": fields.List(fields.Nested(doubt_response_model))
+})
+
+doubt_list_all_model = doubt_ns.model("AllDoubtListResponse", {
+    "doubts": fields.List(fields.Nested(doubt_response_model))
 })
 
 doubt_list_my_model = doubt_ns.model("MyDoubtListResponse", {
@@ -71,7 +78,10 @@ class CreateDoubtAPI(Resource):
         if get_jwt().get("role") != "student":
             doubt_ns.abort(403, "Only students can post doubts")
 
-        data = create_schema.load(request.get_json())
+        try:
+            data = create_schema.load(request.get_json())
+        except MarshmallowValidationError as err:
+            doubt_ns.abort(400, "Validation failed", errors=err.messages)
 
         doubt = Doubt(
             question_text=data["question_text"],
@@ -108,6 +118,28 @@ class ViewPendingDoubtsAPI(Resource):
 
 
 # =====================================================
+#   Tutor Views All Doubts (Pending + Resolved)
+# =====================================================
+
+@doubt_ns.route("/all")
+class ViewAllDoubtsAPI(Resource):
+
+    @doubt_ns.marshal_with(doubt_list_all_model)
+    @doubt_ns.response(403, "Only tutor allowed")
+    @jwt_required()
+    def get(self):
+
+        if get_jwt().get("role") != "teacher":
+            doubt_ns.abort(403, "Only tutor allowed")
+
+        doubts = Doubt.query.order_by(Doubt.created_at.desc()).all()
+
+        return {
+            "doubts": doubts
+        }, 200
+
+
+# =====================================================
 #   Tutor Replies to Doubt
 # =====================================================
 
@@ -129,7 +161,10 @@ class ReplyDoubtAPI(Resource):
         if not doubt:
             doubt_ns.abort(404, "Doubt not found")
 
-        data = reply_schema.load(request.get_json())
+        try:
+            data = reply_schema.load(request.get_json())
+        except MarshmallowValidationError as err:
+            doubt_ns.abort(400, "Validation failed", errors=err.messages)
 
         doubt.tutor_reply = data["tutor_reply"]
         doubt.status = "resolved"
@@ -138,6 +173,10 @@ class ReplyDoubtAPI(Resource):
 
         db.session.commit()
 
+        try:
+            send_doubt_reply_email.delay(doubt.id)
+        except Exception:
+            pass
         return doubt, 200
 
 

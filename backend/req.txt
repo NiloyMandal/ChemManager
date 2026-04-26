@@ -48,5 +48,7 @@ typing_extensions==4.15.0
 tzdata==2025.3
 tzlocal==5.3.1
 vine==5.1.0
+weasyprint
 wcwidth==0.6.0
+weasyprint==61.2
 Werkzeug==3.1.5

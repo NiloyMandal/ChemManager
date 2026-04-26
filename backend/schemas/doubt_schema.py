@@ -1,4 +1,5 @@
 from marshmallow import Schema, fields, validate
+from .datetime_schema import DateTimeField
 
 
 class DoubtCreateSchema(Schema):
@@ -15,6 +16,10 @@ class DoubtResponseSchema(Schema):
     tutor_reply = fields.String(allow_none=True)
     status = fields.String(validate=validate.OneOf(["pending", "resolved"]))
     student_id = fields.Integer()
+    student_name = fields.Method("get_student_name")
     tutor_id = fields.Integer(allow_none=True)
-    created_at = fields.DateTime()
-    replied_at = fields.DateTime(allow_none=True)
+    created_at = DateTimeField()
+    replied_at = DateTimeField(allow_none=True)
+
+    def get_student_name(self, obj):
+        return obj.student.name if obj.student else None

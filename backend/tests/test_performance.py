@@ -1,4 +1,4 @@
-"""Tests for the /api/performance endpoint."""
+
 
 import json
 import pytest
@@ -13,7 +13,6 @@ def _post_json(client, url, data, token=None):
 
 def _get(client, url, token):
     return client.get(url, headers={"Authorization": f"Bearer {token}"})
-
 
 # ── Get Performance Tests ───────────────────────────────────────────
 
@@ -62,7 +61,7 @@ class TestGetPerformance:
 
     def test_parent_with_no_children(self, app, client):
         """Parent with no linked children gets empty performances list."""
-        from conftest import _make_user
+        from tests.conftest import _make_user
         token, _ = _make_user(
             app, name="Lone Parent", email="loneparent@study.com",
             password="pass123", role_name="parent",
@@ -112,8 +111,7 @@ class TestPerformanceAfterAttempt:
         # Get the question ID
         resp = _get(client, f"/api/assignments/{assignment_id}", s_token)
         questions = resp.get_json().get("questions", [])
-        if not questions:
-            pytest.skip("No questions returned to verify performance")
+        assert questions, "No questions returned to verify performance"
 
         q_id = questions[0]["id"]
 

@@ -11,7 +11,8 @@ from sqlalchemy import func, or_
 from extensions import db
 from models import Assignment, Task, User
 from schemas.task_schema import WeeklyPlanRequestSchema
-from services.genai_service import generate_weekly_plan
+from services.genai_service import GeminiRateLimitError, generate_weekly_plan
+from services.guardrails import GuardrailError, check_subject_validity
 
 task_ns = Namespace("tasks", description="Weekly Study Planner APIs")
 
@@ -55,6 +56,8 @@ weekly_plan_response_model = task_ns.model(
 message_model = task_ns.model("TaskMessage", {"message": fields.String})
 
 create_schema = WeeklyPlanRequestSchema()
+
+_GENERATION_COOLDOWN_SECONDS = 600  # 10 minutes between plan generations per student
 
 
 def _get_week_range(week_start: date | None) -> tuple[date, date]:
@@ -111,10 +114,27 @@ class WeeklyPlanAPI(Resource):
         if not student:
             task_ns.abort(404, "Student not found")
 
+        # Rate-limit: one generation per cooldown window per student
+        last_task = Task.query.filter_by(student_id=student_id).order_by(Task.created_at.desc()).first()
+        if last_task and last_task.created_at:
+            last_created = last_task.created_at
+            if last_created.tzinfo is None:
+                last_created = last_created.replace(tzinfo=timezone.utc)
+            elapsed = (datetime.now(timezone.utc) - last_created).total_seconds()
+            if elapsed < _GENERATION_COOLDOWN_SECONDS:
+                remaining = int(_GENERATION_COOLDOWN_SECONDS - elapsed)
+                task_ns.abort(429, f"Please wait {remaining} seconds before generating a new plan.")
+
         try:
             data = create_schema.load(request.get_json() or {})
         except ValidationError as err:
             task_ns.abort(400, "Validation error", errors=err.messages)
+
+        subjects = list((data.get("subject_priorities") or {}).keys())
+        try:
+            check_subject_validity(subjects)
+        except GuardrailError as e:
+            task_ns.abort(e.status_code, e.message)
 
         week_start, week_end = _get_week_range(data.get("week_start"))
 
@@ -151,6 +171,9 @@ class WeeklyPlanAPI(Resource):
 
         try:
             ai_result = generate_weekly_plan(genai_input)
+        except GeminiRateLimitError:
+            logging.getLogger(__name__).warning("AI plan generation rate limited")
+            task_ns.abort(429, "AI service is rate limited. Please try again in a minute.")
         except Exception:
             logging.getLogger(__name__).exception("AI plan generation failed")
             task_ns.abort(500, "Failed to generate study plan. Please try again later.")

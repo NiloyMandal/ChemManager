@@ -1,0 +1,354 @@
+from __future__ import annotations
+
+import importlib.util
+import logging
+from decimal import Decimal
+from pathlib import Path
+
+from jinja2 import Environment, FileSystemLoader, select_autoescape
+
+from utils.datetime_utils import to_ist
+
+logger = logging.getLogger(__name__)
+
+# Check WeasyPrint availability once at import time so workers see a single
+# startup warning rather than a warning per email recipient.
+_WEASYPRINT_AVAILABLE = importlib.util.find_spec("weasyprint") is not None
+if not _WEASYPRINT_AVAILABLE:
+    logger.warning(
+        "WeasyPrint is not installed — PDF attachments will be skipped. "
+        "Install WeasyPrint and the required system libraries (libpango, libcairo, "
+        "libgdk-pixbuf) to enable PDF generation: pip install weasyprint"
+    )
+
+
+_TEMPLATE_DIR = Path(__file__).resolve().parent.parent / "templates" / "pdf"
+_TEMPLATE_ENV = Environment(
+    loader=FileSystemLoader(str(_TEMPLATE_DIR)),
+    autoescape=select_autoescape(["html", "xml"]),
+)
+
+
+class PDFRenderError(RuntimeError):
+    pass
+
+
+def _format_money(value) -> str:
+    amount = Decimal(value or 0)
+    return f"INR {amount:,.2f}"
+
+
+def _format_datetime(value, fallback="Not scheduled") -> str:
+    if not value:
+        return fallback
+    return to_ist(value)
+
+
+def _render_report_pdf(context: dict) -> bytes:
+    template = _TEMPLATE_ENV.get_template("detailed_report.html")
+    html = template.render(**context)
+
+    if not _WEASYPRINT_AVAILABLE:
+        raise PDFRenderError(
+            "WeasyPrint is not installed. Install backend dependencies and required system packages."
+        )
+
+    try:
+        from weasyprint import HTML
+    except ImportError as exc:
+        raise PDFRenderError(
+            "WeasyPrint is not installed. Install backend dependencies and required system packages."
+        ) from exc
+
+    try:
+        return HTML(string=html, base_url=str(_TEMPLATE_DIR)).write_pdf()
+    except Exception as exc:
+        raise PDFRenderError("Failed to render PDF document") from exc
+
+
+def _build_context(title, subtitle, badge, intro, highlights, sections, footer_note):
+    return {
+        "title": title,
+        "subtitle": subtitle,
+        "badge": badge,
+        "intro": intro,
+        "highlights": highlights,
+        "sections": sections,
+        "footer_note": footer_note,
+    }
+
+
+def build_fee_pdf(student, fee, recipient_name=None) -> bytes:
+    recipient = recipient_name or getattr(student, "name", "Student") or "Student"
+    payments = sorted(getattr(fee, "payments", []), key=lambda payment: payment.paid_at or 0, reverse=True)
+    payment_rows = [
+        {
+            "label": f"Payment #{payment.id}",
+            "value": f"{_format_money(payment.amount)} on {_format_datetime(payment.paid_at, 'Date unavailable')}",
+        }
+        for payment in payments[:5]
+    ] or [{"label": "Payments recorded", "value": "No payments recorded yet"}]
+
+    return _render_report_pdf(
+        _build_context(
+            title="Fee Statement",
+            subtitle=f"Student: {getattr(student, 'name', 'Student')}",
+            badge=(getattr(fee, "status", "unpaid") or "unpaid").upper(),
+            intro=f"Prepared for {recipient}. This statement summarizes the current payment position and next steps.",
+            highlights=[
+                {"label": "Total amount", "value": _format_money(getattr(fee, "total_amount", 0))},
+                {"label": "Paid amount", "value": _format_money(getattr(fee, "paid_amount_calculated", 0))},
+                {"label": "Remaining amount", "value": _format_money(getattr(fee, "remaining_amount", 0))},
+                {"label": "Due date", "value": _format_datetime(getattr(fee, "due_date", None), "Not set")},
+            ],
+            sections=[
+                {
+                    "title": "Account details",
+                    "rows": [
+                        {"label": "Student email", "value": getattr(student, "email", "Not available")},
+                        {"label": "Class", "value": getattr(student, "class_name", None) or "General"},
+                        {"label": "Last payment", "value": _format_datetime(getattr(fee, "last_payment_date", None), "No payment yet")},
+                        {"label": "Overdue", "value": "Yes" if getattr(fee, "is_overdue", False) else "No"},
+                    ],
+                },
+                {
+                    "title": "Recent payment activity",
+                    "rows": payment_rows,
+                },
+                {
+                    "title": "Action note",
+                    "rows": [
+                        {
+                            "label": "Next step",
+                            "value": "Please clear outstanding dues and retain payment confirmation for school records.",
+                        }
+                    ],
+                },
+            ],
+            footer_note="Automated fee communication generated by ChemManager.",
+        )
+    )
+
+
+def build_performance_pdf(student, perf, report_month, parent=None) -> bytes:
+    overall_average = round(getattr(perf, "overall_average", 0) or 0, 2)
+    if overall_average >= 80:
+        trend = "Excellent"
+    elif overall_average >= 60:
+        trend = "Good"
+    else:
+        trend = "Needs Improvement"
+
+    parent_name = getattr(parent, "name", None) or "Parent"
+
+    return _render_report_pdf(
+        _build_context(
+            title="Performance Report",
+            subtitle=report_month.strftime("%B %Y"),
+            badge=trend,
+            intro=f"Prepared for {parent_name}. This report summarizes academic performance for {getattr(student, 'name', 'Student')}.",
+            highlights=[
+                {"label": "Assignment average", "value": f"{round(getattr(perf, 'assignment_average', 0) or 0, 2)}"},
+                {"label": "Experiment average", "value": f"{round(getattr(perf, 'experiment_average', 0) or 0, 2)}"},
+                {"label": "Overall average", "value": f"{overall_average}"},
+                {"label": "Last updated", "value": _format_datetime(getattr(perf, 'last_updated', None), "Not available")},
+            ],
+            sections=[
+                {
+                    "title": "Student profile",
+                    "rows": [
+                        {"label": "Student", "value": getattr(student, "name", "Student")},
+                        {"label": "Email", "value": getattr(student, "email", "Not available")},
+                        {"label": "Class", "value": getattr(student, "class_name", None) or "General"},
+                        {"label": "Parent contact", "value": getattr(parent, "email", None) or "Not available"},
+                    ],
+                },
+                {
+                    "title": "Score totals",
+                    "rows": [
+                        {"label": "Assignment score", "value": f"{round(getattr(perf, 'total_assignment_score', 0) or 0, 2)} / {round(getattr(perf, 'total_assignment_max_score', 0) or 0, 2)}"},
+                        {"label": "Experiment score", "value": f"{round(getattr(perf, 'total_experiment_score', 0) or 0, 2)} / {round(getattr(perf, 'total_experiment_max_score', 0) or 0, 2)}"},
+                        {"label": "Performance band", "value": trend},
+                    ],
+                },
+                {
+                    "title": "Guidance note",
+                    "rows": [
+                        {
+                            "label": "Recommendation",
+                            "value": "Review weaker topics weekly, maintain assignment consistency, and continue experiment practice for sustained improvement.",
+                        }
+                    ],
+                },
+            ],
+            footer_note="Automated performance communication generated by ChemManager.",
+        )
+    )
+
+
+def build_assignment_pdf(assignment, student, is_reminder=False) -> bytes:
+    badge = "Reminder" if is_reminder else "New"
+    question_count = len(getattr(assignment, "questions", []))
+    return _render_report_pdf(
+        _build_context(
+            title="Assignment Brief",
+            subtitle=getattr(assignment, "title", "Assignment"),
+            badge=badge,
+            intro=f"Prepared for {getattr(student, 'name', 'Student')}. Review the assignment requirements and portal timeline carefully.",
+            highlights=[
+                {"label": "Class", "value": getattr(assignment, "class_name", None) or "General"},
+                {"label": "Level", "value": str(getattr(assignment, "level", "Not set"))},
+                {"label": "Deadline", "value": _format_datetime(getattr(assignment, "deadline", None), "No deadline set")},
+                {"label": "Questions", "value": str(question_count)},
+            ],
+            sections=[
+                {
+                    "title": "Submission details",
+                    "rows": [
+                        {"label": "Multiple attempts", "value": "Allowed" if getattr(assignment, "allow_multiple_attempts", False) else "Single attempt"},
+                        {"label": "Created at", "value": _format_datetime(getattr(assignment, "created_at", None), "Not available")},
+                        {"label": "Assigned by", "value": getattr(getattr(assignment, "tutor", None), "name", None) or "Faculty"},
+                    ],
+                },
+                {
+                    "title": "Student details",
+                    "rows": [
+                        {"label": "Student", "value": getattr(student, "name", "Student")},
+                        {"label": "Email", "value": getattr(student, "email", "Not available")},
+                        {"label": "Class", "value": getattr(student, "class_name", None) or "General"},
+                    ],
+                },
+                {
+                    "title": "Action note",
+                    "rows": [
+                        {"label": "Next step", "value": "Log in to the portal, review each question carefully, and submit before the deadline."}
+                    ],
+                },
+            ],
+            footer_note="Automated assignment communication generated by ChemManager.",
+        )
+    )
+
+
+def build_announcement_pdf(announcement, student) -> bytes:
+    return _render_report_pdf(
+        _build_context(
+            title="Announcement Notice",
+            subtitle=getattr(announcement, "title", "Announcement"),
+            badge="Notice",
+            intro=f"Prepared for {getattr(student, 'name', 'Student')}. Please review the announcement details below.",
+            highlights=[
+                {"label": "Batch", "value": getattr(getattr(announcement, 'batch', None), 'class_name', None) or "All Students"},
+                {"label": "Published at", "value": _format_datetime(getattr(announcement, 'created_at', None), "Not available")},
+                {"label": "Published by", "value": getattr(getattr(announcement, 'author', None), 'name', None) or "Administration"},
+            ],
+            sections=[
+                {
+                    "title": "Announcement details",
+                    "rows": [
+                        {"label": "Title", "value": getattr(announcement, "title", "Announcement")},
+                        {"label": "Message", "value": getattr(announcement, "body", "No additional message provided")},
+                    ],
+                },
+                {
+                    "title": "Student details",
+                    "rows": [
+                        {"label": "Student", "value": getattr(student, "name", "Student")},
+                        {"label": "Class", "value": getattr(student, "class_name", None) or "General"},
+                    ],
+                },
+            ],
+            footer_note="Automated announcement communication generated by ChemManager.",
+        )
+    )
+
+
+def build_doubt_reply_pdf(doubt) -> bytes:
+    return _render_report_pdf(
+        _build_context(
+            title="Doubt Response",
+            subtitle=f"Ticket #{getattr(doubt, 'id', 'N/A')}",
+            badge=(getattr(doubt, "status", "pending") or "pending").upper(),
+            intro=f"Prepared for {getattr(getattr(doubt, 'student', None), 'name', None) or 'Student'}. Your question has been reviewed by the faculty team.",
+            highlights=[
+                {"label": "Asked on", "value": _format_datetime(getattr(doubt, 'created_at', None), "Not available")},
+                {"label": "Answered on", "value": _format_datetime(getattr(doubt, 'replied_at', None), "Pending")},
+                {"label": "Tutor", "value": getattr(getattr(doubt, 'tutor', None), 'name', None) or "Faculty"},
+            ],
+            sections=[
+                {"title": "Question submitted", "rows": [{"label": "Question", "value": getattr(doubt, "question_text", "")}]},
+                {"title": "Tutor response", "rows": [{"label": "Reply", "value": getattr(doubt, "tutor_reply", None) or "Reply will be shared soon."}]},
+            ],
+            footer_note="Automated doubt response generated by ChemManager.",
+        )
+    )
+
+
+def build_meeting_pdf(meeting, user, is_reminder=False) -> bytes:
+    counterpart = getattr(meeting.participant, "name", None) if user.id == meeting.organizer_id else getattr(meeting.organizer, "name", None)
+    badge = "Reminder" if is_reminder else (getattr(meeting, "status", "scheduled") or "scheduled").upper()
+    return _render_report_pdf(
+        _build_context(
+            title="Meeting Schedule",
+            subtitle=getattr(meeting, "meeting_name", None) or "Upcoming Meeting",
+            badge=badge,
+            intro=f"Prepared for {getattr(user, 'name', 'User')}. Review the meeting schedule and joining details below.",
+            highlights=[
+                {"label": "Counterpart", "value": counterpart or "Not assigned"},
+                {"label": "Scheduled at", "value": _format_datetime(getattr(meeting, 'scheduled_at', None), "Not scheduled")},
+                {"label": "Duration", "value": f"{getattr(meeting, 'duration_minutes', 15) or 15} minutes"},
+                {"label": "Status", "value": getattr(meeting, 'status', None) or "scheduled"},
+            ],
+            sections=[
+                {
+                    "title": "Joining details",
+                    "rows": [
+                        {"label": "Meeting link", "value": getattr(meeting, "meeting_link", None) or "To be shared"},
+                        {"label": "Organizer", "value": getattr(getattr(meeting, 'organizer', None), 'name', None) or "Not available"},
+                        {"label": "Participant", "value": getattr(getattr(meeting, 'participant', None), 'name', None) or "Not available"},
+                    ],
+                },
+                {
+                    "title": "Notes",
+                    "rows": [
+                        {"label": "Additional notes", "value": getattr(meeting, "notes", None) or "No additional notes provided."}
+                    ],
+                },
+            ],
+            footer_note="Automated meeting communication generated by ChemManager.",
+        )
+    )
+
+
+def build_class_schedule_pdf(coaching_class, student, is_reminder=False) -> bytes:
+    badge = "Reminder" if is_reminder else "Scheduled"
+    return _render_report_pdf(
+        _build_context(
+            title="Class Schedule",
+            subtitle=getattr(coaching_class, "class_name", "Class Session"),
+            badge=badge,
+            intro=f"Prepared for {getattr(student, 'name', 'Student')}. Please review the class timing and joining details below.",
+            highlights=[
+                {"label": "Date and time", "value": _format_datetime(getattr(coaching_class, 'scheduled_datetime', None), "To be announced")},
+                {"label": "Session link", "value": getattr(coaching_class, 'session_link', None) or "Link not shared yet"},
+                {"label": "Student class", "value": getattr(student, 'class_name', None) or getattr(coaching_class, 'class_name', None) or "General"},
+            ],
+            sections=[
+                {
+                    "title": "Session details",
+                    "rows": [
+                        {"label": "Class", "value": getattr(coaching_class, "class_name", "Class")},
+                        {"label": "Student", "value": getattr(student, "name", "Student")},
+                        {"label": "Student email", "value": getattr(student, "email", "Not available")},
+                    ],
+                },
+                {
+                    "title": "Preparation note",
+                    "rows": [
+                        {"label": "Next step", "value": "Join a few minutes early, keep study materials ready, and monitor the portal for updates."}
+                    ],
+                },
+            ],
+            footer_note="Automated schedule communication generated by ChemManager.",
+        )
+    )

@@ -1,0 +1,527 @@
+openapi: 3.0.3
+info:
+  title: Meeting & Communication Primary User Story 5, Secondary User Story 4 & Tertiary User Story 2
+  version: 1.0.0
+  description: "Primary User Story 5: As a tutor, I want an integrated parent communication\
+    \ system,\nso that I can share updates on student performance and address concerns\
+    \ efficiently.\n\nSecondary User Story 4: As a student, I want scheduled 15-minute\
+    \ one-on-one mentorship sessions every two weeks,\nso that I receive personalized\
+    \ academic guidance.\n\nTertiary User Story 2: As a parent, I want access to a\
+    \ meeting scheduling system that allows me to select available dates\nand time\
+    \ slots with my child’s tutor, so that I can discuss my child’s academic progress\
+    \ in a structured manner.\n\nThis YAML documents the backend meeting scheduling\
+    \ and communication feature implemented by:\n  - backend/api/meeting.py\n  - backend/models/meeting.py\n\
+    \  - backend/schemas/meeting_schema.py\n"
+servers:
+- url: http://localhost:5000
+  description: Local development server
+paths:
+  /api/meetings/availability:
+    post:
+      summary: Create tutor availability slots for parent/student booking
+      tags:
+      - Meetings
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAvailabilityRequest'
+      responses:
+        '201':
+          description: Availability slot created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '400':
+          description: Invalid availability data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Unauthorized - only tutors can create availability
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: post_api_meetings_availability
+  /api/meetings/availability/list:
+    get:
+      summary: List all unbooked tutor availability slots
+      tags:
+      - Meetings
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Available slots retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AvailabilityListResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden - insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_meetings_availability_list
+  /api/meetings/book:
+    post:
+      summary: Book an available tutor slot for a meeting
+      tags:
+      - Meetings
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BookMeetingRequest'
+      responses:
+        '201':
+          description: Meeting booked successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '400':
+          description: Invalid booking request or slot unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden - insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: post_api_meetings_book
+  /api/meetings:
+    post:
+      summary: Create a direct meeting (tutor-led scheduling)
+      tags:
+      - Meetings
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMeetingRequest'
+      responses:
+        '201':
+          description: Meeting created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '400':
+          description: Required fields missing or invalid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Unauthorized - only tutors can create meetings directly
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Participant not found
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: post_api_meetings
+  /api/meetings/my:
+    get:
+      summary: Retrieve meetings for the current user
+      tags:
+      - Meetings
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: User meetings retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeetingListResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden - insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_meetings_my
+  /api/meetings/{meeting_id}/cancel:
+    put:
+      summary: Cancel a scheduled meeting
+      tags:
+      - Meetings
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: meeting_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Meeting cancelled successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '403':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Meeting not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Bad request or validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: put_api_meetings_meeting_id_cancel
+  /api/meetings/{meeting_id}/complete:
+    put:
+      summary: Mark a meeting as complete
+      tags:
+      - Meetings
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: meeting_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Meeting marked as completed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '400':
+          description: Only scheduled meetings can be completed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Unauthorized - only tutors can complete meetings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Meeting not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: put_api_meetings_meeting_id_complete
+  /api/meetings/{meeting_id}/reschedule:
+    put:
+      summary: Reschedule a scheduled meeting
+      tags:
+      - Meetings
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: meeting_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - scheduled_at
+              properties:
+                scheduled_at:
+                  type: string
+                  format: date-time
+                duration_minutes:
+                  type: integer
+      responses:
+        '200':
+          description: Meeting rescheduled successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '400':
+          description: Invalid request or meeting state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Unauthorized - only tutors can reschedule meetings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Meeting not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: put_api_meetings_meeting_id_reschedule
+  /api/meetings/{meeting_id}/notes:
+    put:
+      summary: Add or update notes for a meeting
+      tags:
+      - Meetings
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: meeting_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - notes
+              properties:
+                notes:
+                  type: string
+      responses:
+        '200':
+          description: Meeting notes updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotesUpdateResponse'
+        '403':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Meeting not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Bad request or validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: put_api_meetings_meeting_id_notes
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    MessageResponse:
+      type: object
+      properties:
+        message:
+          type: string
+    NotesUpdateResponse:
+      type: object
+      properties:
+        message:
+          type: string
+        notes:
+          type: string
+    CreateAvailabilityRequest:
+      type: object
+      required:
+      - available_from
+      - available_to
+      properties:
+        available_from:
+          type: string
+          format: date-time
+        available_to:
+          type: string
+          format: date-time
+    AvailabilitySlot:
+      type: object
+      properties:
+        id:
+          type: integer
+        tutor_id:
+          type: integer
+        tutor_name:
+          type: string
+        available_from:
+          type: string
+          format: date-time
+        available_to:
+          type: string
+          format: date-time
+    AvailabilityListResponse:
+      type: object
+      properties:
+        available_slots:
+          type: array
+          items:
+            $ref: '#/components/schemas/AvailabilitySlot'
+    BookMeetingRequest:
+      type: object
+      required:
+      - slot_id
+      - meeting_name
+      properties:
+        slot_id:
+          type: integer
+        meeting_name:
+          type: string
+        meeting_link:
+          type: string
+    CreateMeetingRequest:
+      type: object
+      required:
+      - meeting_name
+      - scheduled_at
+      - participant_id
+      properties:
+        meeting_name:
+          type: string
+        scheduled_at:
+          type: string
+          format: date-time
+        participant_id:
+          type: integer
+        meeting_link:
+          type: string
+        duration_minutes:
+          type: integer
+    MeetingItem:
+      type: object
+      properties:
+        id:
+          type: integer
+        meeting_name:
+          type: string
+        scheduled_at:
+          type: string
+          format: date-time
+        duration_minutes:
+          type: integer
+        status:
+          type: string
+          enum:
+          - scheduled
+          - completed
+          - cancelled
+        meeting_link:
+          type: string
+        notes:
+          type: string
+        organizer_name:
+          type: string
+        participant_name:
+          type: string
+        counterpart_name:
+          type: string
+    MeetingListResponse:
+      type: object
+      properties:
+        meetings:
+          type: array
+          items:
+            $ref: '#/components/schemas/MeetingItem'
+    ErrorResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          description: Error message
+          type: string
+          description: Application-specific error code
+      required:
+      - message
+tags:
+- name: Meetings
+  description: Meeting and communication endpoints

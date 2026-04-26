@@ -40,6 +40,11 @@ from models import (
 
 random.seed(42)  # Reproducible sample data
 
+# Runtime anchors — all seeded dates are relative so data never becomes
+# stale just because the calendar rolls over.
+_NOW = datetime.now(timezone.utc)
+_TODAY = _NOW.date()
+
 # ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
@@ -47,14 +52,14 @@ DEFAULT_PASSWORD = generate_password_hash("Student@123")
 PARENT_PASSWORD = generate_password_hash("Parent@123")
 
 BATCH_DEFINITIONS = [
-    {"class_name": "JEE Advanced 2026", "session_link": "https://meet.google.com/jee-adv-2026", "scheduled_datetime": datetime(2026, 4, 1, 9, 0, tzinfo=timezone.utc)},
-    {"class_name": "JEE Mains 2026", "session_link": "https://meet.google.com/jee-mains-2026", "scheduled_datetime": datetime(2026, 4, 1, 11, 0, tzinfo=timezone.utc)},
-    {"class_name": "NEET 2026", "session_link": "https://meet.google.com/neet-2026", "scheduled_datetime": datetime(2026, 4, 2, 9, 0, tzinfo=timezone.utc)},
-    {"class_name": "Foundation Class 11", "session_link": "https://meet.google.com/found-11", "scheduled_datetime": datetime(2026, 4, 2, 14, 0, tzinfo=timezone.utc)},
-    {"class_name": "Foundation Class 12", "session_link": "https://meet.google.com/found-12", "scheduled_datetime": datetime(2026, 4, 3, 9, 0, tzinfo=timezone.utc)},
-    {"class_name": "Olympiad Prep", "session_link": "https://meet.google.com/olympiad-prep", "scheduled_datetime": datetime(2026, 4, 3, 14, 0, tzinfo=timezone.utc)},
-    {"class_name": "Crash Course", "session_link": "https://meet.google.com/crash-course", "scheduled_datetime": datetime(2026, 4, 4, 10, 0, tzinfo=timezone.utc)},
-    {"class_name": "Weekend Batch", "session_link": "https://meet.google.com/weekend-batch", "scheduled_datetime": datetime(2026, 4, 5, 10, 0, tzinfo=timezone.utc)},
+    {"class_name": "JEE Advanced 2026", "session_link": "https://meet.google.com/jee-adv-2026", "scheduled_datetime": _NOW - timedelta(days=22, hours=3)},
+    {"class_name": "JEE Mains 2026", "session_link": "https://meet.google.com/jee-mains-2026", "scheduled_datetime": _NOW - timedelta(days=22, hours=1)},
+    {"class_name": "NEET 2026", "session_link": "https://meet.google.com/neet-2026", "scheduled_datetime": _NOW - timedelta(days=21, hours=3)},
+    {"class_name": "Foundation Class 11", "session_link": "https://meet.google.com/found-11", "scheduled_datetime": _NOW - timedelta(days=21)},
+    {"class_name": "Foundation Class 12", "session_link": "https://meet.google.com/found-12", "scheduled_datetime": _NOW - timedelta(days=20, hours=3)},
+    {"class_name": "Olympiad Prep", "session_link": "https://meet.google.com/olympiad-prep", "scheduled_datetime": _NOW - timedelta(days=20)},
+    {"class_name": "Crash Course", "session_link": "https://meet.google.com/crash-course", "scheduled_datetime": _NOW - timedelta(days=19, hours=2)},
+    {"class_name": "Weekend Batch", "session_link": "https://meet.google.com/weekend-batch", "scheduled_datetime": _NOW - timedelta(days=18, hours=2)},
 ]
 
 STUDENT_NAMES = [
@@ -220,7 +225,7 @@ def _seed_students_and_parents(teacher_user):
         return
 
     # Link existing student (Sonu) to first batch
-    sonu = User.query.filter_by(email="sonu@study.com").first()
+    sonu = User.query.filter_by(email="niloymandal0@gmail.com").first()
     if sonu and not sonu.class_id:
         sonu.class_id = batches[0].id
         sonu.phone = "9876543210"
@@ -288,14 +293,12 @@ def _seed_attendance():
     batches = CoachingClass.query.all()
     student_role = Role.query.filter_by(name="student").first()
 
-    # Generate ~10 sessions per batch across Jan-Mar 2026
+    # Generate historical attendance dates spanning ~90 days in the past
     session_dates_pool = []
-    for month in [1, 2, 3]:
-        for day in [3, 7, 10, 14, 17, 21, 24, 28]:
-            try:
-                session_dates_pool.append(_date(2026, month, day))
-            except ValueError:
-                pass  # Feb 28+ edge case
+    for offset in range(90, 30, -1):
+        d = _TODAY - timedelta(days=offset)
+        if d.day in [3, 7, 10, 14, 17, 21, 24, 28]:
+            session_dates_pool.append(d)
 
     for batch in batches:
         students = User.query.filter_by(role_id=student_role.id, class_id=batch.id).all()
@@ -352,7 +355,9 @@ def _seed_assignments(teacher_user):
         for asn_num in range(2):
             subject = subjects[(batch_idx + asn_num) % len(subjects)]
             level = random.choice(["easy", "medium", "hard"])
-            deadline = _dt(2026, 4, random.randint(5, 25), 23, 59)
+            deadline = (_NOW + timedelta(days=random.randint(7, 60))).replace(
+                hour=23, minute=59, second=0, microsecond=0
+            )
 
             assignment = Assignment(
                 title=f"{subject} - {batch.class_name} (Set {asn_num + 1})",
@@ -427,7 +432,7 @@ def _seed_assignment_attempts():
                 score=score,
                 max_score=max_score,
                 percentage=percentage,
-                attempted_at=_dt(2026, 3, random.randint(1, 28), random.randint(8, 20)),
+                attempted_at=_NOW - timedelta(days=random.randint(7, 90), hours=random.randint(0, 15)),
             )
             db.session.add(attempt)
             attempt_count += 1
@@ -522,7 +527,12 @@ def _seed_fees(teacher_user):
             status = "unpaid"
             paid = Decimal("0")
 
-        due_date = _dt(2026, random.choice([3, 4, 5]), random.randint(1, 28))
+        if status == "paid":
+            due_date = _NOW + timedelta(days=random.randint(-30, 30))
+        elif status == "partial":
+            due_date = _NOW + timedelta(days=random.randint(5, 45))
+        else:
+            due_date = _NOW + timedelta(days=random.randint(3, 60))
 
         fee = Fee(
             total_amount=total_dec,
@@ -545,7 +555,7 @@ def _seed_fees(teacher_user):
                     amount = remaining
                 payment = Payment(
                     amount=Decimal(str(round(amount, 2))),
-                    paid_at=_dt(2026, random.randint(1, 3), random.randint(1, 28), random.randint(9, 17)),
+                    paid_at=_NOW - timedelta(days=random.randint(10, 90), hours=random.randint(0, 8)),
                     recorded_by=teacher_user.id,
                     fee_id=fee.id,
                 )
@@ -621,7 +631,7 @@ def _seed_meetings(teacher_user):
         participant = parents[i % len(parents)] if parents else students[i % len(students)]
         meeting_data.append({
             "meeting_name": f"PTM Discussion - {participant.name}",
-            "scheduled_at": _dt(2026, 3, random.randint(1, 20), random.choice([10, 11, 14, 15])),
+            "scheduled_at": _NOW - timedelta(days=random.randint(14, 45), hours=random.choice([0, 2, 4, 6])),
             "duration_minutes": random.choice([15, 20, 30]),
             "status": "completed",
             "meeting_link": "https://meet.google.com/ptm-session",
@@ -635,7 +645,7 @@ def _seed_meetings(teacher_user):
         participant = parents[(i + 5) % len(parents)] if parents else students[i % len(students)]
         meeting_data.append({
             "meeting_name": f"Progress Review - {participant.name}",
-            "scheduled_at": _dt(2026, 4, random.randint(1, 20), random.choice([10, 11, 14, 15, 16])),
+            "scheduled_at": _NOW + timedelta(days=random.randint(1, 30), hours=random.choice([10, 11, 14, 15, 16])),
             "duration_minutes": random.choice([15, 20, 30]),
             "status": "scheduled",
             "meeting_link": "https://meet.google.com/progress-review",
@@ -649,7 +659,7 @@ def _seed_meetings(teacher_user):
         participant = students[i % len(students)]
         meeting_data.append({
             "meeting_name": f"Extra Help - {participant.name}",
-            "scheduled_at": _dt(2026, 3, random.randint(10, 25), 16),
+            "scheduled_at": _NOW - timedelta(days=random.randint(5, 20), hours=8),
             "duration_minutes": 30,
             "status": "cancelled",
             "meeting_link": "",
@@ -661,8 +671,8 @@ def _seed_meetings(teacher_user):
     for m in meeting_data:
         db.session.add(Meeting(**m))
 
-    # Tutor availability slots (next 2 weeks)
-    base_date = _date(2026, 4, 1)
+    # Tutor availability slots (next 2 weeks from today)
+    base_date = _TODAY + timedelta(days=1)
     for day_offset in range(14):
         d = base_date + timedelta(days=day_offset)
         if d.weekday() >= 6:  # skip Sunday
@@ -703,7 +713,7 @@ def _seed_announcements(teacher_user):
             body=a_data["body"],
             batch_id=batch_id,
             created_by=teacher_user.id,
-            created_at=_dt(2026, 3, random.randint(15, 30), random.randint(8, 18)),
+            created_at=_NOW - timedelta(days=random.randint(3, 30), hours=random.randint(0, 10)),
         )
         db.session.add(ann)
 
@@ -725,7 +735,7 @@ def _seed_doubts(teacher_user):
     doubt_count = 0
     for i, (question, reply) in enumerate(DOUBT_QUESTIONS):
         student = students[i % len(students)]
-        created = _dt(2026, random.randint(1, 3), random.randint(1, 28), random.randint(8, 20))
+        created = _NOW - timedelta(days=random.randint(3, 90), hours=random.randint(0, 12))
 
         doubt = Doubt(
             question_text=question,
@@ -769,16 +779,16 @@ def _seed_tasks():
         # Distribute statuses
         if i < 10:
             status = "completed"
-            start = _dt(2026, 2, random.randint(1, 25), 9)
+            start = _NOW - timedelta(days=random.randint(50, 80), hours=15)
             end = start + timedelta(days=random.randint(1, 5))
         elif i < 20:
             status = "pending"
-            start = _dt(2026, 3, random.randint(20, 30), 9)
-            end = _dt(2026, 4, random.randint(5, 20), 23, 59)
+            start = _NOW - timedelta(days=random.randint(1, 10), hours=15)
+            end = _NOW + timedelta(days=random.randint(7, 30), hours=23, minutes=59)
         else:
             status = "overdue"
-            start = _dt(2026, 2, random.randint(1, 15), 9)
-            end = _dt(2026, 3, random.randint(1, 15), 23, 59)
+            start = _NOW - timedelta(days=random.randint(40, 60), hours=15)
+            end = _NOW - timedelta(days=random.randint(5, 30), hours=1)
 
         task = Task(
             task_name=template[0],
@@ -864,7 +874,7 @@ def _seed_experiments():
         max_score = 10.0
         score = round(random.uniform(4.0, 10.0), 1)
 
-        started = _dt(2026, 3, random.randint(1, 25), random.randint(9, 16))
+        started = _NOW - timedelta(days=random.randint(7, 60), hours=random.randint(0, 7))
         submitted = started + timedelta(minutes=random.randint(15, 60))
 
         attempt = ExperimentAttempt(
@@ -901,7 +911,7 @@ def seed_sample_data():
     with app.app_context():
         print("Seeding sample data...")
 
-        teacher = User.query.filter_by(email="teacher@study.com").first()
+        teacher = User.query.filter_by(email="syphonop@gmail.com").first()
         if not teacher:
             print("ERROR: Run create_initial_data.py first!")
             return
@@ -944,7 +954,7 @@ def seed_sample_data():
         _seed_tasks()
 
         print("\n✅ Sample data seeded successfully!")
-        print("   Login as teacher@study.com / TeacherPassword to explore the admin dashboard.")
+        print("   Login as syphonop@gmail.com / TeacherPassword to explore the admin dashboard.")
         print("   Login as student1@study.com / Student@123 to explore the student dashboard.")
         print("   Login as parent1@study.com / Parent@123 to explore the parent dashboard.")
 

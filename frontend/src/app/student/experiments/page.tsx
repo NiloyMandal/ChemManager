@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AlertCircle, Beaker, CheckCircle2, Loader2, PlayCircle, Send, Atom, X, Flame, Droplets, AlertTriangle } from "lucide-react";
+import { AlertCircle, Beaker, CheckCircle2, Loader2, PlayCircle, Send, Atom, X, Flame, Droplets, AlertTriangle, ClipboardList } from "lucide-react";
 
 type Experiment = {
   id: number;
@@ -45,6 +45,17 @@ type AttemptState = {
   mode: "demo" | "practice" | "exam";
 };
 
+type AttemptRecord = {
+  id: number;
+  experiment_id: number;
+  experiment_title: string;
+  mode: string;
+  score: number | null;
+  max_score: number | null;
+  is_graded: boolean;
+  submitted_at: string | null;
+};
+
 export default function StudentExperimentsPage() {
   const [experiments, setExperiments] = useState<Experiment[]>([]);
   const [loading, setLoading] = useState(true);
@@ -62,6 +73,9 @@ export default function StudentExperimentsPage() {
   const [chemicals, setChemicals] = useState<Chemical[]>([]);
   const [chemLoading, setChemLoading] = useState(false);
 
+  // Attempt history
+  const [myAttempts, setMyAttempts] = useState<AttemptRecord[]>([]);
+
   const loadChemicals = useCallback(async () => {
     setChemLoading(true);
     try {
@@ -72,6 +86,14 @@ export default function StudentExperimentsPage() {
       }
     } finally {
       setChemLoading(false);
+    }
+  }, []);
+
+  const fetchMyAttempts = useCallback(async () => {
+    const res = await fetch("/api/backend/simulation/my-attempts");
+    if (res.ok) {
+      const data = await res.json();
+      setMyAttempts(data.attempts ?? []);
     }
   }, []);
 
@@ -105,7 +127,8 @@ export default function StudentExperimentsPage() {
   useEffect(() => {
     loadExperiments();
     loadChemicals();
-  }, [loadExperiments, loadChemicals]);
+    fetchMyAttempts();
+  }, [loadExperiments, loadChemicals, fetchMyAttempts]);
 
   const startAttempt = async (exp: Experiment) => {
     if (attempt && !window.confirm(
@@ -206,12 +229,15 @@ export default function StudentExperimentsPage() {
       setMessage(
         data?.final_score === null
           ? "Demo attempt submitted. No score generated."
-          : `Attempt submitted. Final score: ${data?.final_score}`,
+          : `Submitted! Score: ${data?.final_score} / ${data?.max_score} (${
+              data?.max_score ? Math.round((data.final_score / data.max_score) * 100) : 0
+            }%)`,
       );
       setAttempt(null);
       setChemicalIds("");
       setSelectedChemicals([]);
       setMixResult(null);
+      fetchMyAttempts();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to submit attempt");
     } finally {
@@ -455,6 +481,61 @@ export default function StudentExperimentsPage() {
             </div>
           )}
         </div>
+
+        {myAttempts.length > 0 && (
+          <div className="bg-white border rounded-2xl p-5 shadow-sm">
+            <div className="flex items-center gap-2 mb-3">
+              <ClipboardList className="w-4 h-4 text-slate-500" />
+              <h2 className="font-bold text-slate-800">My Attempt History</h2>
+            </div>
+            <div className="space-y-2">
+              {myAttempts.map((a) => {
+                const pct =
+                  a.score != null && a.max_score
+                    ? Math.round((a.score / a.max_score) * 100)
+                    : null;
+                return (
+                  <div
+                    key={a.id}
+                    className="flex flex-wrap items-center justify-between gap-2 border rounded-xl px-4 py-3 text-sm"
+                  >
+                    <div>
+                      <p className="font-medium text-slate-800">{a.experiment_title}</p>
+                      <p className="text-xs text-slate-500 capitalize">
+                        {a.mode} ·{" "}
+                        {a.submitted_at
+                          ? new Date(a.submitted_at).toLocaleDateString()
+                          : "—"}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {a.is_graded && pct !== null ? (
+                        <>
+                          <span className="text-xs text-slate-600">
+                            {a.score} / {a.max_score}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-xs font-bold ${
+                              pct >= 75
+                                ? "bg-emerald-100 text-emerald-700"
+                                : pct >= 50
+                                ? "bg-amber-100 text-amber-700"
+                                : "bg-red-100 text-red-700"
+                            }`}
+                          >
+                            {pct}%
+                          </span>
+                        </>
+                      ) : (
+                        <span className="text-xs text-slate-400 italic">demo</span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

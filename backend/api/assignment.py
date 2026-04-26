@@ -3,7 +3,8 @@ from flask_restx import Namespace, Resource, fields
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 from werkzeug.exceptions import HTTPException
 from marshmallow import ValidationError
-from services.genai_service import generate_assignment_content
+from services.genai_service import GeminiRateLimitError, generate_assignment_content
+from services.guardrails import GuardrailError, check_content_safety, check_topic_domain, validate_question_output
 
 import logging
 import traceback
@@ -13,6 +14,8 @@ from models import Assignment, Question, AnswerOption, AssignmentAttempt, Perfor
 from models.user import User
 from sqlalchemy import func
 from sqlalchemy.orm import selectinload
+from utils.datetime_utils import ensure_utc, to_ist_iso
+from celery_app.celery_tasks import send_assignment_notification_email
 from schemas.assignment_schema import (
     AssignmentCreateSchema,
     AssignmentResponseSchema,
@@ -22,7 +25,8 @@ from schemas.assignment_schema import (
     QuestionUpdateSchema,
     OptionUpdateSchema,
     AIGenerateAssignmentSchema,
-    AIPublishAssignmentSchema
+    AIPublishAssignmentSchema,
+    ImportQuestionsSchema,
 )
 
 assignment_ns = Namespace("assignments", description="Assignment APIs")
@@ -140,6 +144,40 @@ publish_ai_model = assignment_ns.model("PublishAIAssignment", {
     "questions": fields.List(fields.Raw, required=True)
 })
 
+bank_option_model = assignment_ns.model("BankOption", {
+    "id": fields.Integer,
+    "option_text": fields.String,
+    "is_correct": fields.Boolean,
+})
+bank_question_model = assignment_ns.model("BankQuestion", {
+    "id": fields.Integer,
+    "text": fields.String,
+    "marks": fields.Float,
+    "negative_marks": fields.Float,
+    "assignment_id": fields.Integer,
+    "assignment_title": fields.String,
+    "options": fields.List(fields.Nested(bank_option_model)),
+})
+import_questions_model = assignment_ns.model("ImportQuestions", {
+    "question_ids": fields.List(fields.Integer, required=True),
+})
+import_option_resp = assignment_ns.model("ImportOptionResp", {
+    "id": fields.Integer,
+    "option_text": fields.String,
+    "is_correct": fields.Boolean,
+})
+import_question_resp = assignment_ns.model("ImportQuestionResp", {
+    "id": fields.Integer,
+    "text": fields.String,
+    "marks": fields.Float,
+    "negative_marks": fields.Float,
+    "options": fields.List(fields.Nested(import_option_resp)),
+})
+import_response_model = assignment_ns.model("ImportResponse", {
+    "imported": fields.Integer,
+    "questions": fields.List(fields.Nested(import_question_resp)),
+})
+
 # =====================================================
 # Marshmallow Schemas (Validation)
 # =====================================================
@@ -153,6 +191,7 @@ option_create_schema = OptionCreateSchema()
 option_update_schema = OptionUpdateSchema()
 ai_generate_schema = AIGenerateAssignmentSchema()
 ai_publish_schema = AIPublishAssignmentSchema()
+import_questions_schema = ImportQuestionsSchema()
 
 
 # =====================================================
@@ -171,12 +210,16 @@ class CreateAssignmentAPI(Resource):
         if get_jwt().get("role") != "teacher":
             assignment_ns.abort(403, "Only tutor allowed")
 
-        data = assignment_create_schema.load(request.get_json())
+        payload = request.get_json() or {}
+        if "deadline" in payload and payload["deadline"] is None:
+            payload["deadline"] = None
+
+        data = assignment_create_schema.load(payload)
 
         assignment = Assignment(
             title=data["title"],
             level=data["level"],
-            deadline=data.get("deadline"),
+            deadline=ensure_utc(data.get("deadline")),
             allow_multiple_attempts=data.get("allow_multiple_attempts", False),
             class_id=data.get("class_id"),
             created_by=int(get_jwt_identity())
@@ -185,6 +228,10 @@ class CreateAssignmentAPI(Resource):
         db.session.add(assignment)
         db.session.commit()
 
+        try:
+            send_assignment_notification_email.delay(assignment.id)
+        except Exception:
+            pass
         return assignment, 201
 
 
@@ -236,11 +283,11 @@ class AssignmentsByLevelAPI(Resource):
                     "id": a.id,
                     "title": a.title,
                     "level": a.level,
-                    "deadline": a.deadline.isoformat() if a.deadline else None,
+                    "deadline": ensure_utc(a.deadline).isoformat() if a.deadline else None,
                     "allow_multiple_attempts": a.allow_multiple_attempts,
                     "class_id": a.class_id,
                     "class_name": a.coaching_class.class_name if a.coaching_class else None,
-                    "created_at": a.created_at.isoformat() if a.created_at else None,
+                    "created_at": ensure_utc(a.created_at).isoformat() if a.created_at else None,
                     "attempted": a.id in attempted_set,
                 })
             return results, 200
@@ -289,7 +336,7 @@ class GetAssignmentAPI(Resource):
             "id": assignment.id,
             "title": assignment.title,
             "level": assignment.level,
-            "deadline": assignment.deadline.isoformat() if assignment.deadline else None,
+            "deadline": ensure_utc(assignment.deadline).isoformat() if assignment.deadline else None,
             "allow_multiple_attempts": assignment.allow_multiple_attempts,
             "questions": questions_data
         }
@@ -449,7 +496,7 @@ class AssignmentAttemptsAPI(Resource):
                 "score": a.score,
                 "max_score": a.max_score,
                 "percentage": a.percentage,
-                "attempted_at": a.attempted_at.isoformat() if a.attempted_at else None,
+                "attempted_at": ensure_utc(a.attempted_at).isoformat() if a.attempted_at else None,
             })
 
         return {"attempts": results}, 200
@@ -693,15 +740,29 @@ class GenerateAssignmentAPI(Resource):
             assignment_ns.abort(400, e.messages)
 
         try:
+            check_content_safety(data)
+            check_topic_domain(data)
+        except GuardrailError as e:
+            assignment_ns.abort(e.status_code, e.message)
+
+        try:
             ai_result = generate_assignment_content(data)
+        except GeminiRateLimitError:
+            logging.warning("AI assignment generation rate limited")
+            assignment_ns.abort(429, "AI service is rate limited. Please try again in a minute.")
         except Exception:
             logging.exception("AI generation failed")
             assignment_ns.abort(500, "Failed to generate assignment")
 
+        try:
+            valid_questions = validate_question_output(ai_result.get("questions", []))
+        except GuardrailError as e:
+            assignment_ns.abort(e.status_code, e.message)
+
         return {
             "title": data["title"],
             "level": data["difficulty"],
-            "questions": ai_result.get("questions", [])
+            "questions": valid_questions
         }, 200
 
 # =====================================================
@@ -730,7 +791,7 @@ class PublishAIAssignmentAPI(Resource):
             assignment = Assignment(
                 title=data["title"],
                 level=data["level"],
-                deadline=data.get("deadline"),
+                deadline=ensure_utc(data.get("deadline")),
                 class_id=data.get("class_id"),
                 created_by=int(get_jwt_identity())
             )
@@ -807,6 +868,137 @@ class PublishAIAssignmentAPI(Resource):
             db.session.rollback()
             logging.exception("Error while publishing AI assignment")
             assignment_ns.abort(500, "Failed to publish AI assignment")
+
+
+# =====================================================
+#   Question Bank — List All Questions (Teacher)
+# =====================================================
+
+@assignment_ns.route("/questions/bank")
+class QuestionBankAPI(Resource):
+
+    @assignment_ns.response(200, "Success")
+    @assignment_ns.response(403, "Only tutor allowed")
+    @jwt_required()
+    def get(self):
+        if get_jwt().get("role") != "teacher":
+            assignment_ns.abort(403, "Only tutor allowed")
+
+        questions = (
+            Question.query
+            .options(
+                selectinload(Question.options),
+                selectinload(Question.assignment),
+            )
+            .order_by(Question.assignment_id, Question.id)
+            .all()
+        )
+
+        return [
+            {
+                "id": q.id,
+                "text": q.text,
+                "marks": q.marks,
+                "negative_marks": q.negative_marks,
+                "assignment_id": q.assignment_id,
+                "assignment_title": q.assignment.title if q.assignment else None,
+                "options": [
+                    {
+                        "id": o.id,
+                        "option_text": o.option_text,
+                        "is_correct": o.is_correct,
+                    }
+                    for o in q.options
+                ],
+            }
+            for q in questions
+        ], 200
+
+
+# =====================================================
+#   Question Bank — Import Questions Into Assignment
+# =====================================================
+
+@assignment_ns.route("/<int:assignment_id>/questions/import")
+class ImportQuestionsAPI(Resource):
+
+    @assignment_ns.expect(import_questions_model)
+    @assignment_ns.response(201, "Questions imported", import_response_model)
+    @assignment_ns.response(400, "Invalid input")
+    @assignment_ns.response(403, "Only tutor allowed")
+    @assignment_ns.response(404, "Assignment or questions not found")
+    @jwt_required()
+    def post(self, assignment_id):
+        if get_jwt().get("role") != "teacher":
+            assignment_ns.abort(403, "Only tutor allowed")
+
+        assignment = db.session.get(Assignment, assignment_id)
+        if not assignment:
+            assignment_ns.abort(404, "Assignment not found")
+
+        try:
+            data = import_questions_schema.load(request.get_json() or {})
+        except ValidationError as e:
+            assignment_ns.abort(400, e.messages)
+
+        source_questions = (
+            Question.query
+            .options(selectinload(Question.options))
+            .filter(Question.id.in_(data["question_ids"]))
+            .all()
+        )
+
+        if not source_questions:
+            assignment_ns.abort(404, "No matching questions found")
+
+        try:
+            created = []
+            for src_q in source_questions:
+                new_q = Question(
+                    text=src_q.text,
+                    marks=src_q.marks,
+                    negative_marks=src_q.negative_marks,
+                    assignment_id=assignment_id,
+                )
+                db.session.add(new_q)
+                db.session.flush()
+
+                new_opts = []
+                for src_opt in src_q.options:
+                    new_opt = AnswerOption(
+                        option_text=src_opt.option_text,
+                        is_correct=src_opt.is_correct,
+                        question_id=new_q.id,
+                    )
+                    db.session.add(new_opt)
+                    new_opts.append(new_opt)
+
+                db.session.flush()
+
+                created.append({
+                    "id": new_q.id,
+                    "text": new_q.text,
+                    "marks": new_q.marks,
+                    "negative_marks": new_q.negative_marks,
+                    "options": [
+                        {
+                            "id": o.id,
+                            "option_text": o.option_text,
+                            "is_correct": o.is_correct,
+                        }
+                        for o in new_opts
+                    ],
+                })
+
+            db.session.commit()
+            return {"imported": len(created), "questions": created}, 201
+
+        except HTTPException:
+            raise
+        except Exception:
+            db.session.rollback()
+            logging.exception("Error while importing questions")
+            assignment_ns.abort(500, "Failed to import questions")
 
 
 # =====================================================

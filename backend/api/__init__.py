@@ -4,6 +4,7 @@ from .assignment import assignment_ns
 from .attendance import attendance_ns
 from .auth import auth_ns
 from .coaching_class import coaching_ns
+from .debug import debug_ns
 from .doubt import doubt_ns
 from .experiment import simulation_ns
 from .fee import fees_ns
@@ -44,6 +45,7 @@ def register_namespaces(app):
     api.add_namespace(attendance_ns)
     api.add_namespace(auth_ns)
     api.add_namespace(coaching_ns)
+    api.add_namespace(debug_ns)
     api.add_namespace(doubt_ns)
     api.add_namespace(simulation_ns)
     api.add_namespace(fees_ns)

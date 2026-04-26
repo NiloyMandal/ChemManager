@@ -1,0 +1,4973 @@
+openapi: 3.0.3
+info:
+  title: SE Project API
+  version: 1.0.0
+  description: |
+    --------------------------------
+    Announcement Module
+  
+    Announcement service for creating and viewing notices for batches and global users.
+    Teachers can create and delete announcements; students, parents, and tutors can view announcements
+    scoped to their batch or globally.
+
+    API Mapping:
+    - GET /api/announcements → List visible announcements
+    - POST /api/announcements → Create a new announcement
+    - DELETE /api/announcements/{ann_id} → Delete an announcement
+
+    --------------------------------
+    Assignments Module
+
+    Secondary User Story 1 : As a student, I want access to assignments organized into Levels 1–5 (easy to advanced) within the learning portal,
+    so that I can progressively improve my understanding and prepare for competitive exams.
+
+    This YAML documents the backend assignment feature implemented by:
+      - backend/api/assignment.py
+      - backend/models/assignment.py
+      - backend/schemas/assignment_schema.py
+
+    API Mapping:
+    - POST /api/assignments → Create a new assignment
+    - GET /api/assignments/level/{level} → Retrieve assignments for a given difficulty level (1-5)
+    - GET /api/assignments/{assignment_id} → Retrieve an assignment with questions and student attempt history
+    - POST /api/assignments/{assignment_id}/question → Add a question to an assignment
+    - POST /api/assignments/question/{question_id}/option → Add an answer option to a question
+    - GET /api/assignments/{assignment_id}/attempts → Retrieve student attempts for an assignment
+    - GET /api/assignments/performance → Retrieve assignment performance summary for the current student
+    - POST /api/assignments/submit → Submit answers for an assignment
+
+    --------------------------------
+    Attendance Module
+
+    Primary User Story 1: As a tutor managing a large student cohort, I want a digital attendance system that automatically records attendance,
+    so that I can efficiently track participation.
+
+    This YAML documents the backend attendance feature implemented by:
+      - backend/api/attendance.py
+      - backend/models/attendance.py
+      - backend/schemas/attendance_schema.py
+
+    API Mapping:
+    - GET /api/attendance/today-schedule → Get today's scheduled classes for the logged-in teacher
+    - GET /api/attendance/active-session → Get currently active attendance session for a teacher
+    - POST /api/attendance/session → Create a new attendance session
+    - POST /api/attendance/mark → Mark attendance for a student using session OTP
+    - PUT /api/attendance/session/{session_id}/close → Close an active attendance session and auto-mark absentees
+    - GET /api/attendance/session/{session_id} → Get attendance list for a session
+    - GET /api/attendance/stats → Get overall attendance statistics for a teacher
+    - GET /api/attendance/calendar → Get monthly attendance calendar for a class
+    - GET /api/attendance/my-calendar → Get student attendance calendar for the current student
+    - GET /api/attendance/children-calendar → Get attendance calendars for all children of a parent
+
+    --------------------------------
+    Authentication Module
+
+    Authentication endpoints for user registration and login.
+    Public routes are available for new users to register and existing users to obtain JWT tokens.
+
+    API Mapping:
+    - POST /api/auth/login → Authenticate a user and obtain a JWT token
+    - POST /api/auth/register → Register a new student or parent user
+
+    --------------------------------
+    Coaching Module
+
+    Secondary User Story 2: As a student who travels long distances, I want remote access to live or recorded coaching sessions and study materials,
+    so that I can continue learning without commuting fatigue.
+
+    This YAML documents the backend coaching session feature implemented by:
+      - backend/api/coaching_class.py
+      - backend/models/coaching_class.py
+      - backend/schemas/coaching_schema.py
+
+    API Mapping:
+    - POST /api/coaching → Create a new coaching session
+    - GET /api/coaching/all → Retrieve all coaching sessions available to the current user
+    - GET /api/coaching/{session_id} → Retrieve a coaching session by ID
+    - DELETE /api/coaching/{session_id} → Delete a coaching session
+    - GET /api/coaching/stats → Retrieve batch student distribution statistics for coaching classes
+
+    --------------------------------
+    Doubts Module
+
+    Secondary User Story 3: As a student, I want a digital doubt-clearing platform where my questions are answered within 24 hours,
+    so that I do not accumulate unresolved concepts.
+
+    This YAML documents the backend doubt-clearing feature implemented by:
+      - backend/api/doubt.py
+      - backend/models/doubt.py
+      - backend/schemas/doubt_schema.py
+
+    API Mapping:
+    - POST /api/doubts → Submit a new doubt question
+    - GET /api/doubts/pending → Retrieve all pending doubts for tutors
+    - PUT /api/doubts/{doubt_id}/reply → Reply to a pending doubt
+    - GET /api/doubts/my → Retrieve doubts submitted by the current student
+
+    --------------------------------
+    Virtual Lab Module
+
+    Primary User Story 3 : As a chemistry tutor, I want access to virtual laboratory simulations of restricted experiments,
+    so that I can demonstrate practical concepts that cannot be performed in a physical lab.
+
+    Secondary User Story 5: As a student preparing for board exams, I want scheduled practical simulation sessions in the lab,
+    so that I can practice experiments and gain confidence.
+
+    This YAML documents the backend virtual lab feature implemented by:
+      - backend/api/experiment.py
+      - backend/models/experiment.py
+      - backend/schemas/experiment_schema.py
+
+    API Mapping:
+    - POST /api/simulation/experiments → Create a new virtual lab experiment
+    - GET /api/simulation/experiments/all → Retrieve all available virtual lab experiments
+    - POST /api/simulation/experiments/{experiment_id}/start → Start a virtual lab simulation session for an experiment
+    - POST /api/simulation/attempts/{attempt_id}/mix → Mix chemicals during an ongoing simulation attempt
+    - POST /api/simulation/attempts/{attempt_id}/submit → Submit a virtual lab simulation attempt for grading
+    - GET /api/simulation/chemicals/all → List all chemicals available to the virtual lab
+    - POST /api/simulation/chemicals → Add a chemical to the virtual lab inventory
+    - DELETE /api/simulation/chemicals/{chemical_id} → Delete a chemical from the virtual lab inventory
+    - GET /api/simulation/reactions/all → List all predefined reactions available to the virtual lab
+    - POST /api/simulation/reactions → Add a reaction rule to the virtual lab
+    - DELETE /api/simulation/reactions/{reaction_id} → Delete a reaction rule from the virtual lab
+
+    --------------------------------
+    Fees Module
+
+    Primary User Story 2: As a tutor, I want a centralized digital fee management system,
+    so that I can track payments, identify pending dues, and maintain accurate financial records.
+
+    This YAML documents the backend fee management feature implemented by:
+      - backend/api/fee.py
+      - backend/models/fee.py
+      - backend/schemas/fee_schema.py
+
+    API Mapping:
+    - GET /api/fees/students → List students available for fee assignment
+    - POST /api/fees → Create a new fee record for a student
+    - POST /api/fees/{fee_id}/pay → Record a payment against a fee record
+    - GET /api/fees/all → Retrieve all fee records for tutors
+    - GET /api/fees/{fee_id} → Retrieve a single fee record by ID
+    - GET /api/fees/my → Retrieve fee records for the current student or parent
+    - GET /api/fees/summary → Retrieve financial summary metrics for fees
+
+    --------------------------------
+    Meetings Module
+
+    Primary User Story 5 : As a tutor, I want an integrated parent communication system,
+    so that I can share updates on student performance and address concerns efficiently.
+
+    Secondary User Story 4: As a student, I want scheduled 15-minute one-on-one mentorship sessions every two weeks,
+    so that I receive personalized academic guidance.
+
+    Tertiary User Story 2: As a parent, I want access to a meeting scheduling system that allows me to select available dates
+    and time slots with my child’s tutor, so that I can discuss my child’s academic progress in a structured manner.
+
+    This YAML documents the backend meeting scheduling and communication feature implemented by:
+      - backend/api/meeting.py
+      - backend/models/meeting.py
+      - backend/schemas/meeting_schema.py
+
+    API Mapping:
+    - POST /api/meetings/availability → Create tutor availability slots for parent/student booking
+    - GET /api/meetings/availability/list → List all unbooked tutor availability slots
+    - POST /api/meetings/book → Book an available tutor slot for a meeting
+    - POST /api/meetings → Create a direct meeting (tutor-led scheduling)
+    - GET /api/meetings/my → Retrieve meetings for the current user
+    - PUT /api/meetings/{meeting_id}/cancel → Cancel a scheduled meeting
+    - PUT /api/meetings/{meeting_id}/complete → Mark a meeting as complete
+    - PUT /api/meetings/{meeting_id}/reschedule → Reschedule a scheduled meeting
+    - PUT /api/meetings/{meeting_id}/notes → Add or update notes for a meeting
+
+    --------------------------------
+    3D Visualization Module
+
+    Primary User Story 4 : As a tutor, I want to use 3D animated visualizations during lectures,
+    so that I can clearly explain complex chemical structures and abstract concepts.
+
+    This YAML documents the backend 3D model visualization feature implemented by:
+      - backend/api/model3d.py
+      - backend/models/model3d.py
+      - backend/schemas/model3d_schema.py
+
+    API Mapping:
+    - POST /api/models → Upload a 3D molecular model for visualization
+    - GET /api/models/all → Retrieve all 3D molecular models
+    - GET /api/models/{model_id} → Retrieve a specific 3D model by ID
+    - DELETE /api/models/{model_id} → Delete a 3D model from the system
+
+    --------------------------------
+    Performance Module
+
+    Tertiary User Story 1 : As a parent, I want to access a personalized performance dashboard showing my child’s strengths,
+    weaknesses, and subject-wise progress, so that I can understand their academic development and support improvement.
+
+    This YAML documents the backend performance dashboard feature implemented by:
+      - backend/api/performance.py
+      - backend/models/performance.py
+      - backend/schemas/performance_schema.py
+
+    API Mapping:
+    - GET /api/performance → Retrieve performance data for the current student or the parent’s children
+
+    --------------------------------
+    Schedule Module
+
+    Weekly schedule endpoints for tutors, students, and parents.
+    Tutors may create, update, and delete schedule entries; learners may view the appropriate schedule
+    based on their batch membership.
+
+    API Mapping:
+    - GET /api/schedule → Retrieve schedule entries
+    - POST /api/schedule → Create a new schedule entry
+    - PUT /api/schedule/{entry_id} → Update a schedule entry
+    - DELETE /api/schedule/{entry_id} → Delete a schedule entry
+
+    --------------------------------
+    Student Management Module
+
+    Student management endpoints for teacher administrators.
+    Teachers may view all students, fetch individual student details, update student records,
+    and list parent contacts.
+
+    API Mapping:
+    - GET /api/students/all → List all student users
+    - GET /api/students/{student_id} → Get a student record by ID
+    - PUT /api/students/{student_id} → Update a student record
+    - GET /api/students/parents → List all parent contacts
+
+    --------------------------------
+    Study Planner Module
+
+    Secondary User Story 6 : As a student with heavy workload, I want a weekly study planner that can be used to break assignments into daily tasks,
+    so that I can manage my time effectively.
+
+    This YAML documents the backend weekly study planner feature implemented by:
+      - backend/api/task.py
+      - backend/models/task.py
+      - backend/schemas/task_schema.py
+
+    API Mapping:
+    - POST /api/tasks/weekly-plan → Generate a weekly study plan based on assignments and student preferences
+    - GET /api/tasks/latest → Retrieve the latest saved weekly study plan for the current student
+
+servers:
+- url: http://localhost:5000
+paths:
+  /api/announcements:
+    get:
+      tags:
+      - Announcement
+      summary: List visible announcements
+      description: Returns announcements for the current user based on role and batch
+        membership.
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Announcements retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnnouncementListResponse'
+              examples:
+                success:
+                  value:
+                    message: Announcements retrieved successfully
+                    data:
+                    - id: 12
+                      title: Exam Schedule
+                      body: Final exam dates are published.
+                      batch_id: 3
+                      batch_name: Class 10A
+                      created_by: 5
+                      author_name: Ms. Rhea
+                      created_at: '2026-03-28T10:15:30Z'
+        '401':
+          description: Unauthorized access
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_announcements
+    post:
+      tags:
+      - Announcement
+      summary: Create a new announcement
+      description: Teacher-only endpoint to publish a global or batch-specific announcement.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnnouncementCreate'
+            examples:
+              create:
+                value:
+                  title: Lab Maintenance
+                  body: The science lab will be closed tomorrow.
+                  batch_id: 2
+      responses:
+        '201':
+          description: Announcement created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnnouncementResponseWrapper'
+              examples:
+                created:
+                  value:
+                    message: Announcement created successfully
+                    data:
+                      id: 33
+                      title: Lab Maintenance
+                      body: The science lab will be closed tomorrow.
+                      batch_id: 2
+                      batch_name: Class 9B
+                      created_by: 7
+                      author_name: Mr. Sen
+                      created_at: '2026-03-28T12:00:00Z'
+        '400':
+          description: Invalid request payload
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized access
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden for non-teachers
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Batch not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: post_api_announcements
+  /api/announcements/{ann_id}:
+    delete:
+      tags:
+      - Announcement
+      summary: Delete an announcement
+      description: Teacher-only endpoint to remove an existing announcement.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: ann_id
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: Announcement ID to delete
+      responses:
+        '200':
+          description: Announcement deleted successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+              examples:
+                success:
+                  value:
+                    message: Announcement deleted
+                    data: null
+        '401':
+          description: Unauthorized access
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden for non-teachers
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Announcement not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Bad request or validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: delete_api_announcements_ann_id
+  /api/assignments:
+    post:
+      summary: Create a new assignment
+      tags:
+      - Assignments
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignmentCreateRequest'
+      responses:
+        '201':
+          description: Assignment created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssignmentResponse'
+        '403':
+          description: Only tutor allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Bad request or validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: post_api_assignments
+  /api/assignments/level/{level}:
+    get:
+      summary: Retrieve assignments for a given difficulty level (1-5)
+      tags:
+      - Assignments
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: level
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 5
+      responses:
+        '200':
+          description: Assignments retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AssignmentResponse'
+        '400':
+          description: Invalid level
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden - insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Resource not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_assignments_level_level
+  /api/assignments/{assignment_id}:
+    get:
+      summary: Retrieve an assignment with questions and student attempt history
+      tags:
+      - Assignments
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: assignment_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Assignment details retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssignmentDetail'
+        '403':
+          description: Assignment not accessible
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Assignment not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Bad request or validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_assignments_assignment_id
+  /api/assignments/{assignment_id}/question:
+    post:
+      summary: Add a question to an assignment
+      tags:
+      - Assignments
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: assignment_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuestionCreateRequest'
+      responses:
+        '201':
+          description: Question added successfully
+        '403':
+          description: Only tutor allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Assignment not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Bad request or validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: post_api_assignments_assignment_id_question
+  /api/assignments/question/{question_id}/option:
+    post:
+      summary: Add an answer option to a question
+      tags:
+      - Assignments
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: question_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OptionCreateRequest'
+      responses:
+        '201':
+          description: Option added successfully
+        '403':
+          description: Only tutor allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Question not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Bad request or validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: post_api_assignments_question_question_id_option
+  /api/assignments/{assignment_id}/attempts:
+    get:
+      summary: Retrieve student attempts for an assignment
+      tags:
+      - Assignments
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: assignment_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Assignment attempts retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttemptsList'
+        '403':
+          description: Only tutor allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Assignment not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Bad request or validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_assignments_assignment_id_attempts
+  /api/assignments/performance:
+    get:
+      summary: Retrieve assignment performance summary for the current student
+      tags:
+      - Assignments
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Student performance retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PerformanceSummary'
+        '403':
+          description: Only students allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_assignments_performance
+  /api/assignments/submit:
+    post:
+      summary: Submit answers for an assignment
+      tags:
+      - Assignments
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubmitAssignmentRequest'
+      responses:
+        '200':
+          description: Assignment submitted successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubmitAssignmentResponse'
+        '400':
+          description: Submission invalid or multiple attempts not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Only students allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Assignment not found
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: post_api_assignments_submit
+  /api/attendance/today-schedule:
+    get:
+      summary: Get today's scheduled classes for the logged-in teacher
+      tags:
+      - Attendance
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Today's schedule retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  schedule:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TodayScheduleItem'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden - insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_attendance_today_schedule
+  /api/attendance/active-session:
+    get:
+      summary: Get currently active attendance session for a teacher
+      tags:
+      - Attendance
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Active attendance session retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  active_session:
+                    oneOf:
+                    - $ref: '#/components/schemas/ActiveSession'
+                    - type: 'null'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden - insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_attendance_active_session
+  /api/attendance/session:
+    post:
+      summary: Create a new attendance session
+      tags:
+      - Attendance
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSessionRequest'
+      responses:
+        '201':
+          description: Attendance session created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateSessionResponse'
+        '403':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Bad request or validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: post_api_attendance_session
+  /api/attendance/mark:
+    post:
+      summary: Mark attendance for a student using session OTP
+      tags:
+      - Attendance
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MarkAttendanceRequest'
+      responses:
+        '200':
+          description: Attendance marked successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+        '403':
+          description: Only students can mark attendance
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Invalid or expired session
+        '409':
+          description: Attendance already marked
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Bad request or validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: post_api_attendance_mark
+  /api/attendance/session/{session_id}/close:
+    put:
+      summary: Close an active attendance session and auto-mark absentees
+      tags:
+      - Attendance
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Attendance session closed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CloseSessionResponse'
+        '403':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Session not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Bad request or validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: put_api_attendance_session_session_id_close
+  /api/attendance/session/{session_id}:
+    get:
+      summary: Get attendance list for a session
+      tags:
+      - Attendance
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Attendance list retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttendanceListResponse'
+        '403':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Session not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Bad request or validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_attendance_session_session_id
+  /api/attendance/stats:
+    get:
+      summary: Get overall attendance statistics for a teacher
+      tags:
+      - Attendance
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Attendance statistics retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttendanceStatsResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden - insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_attendance_stats
+  /api/attendance/calendar:
+    get:
+      summary: Get monthly attendance calendar for a class
+      tags:
+      - Attendance
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: class_id
+        in: query
+        required: true
+        schema:
+          type: integer
+      - name: month
+        in: query
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 12
+      - name: year
+        in: query
+        required: true
+        schema:
+          type: integer
+          minimum: 2000
+          maximum: 2100
+      responses:
+        '200':
+          description: Teacher attendance calendar retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeacherCalendarResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden - insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Bad request or validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_attendance_calendar
+  /api/attendance/my-calendar:
+    get:
+      summary: Get student attendance calendar for the current student
+      tags:
+      - Attendance
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: class_id
+        in: query
+        required: false
+        schema:
+          type: integer
+      - name: month
+        in: query
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 12
+      - name: year
+        in: query
+        required: true
+        schema:
+          type: integer
+          minimum: 2000
+          maximum: 2100
+      responses:
+        '200':
+          description: Student attendance calendar retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudentCalendarResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden - insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Bad request or validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_attendance_my_calendar
+  /api/attendance/children-calendar:
+    get:
+      summary: Get attendance calendars for all children of a parent
+      tags:
+      - Attendance
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: month
+        in: query
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 12
+      - name: year
+        in: query
+        required: true
+        schema:
+          type: integer
+          minimum: 2000
+          maximum: 2100
+      responses:
+        '200':
+          description: Children attendance calendars retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  children:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ChildAttendanceCalendar'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden - insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Bad request or validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_attendance_children_calendar
+  /api/auth/login:
+    post:
+      tags:
+      - Auth
+      summary: Authenticate a user and obtain a JWT token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+            examples:
+              credentials:
+                value:
+                  email: student@example.com
+                  password: P@ssw0rd
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+              examples:
+                success:
+                  value:
+                    message: Login successful
+                    data:
+                      token: eyJhbGci...
+                      email: student@example.com
+                      role: student
+                      id: 21
+                      name: Aarav
+        '400':
+          description: Invalid login data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: post_api_auth_login
+  /api/auth/register:
+    post:
+      tags:
+      - Auth
+      summary: Register a new student or parent user
+      description: New users may register with a valid role of student or parent.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+            examples:
+              new_user:
+                value:
+                  name: Mira Sharma
+                  email: mira@example.com
+                  password: StrongPass123
+                  role: parent
+                  phone: '+919876543210'
+      responses:
+        '201':
+          description: Registration successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+              examples:
+                success:
+                  value:
+                    message: Registered Successfully
+                    data: null
+        '400':
+          description: Invalid registration details or invalid role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden registration role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: User already exists
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: post_api_auth_register
+  /api/coaching:
+    post:
+      summary: Create a new coaching session
+      tags:
+      - Coaching
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CoachingCreateRequest'
+      responses:
+        '201':
+          description: Coaching session created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoachingResponse'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Only tutor can create sessions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: post_api_coaching
+  /api/coaching/all:
+    get:
+      summary: Retrieve all coaching sessions available to the current user
+      tags:
+      - Coaching
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Coaching sessions retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoachingListResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden - insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_coaching_all
+  /api/coaching/{session_id}:
+    get:
+      summary: Retrieve a coaching session by ID
+      tags:
+      - Coaching
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Coaching session retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoachingResponse'
+        '404':
+          description: Session not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden - insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Bad request or validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_coaching_session_id
+    delete:
+      summary: Delete a coaching session
+      tags:
+      - Coaching
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Coaching session deleted successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '403':
+          description: Only tutor can delete sessions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Session not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Bad request or validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: delete_api_coaching_session_id
+  /api/coaching/stats:
+    get:
+      summary: Retrieve batch student distribution statistics for coaching classes
+      tags:
+      - Coaching
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Batch statistics retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BatchStat'
+        '403':
+          description: Only tutor allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_coaching_stats
+  /api/doubts:
+    post:
+      summary: Submit a new doubt question
+      tags:
+      - Doubts
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DoubtCreateRequest'
+      responses:
+        '201':
+          description: Doubt submitted successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DoubtResponse'
+        '403':
+          description: Only students can post doubts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Bad request or validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: post_api_doubts
+  /api/doubts/pending:
+    get:
+      summary: Retrieve all pending doubts for tutors
+      tags:
+      - Doubts
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Pending doubts retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PendingDoubtListResponse'
+        '403':
+          description: Only tutor allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_doubts_pending
+  /api/doubts/{doubt_id}/reply:
+    put:
+      summary: Reply to a pending doubt
+      tags:
+      - Doubts
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: doubt_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DoubtReplyRequest'
+      responses:
+        '200':
+          description: Doubt replied successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DoubtResponse'
+        '403':
+          description: Only tutor allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Doubt not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Bad request or validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: put_api_doubts_doubt_id_reply
+  /api/doubts/my:
+    get:
+      summary: Retrieve doubts submitted by the current student
+      tags:
+      - Doubts
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Student doubts retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyDoubtListResponse'
+        '403':
+          description: Only students allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_doubts_my
+  /api/simulation/experiments:
+    post:
+      summary: Create a new virtual lab experiment
+      tags:
+      - Virtual Lab
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateExperimentRequest'
+      responses:
+        '201':
+          description: Experiment created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateExperimentResponse'
+        '403':
+          description: Unauthorized - only teachers can create experiments
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Bad request or validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: post_api_simulation_experiments
+  /api/simulation/experiments/all:
+    get:
+      summary: Retrieve all available virtual lab experiments
+      tags:
+      - Virtual Lab
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Experiment list retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExperimentCollection'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden - insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_simulation_experiments_all
+  /api/simulation/experiments/{experiment_id}/start:
+    post:
+      summary: Start a virtual lab simulation session for an experiment
+      tags:
+      - Virtual Lab
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: experiment_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartExperimentRequest'
+      responses:
+        '201':
+          description: Experiment session started successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExperimentAttemptResponse'
+        '403':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Experiment not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Bad request or validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: post_api_simulation_experiments_experiment_id_start
+  /api/simulation/attempts/{attempt_id}/mix:
+    post:
+      summary: Mix chemicals during an ongoing simulation attempt
+      tags:
+      - Virtual Lab
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: attempt_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MixChemicalsRequest'
+      responses:
+        '200':
+          description: Chemical mix result returned successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MixResponse'
+        '403':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Attempt not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Experiment already submitted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: post_api_simulation_attempts_attempt_id_mix
+  /api/simulation/attempts/{attempt_id}/submit:
+    post:
+      summary: Submit a virtual lab simulation attempt for grading
+      tags:
+      - Virtual Lab
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: attempt_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Experiment attempt submitted successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExperimentSubmitResponse'
+        '403':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Attempt not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Already submitted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: post_api_simulation_attempts_attempt_id_submit
+  /api/simulation/chemicals/all:
+    get:
+      summary: List all chemicals available to the virtual lab
+      tags:
+      - Virtual Lab
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Chemical list retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChemicalList'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden - insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_simulation_chemicals_all
+  /api/simulation/chemicals:
+    post:
+      summary: Add a chemical to the virtual lab inventory
+      tags:
+      - Virtual Lab
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateChemicalRequest'
+      responses:
+        '201':
+          description: Chemical created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '403':
+          description: Unauthorized - only teachers can add chemicals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Chemical slug already exists
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: post_api_simulation_chemicals
+  /api/simulation/chemicals/{chemical_id}:
+    delete:
+      summary: Delete a chemical from the virtual lab inventory
+      tags:
+      - Virtual Lab
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: chemical_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Chemical deleted successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '403':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Chemical not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Bad request or validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: delete_api_simulation_chemicals_chemical_id
+  /api/simulation/reactions/all:
+    get:
+      summary: List all predefined reactions available to the virtual lab
+      tags:
+      - Virtual Lab
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Reaction list retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReactionList'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden - insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_simulation_reactions_all
+  /api/simulation/reactions:
+    post:
+      summary: Add a reaction rule to the virtual lab
+      tags:
+      - Virtual Lab
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateReactionRequest'
+      responses:
+        '201':
+          description: Reaction created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '403':
+          description: Unauthorized - only teachers can add reactions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Reaction already exists
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: post_api_simulation_reactions
+  /api/simulation/reactions/{reaction_id}:
+    delete:
+      summary: Delete a reaction rule from the virtual lab
+      tags:
+      - Virtual Lab
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: reaction_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Reaction deleted successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '403':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Reaction not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Bad request or validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: delete_api_simulation_reactions_reaction_id
+  /api/fees/students:
+    get:
+      summary: List students available for fee assignment
+      tags:
+      - Fees
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Student list retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/StudentItem'
+        '403':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_fees_students
+  /api/fees:
+    post:
+      summary: Create a new fee record for a student
+      tags:
+      - Fees
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateFeeRequest'
+      responses:
+        '201':
+          description: Fee record created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateFeeResponse'
+        '403':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Student not found
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Bad request or validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: post_api_fees
+  /api/fees/{fee_id}/pay:
+    post:
+      summary: Record a payment against a fee record
+      tags:
+      - Fees
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: fee_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecordPaymentRequest'
+      responses:
+        '201':
+          description: Payment recorded successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecordPaymentResponse'
+        '400':
+          description: Payment exceeds total fee
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Fee not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: post_api_fees_fee_id_pay
+  /api/fees/all:
+    get:
+      summary: Retrieve all fee records for tutors
+      tags:
+      - Fees
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - paid
+          - partial
+          - unpaid
+      responses:
+        '200':
+          description: Fee records retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/FeeSummary'
+        '403':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Bad request or validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_fees_all
+  /api/fees/{fee_id}:
+    get:
+      summary: Retrieve a single fee record by ID
+      tags:
+      - Fees
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: fee_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Fee detail retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeeDetail'
+        '403':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Fee not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Bad request or validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_fees_fee_id
+  /api/fees/my:
+    get:
+      summary: Retrieve fee records for the current student or parent
+      tags:
+      - Fees
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Own fee records retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/FeeSummary'
+        '403':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_fees_my
+  /api/fees/summary:
+    get:
+      summary: Retrieve financial summary metrics for fees
+      tags:
+      - Fees
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Financial summary retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FinancialSummary'
+        '403':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_fees_summary
+  /api/meetings/availability:
+    post:
+      summary: Create tutor availability slots for parent/student booking
+      tags:
+      - Meetings
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAvailabilityRequest'
+      responses:
+        '201':
+          description: Availability slot created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '400':
+          description: Invalid availability data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Unauthorized - only tutors can create availability
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: post_api_meetings_availability
+  /api/meetings/availability/list:
+    get:
+      summary: List all unbooked tutor availability slots
+      tags:
+      - Meetings
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Available slots retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AvailabilityListResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden - insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_meetings_availability_list
+  /api/meetings/book:
+    post:
+      summary: Book an available tutor slot for a meeting
+      tags:
+      - Meetings
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BookMeetingRequest'
+      responses:
+        '201':
+          description: Meeting booked successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '400':
+          description: Invalid booking request or slot unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden - insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: post_api_meetings_book
+  /api/meetings:
+    post:
+      summary: Create a direct meeting (tutor-led scheduling)
+      tags:
+      - Meetings
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMeetingRequest'
+      responses:
+        '201':
+          description: Meeting created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '400':
+          description: Required fields missing or invalid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Unauthorized - only tutors can create meetings directly
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Participant not found
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: post_api_meetings
+  /api/meetings/my:
+    get:
+      summary: Retrieve meetings for the current user
+      tags:
+      - Meetings
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: User meetings retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeetingListResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden - insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_meetings_my
+  /api/meetings/{meeting_id}/cancel:
+    put:
+      summary: Cancel a scheduled meeting
+      tags:
+      - Meetings
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: meeting_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Meeting cancelled successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '403':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Meeting not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Bad request or validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: put_api_meetings_meeting_id_cancel
+  /api/meetings/{meeting_id}/complete:
+    put:
+      summary: Mark a meeting as complete
+      tags:
+      - Meetings
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: meeting_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Meeting marked as completed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '400':
+          description: Only scheduled meetings can be completed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Unauthorized - only tutors can complete meetings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Meeting not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: put_api_meetings_meeting_id_complete
+  /api/meetings/{meeting_id}/reschedule:
+    put:
+      summary: Reschedule a scheduled meeting
+      tags:
+      - Meetings
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: meeting_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - scheduled_at
+              properties:
+                scheduled_at:
+                  type: string
+                  format: date-time
+                duration_minutes:
+                  type: integer
+      responses:
+        '200':
+          description: Meeting rescheduled successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '400':
+          description: Invalid request or meeting state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Unauthorized - only tutors can reschedule meetings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Meeting not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: put_api_meetings_meeting_id_reschedule
+  /api/meetings/{meeting_id}/notes:
+    put:
+      summary: Add or update notes for a meeting
+      tags:
+      - Meetings
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: meeting_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - notes
+              properties:
+                notes:
+                  type: string
+      responses:
+        '200':
+          description: Meeting notes updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotesUpdateResponse'
+        '403':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Meeting not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Bad request or validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: put_api_meetings_meeting_id_notes
+  /api/models:
+    post:
+      summary: Upload a 3D molecular model for visualization
+      tags:
+      - 3D Visualization
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UploadModelRequest'
+      responses:
+        '201':
+          description: 3D model uploaded successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadModelResponse'
+        '403':
+          description: Unauthorized - only teachers may upload models
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Bad request or validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: post_api_models
+  /api/models/all:
+    get:
+      summary: Retrieve all 3D molecular models
+      tags:
+      - 3D Visualization
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: List of 3D models retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelCollection'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden - insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_models_all
+  /api/models/{model_id}:
+    get:
+      summary: Retrieve a specific 3D model by ID
+      tags:
+      - 3D Visualization
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: model_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: 3D model retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Model3D'
+        '404':
+          description: Model not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden - insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Bad request or validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_models_model_id
+    delete:
+      summary: Delete a 3D model from the system
+      tags:
+      - 3D Visualization
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: model_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: 3D model deleted successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '403':
+          description: Unauthorized - only teachers may delete models
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Model not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Bad request or validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: delete_api_models_model_id
+  /api/performance:
+    get:
+      summary: "Retrieve performance data for the current student or the parent\u2019\
+        s children"
+      tags:
+      - Performance
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Performance data retrieved successfully
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/PerformanceResponse'
+                - $ref: '#/components/schemas/PerformanceListResponse'
+        '403':
+          description: Only Parent or Student allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_performance
+  /api/schedule:
+    get:
+      tags:
+      - Schedule
+      summary: Retrieve schedule entries
+      description: Returns schedule entries visible to the authenticated user.
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Schedule entries returned successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScheduleListResponse'
+              examples:
+                success:
+                  value:
+                    message: Schedule entries retrieved successfully
+                    data:
+                    - id: 11
+                      day: Monday
+                      time_start: 09:00
+                      time_end: '10:00'
+                      subject: Mathematics
+                      batch: Class 8A
+                      teacher: Ms. Iyer
+                      room: '101'
+                      meeting_link: null
+                      created_at: '2026-03-27T08:00:00Z'
+        '401':
+          description: Unauthorized access
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden - insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_schedule
+    post:
+      tags:
+      - Schedule
+      summary: Create a new schedule entry
+      description: Tutor-only endpoint for adding weekly schedule entries.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScheduleCreate'
+            examples:
+              new_entry:
+                value:
+                  day: Wednesday
+                  time_start: '14:00'
+                  time_end: '15:30'
+                  subject: Physics
+                  batch: Class 10B
+                  teacher: Mr. Roy
+                  room: '202'
+                  meeting_link: https://meet.example.com/abc123
+      responses:
+        '201':
+          description: Schedule entry created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScheduleResponseWrapper'
+              examples:
+                created:
+                  value:
+                    message: Schedule entry created successfully
+                    data:
+                      id: 27
+                      day: Wednesday
+                      time_start: '14:00'
+                      time_end: '15:30'
+                      subject: Physics
+                      batch: Class 10B
+                      teacher: Mr. Roy
+                      room: '202'
+                      meeting_link: https://meet.example.com/abc123
+                      created_at: '2026-03-28T09:30:00Z'
+        '400':
+          description: Invalid schedule data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized access
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden for non-tutor roles
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: post_api_schedule
+  /api/schedule/{entry_id}:
+    put:
+      tags:
+      - Schedule
+      summary: Update a schedule entry
+      description: Tutor-only endpoint to modify an existing schedule entry.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: entry_id
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: Schedule entry ID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScheduleUpdate'
+            examples:
+              update_entry:
+                value:
+                  time_end: '16:00'
+                  room: '204'
+      responses:
+        '200':
+          description: Schedule entry updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScheduleResponseWrapper'
+        '400':
+          description: Invalid update payload or invalid day
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized access
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden for non-tutor roles
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Schedule entry not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: put_api_schedule_entry_id
+    delete:
+      tags:
+      - Schedule
+      summary: Delete a schedule entry
+      description: Tutor-only endpoint to remove a schedule entry.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: entry_id
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: Schedule entry ID
+      responses:
+        '200':
+          description: Schedule entry deleted successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+              examples:
+                deleted:
+                  value:
+                    message: Schedule entry deleted
+                    data: null
+        '401':
+          description: Unauthorized access
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden for non-tutor roles
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Schedule entry not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Bad request or validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: delete_api_schedule_entry_id
+  /api/students/all:
+    get:
+      tags:
+      - Student Management
+      summary: List all student users
+      description: Returns all students registered in the system. Teacher access required.
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Student list retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudentListResponse'
+              examples:
+                success:
+                  value:
+                    message: Students retrieved successfully
+                    data:
+                    - id: 21
+                      name: Anjali
+                      email: anjali@example.com
+                      phone: '+919812345678'
+                      roll_number: S-2026-01
+                      class_id: 3
+                      class_name: Class 9A
+                      role: student
+                      parent_id: 45
+                      parent_name: Rajesh Kumar
+                      parent_email: rajesh@example.com
+                      parent_phone: '+919876543210'
+        '401':
+          description: Unauthorized access
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Teacher access required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_students_all
+  /api/students/{student_id}:
+    get:
+      tags:
+      - Student Management
+      summary: Get a student record by ID
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: student_id
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: Student ID
+      responses:
+        '200':
+          description: Student details retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudentDetailResponse'
+              examples:
+                success:
+                  value:
+                    message: Student retrieved successfully
+                    data:
+                      id: 21
+                      name: Anjali
+                      email: anjali@example.com
+                      phone: '+919812345678'
+                      roll_number: S-2026-01
+                      class_id: 3
+                      class_name: Class 9A
+                      role: student
+                      parent_id: 45
+                      parent_name: Rajesh Kumar
+                      parent_email: rajesh@example.com
+                      parent_phone: '+919876543210'
+        '400':
+          description: User is not a student
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized access
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Teacher access required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Student not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_students_student_id
+    put:
+      tags:
+      - Student Management
+      summary: Update a student record
+      description: Teacher-only endpoint to update student batch, roll number, contact,
+        or parent assignment.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: student_id
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: Student ID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StudentUpdateRequest'
+            examples:
+              assign_class:
+                value:
+                  class_id: 4
+                  roll_number: S-2026-18
+                  parent_id: 55
+      responses:
+        '200':
+          description: Student updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+              examples:
+                success:
+                  value:
+                    message: Student updated successfully
+                    data: null
+        '400':
+          description: Invalid student update request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized access
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Teacher access required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Student or parent not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: put_api_students_student_id
+  /api/students/parents:
+    get:
+      tags:
+      - Student Management
+      summary: List all parent contacts
+      description: Retrieve parent users registered in the system.
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Parent list retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParentListResponse'
+              examples:
+                success:
+                  value:
+                    message: Parents retrieved successfully
+                    data:
+                    - id: 45
+                      name: Rajesh Kumar
+                      email: rajesh@example.com
+                      phone: '+919876543210'
+        '401':
+          description: Unauthorized access
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Teacher access required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_students_parents
+  /api/tasks/weekly-plan:
+    post:
+      summary: Generate a weekly study plan based on assignments and student preferences
+      tags:
+      - Study Planner
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WeeklyPlanCreateRequest'
+      responses:
+        '201':
+          description: Weekly study plan generated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WeeklyPlanResponse'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Only students can generate weekly plans
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Failed to generate weekly plan
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: post_api_tasks_weekly_plan
+  /api/tasks/latest:
+    get:
+      summary: Retrieve the latest saved weekly study plan for the current student
+      tags:
+      - Study Planner
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Latest weekly plan retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WeeklyPlanResponse'
+        '403':
+          description: Only students can view weekly plans
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No weekly plan found
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_tasks_latest
+components:
+  schemas:
+    AnnouncementCreate:
+      type: object
+      properties:
+        title:
+          type: string
+          description: Announcement title
+          example: Campus Event
+        body:
+          type: string
+          description: Detailed announcement text
+          example: The annual assembly is scheduled for Friday.
+          nullable: true
+        batch_id:
+          type: integer
+          description: Optional batch or class ID for batch-specific announcements
+          nullable: true
+      required:
+      - title
+    AnnouncementResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          description: Announcement identifier
+        title:
+          type: string
+          description: Announcement title
+        body:
+          type: string
+          description: Announcement body text
+        batch_id:
+          type: integer
+          description: Batch ID or null for global announcements
+          nullable: true
+        batch_name:
+          type: string
+          description: Batch or class name
+          nullable: true
+        created_by:
+          type: integer
+          description: User ID of the teacher who created the announcement
+        author_name:
+          type: string
+          description: Author name
+        created_at:
+          type: string
+          format: date-time
+          description: Creation timestamp in UTC
+    AnnouncementListResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          description: Response summary message
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnnouncementResponse'
+      required:
+      - message
+      - data
+    AnnouncementResponseWrapper:
+      type: object
+      properties:
+        message:
+          type: string
+          description: Response summary message
+        data:
+          $ref: '#/components/schemas/AnnouncementResponse'
+      required:
+      - message
+      - data
+    MessageResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          description: Response summary message
+        data:
+          nullable: true
+          description: No additional data
+          type: object
+      required:
+      - message
+      - data
+    ErrorResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          description: Application-specific error code
+      required:
+      - message
+    AssignmentCreateRequest:
+      type: object
+      required:
+      - title
+      - level
+      properties:
+        title:
+          type: string
+        level:
+          type: integer
+          minimum: 1
+          maximum: 5
+        deadline:
+          type: string
+          format: date-time
+        allow_multiple_attempts:
+          type: boolean
+        class_id:
+          type: integer
+    AssignmentResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        level:
+          type: integer
+        deadline:
+          type: string
+          format: date-time
+        allow_multiple_attempts:
+          type: boolean
+        class_id:
+          type: integer
+        class_name:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        attempted:
+          type: boolean
+    QuestionCreateRequest:
+      type: object
+      required:
+      - text
+      properties:
+        text:
+          type: string
+        marks:
+          type: number
+          format: float
+        negative_marks:
+          type: number
+          format: float
+    OptionCreateRequest:
+      type: object
+      required:
+      - option_text
+      - is_correct
+      properties:
+        option_text:
+          type: string
+        is_correct:
+          type: boolean
+    AnswerOptionResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+        option_text:
+          type: string
+    QuestionResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+        text:
+          type: string
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnswerOptionResponse'
+    AssignmentDetail:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        level:
+          type: integer
+        deadline:
+          type: string
+          format: date-time
+        allow_multiple_attempts:
+          type: boolean
+        questions:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuestionResponse'
+        has_attempted:
+          type: boolean
+        previous_score:
+          type: number
+          format: float
+        previous_max_score:
+          type: number
+          format: float
+        previous_percentage:
+          type: number
+          format: float
+    AttemptDetail:
+      type: object
+      properties:
+        id:
+          type: integer
+        student_id:
+          type: integer
+        student_name:
+          type: string
+        student_email:
+          type: string
+        attempt_number:
+          type: integer
+        score:
+          type: number
+          format: float
+        max_score:
+          type: number
+          format: float
+        percentage:
+          type: number
+          format: float
+        attempted_at:
+          type: string
+          format: date-time
+    AttemptsList:
+      type: object
+      properties:
+        attempts:
+          type: array
+          items:
+            $ref: '#/components/schemas/AttemptDetail'
+    PerformanceSummary:
+      type: object
+      properties:
+        total_score:
+          type: number
+          format: float
+        total_attempts:
+          type: integer
+    SubmitAssignmentRequest:
+      type: object
+      required:
+      - assignment_id
+      - answers
+      properties:
+        assignment_id:
+          type: integer
+        answers:
+          type: array
+          items:
+            type: object
+            properties:
+              question_id:
+                type: integer
+              selected_option_id:
+                type: integer
+    SubmitAssignmentResponse:
+      type: object
+      properties:
+        score:
+          type: number
+          format: float
+        max_score:
+          type: number
+          format: float
+        percentage:
+          type: number
+          format: float
+    CreateSessionRequest:
+      type: object
+      required:
+      - class_id
+      properties:
+        class_id:
+          type: integer
+    CreateSessionResponse:
+      type: object
+      properties:
+        message:
+          type: string
+        session_id:
+          type: integer
+        otp:
+          type: integer
+        expiry_time:
+          type: string
+          format: date-time
+    MarkAttendanceRequest:
+      type: object
+      required:
+      - otp
+      - class_id
+      properties:
+        otp:
+          type: integer
+          minimum: 100000
+          maximum: 999999
+        class_id:
+          type: integer
+    AttendanceRecord:
+      type: object
+      properties:
+        student_id:
+          type: integer
+        student_name:
+          type: string
+        status:
+          type: string
+          enum:
+          - present
+          - absent
+    AttendanceListResponse:
+      type: object
+      properties:
+        session_id:
+          type: integer
+        attendance:
+          type: array
+          items:
+            $ref: '#/components/schemas/AttendanceRecord'
+    CloseSessionResponse:
+      type: object
+      properties:
+        message:
+          type: string
+        present_count:
+          type: integer
+        absent_count:
+          type: integer
+    AttendanceStatsResponse:
+      type: object
+      properties:
+        average_attendance_percent:
+          type: integer
+        total_sessions:
+          type: integer
+    TodayScheduleItem:
+      type: object
+      properties:
+        id:
+          type: integer
+        subject:
+          type: string
+        batch:
+          type: string
+        time_start:
+          type: string
+        time_end:
+          type: string
+        teacher:
+          type: string
+        room:
+          type: string
+        class_id:
+          type: integer
+    ActiveSession:
+      type: object
+      properties:
+        session_id:
+          type: integer
+        otp:
+          type: integer
+        expiry_time:
+          type: string
+          format: date-time
+        class_id:
+          type: integer
+        class_name:
+          type: string
+        start_time:
+          type: string
+          format: date-time
+    CalendarDay:
+      type: object
+      properties:
+        date:
+          type: string
+          format: date
+        has_session:
+          type: boolean
+        session_id:
+          type: integer
+        total_students:
+          type: integer
+        present_count:
+          type: integer
+    TeacherCalendarResponse:
+      type: object
+      properties:
+        class_id:
+          type: integer
+        class_name:
+          type: string
+        month:
+          type: integer
+        year:
+          type: integer
+        total_enrolled:
+          type: integer
+        days:
+          type: array
+          items:
+            $ref: '#/components/schemas/CalendarDay'
+    StudentCalendarDay:
+      type: object
+      properties:
+        date:
+          type: string
+          format: date
+        status:
+          type: string
+          enum:
+          - present
+          - absent
+          - no_session
+    StudentCalendarSummary:
+      type: object
+      properties:
+        total_sessions:
+          type: integer
+        present:
+          type: integer
+        absent:
+          type: integer
+        percentage:
+          type: integer
+    StudentCalendarResponse:
+      type: object
+      properties:
+        class_id:
+          type: integer
+        class_name:
+          type: string
+        month:
+          type: integer
+        year:
+          type: integer
+        days:
+          type: array
+          items:
+            $ref: '#/components/schemas/StudentCalendarDay'
+        summary:
+          $ref: '#/components/schemas/StudentCalendarSummary'
+    ChildAttendanceCalendar:
+      type: object
+      properties:
+        student_id:
+          type: integer
+        student_name:
+          type: string
+        class_name:
+          type: string
+        days:
+          type: array
+          items:
+            $ref: '#/components/schemas/StudentCalendarDay'
+        summary:
+          $ref: '#/components/schemas/StudentCalendarSummary'
+    LoginRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          description: Registered user email address
+        password:
+          type: string
+          description: User password
+      required:
+      - email
+      - password
+    RegisterRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          description: Full name of the user
+          example: Mira Sharma
+        email:
+          type: string
+          format: email
+          description: Email address for login
+          example: mira@example.com
+        password:
+          type: string
+          description: Secure password with minimum length 6
+          example: StrongPass123
+        role:
+          type: string
+          description: User role, must be either student or parent
+          enum:
+          - student
+          - parent
+        phone:
+          type: string
+          description: Contact phone number
+          example: '+919876543210'
+      required:
+      - name
+      - email
+      - password
+      - role
+      - phone
+    AuthData:
+      type: object
+      properties:
+        token:
+          type: string
+          description: JWT bearer token
+        email:
+          type: string
+          format: email
+          description: Authenticated user email
+        role:
+          type: string
+          description: Authenticated user role
+        id:
+          type: integer
+          description: User identifier
+        name:
+          type: string
+          description: User full name
+    AuthResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          description: Response summary
+        data:
+          $ref: '#/components/schemas/AuthData'
+      required:
+      - message
+      - data
+    CoachingCreateRequest:
+      type: object
+      required:
+      - class_name
+      properties:
+        class_name:
+          type: string
+        session_link:
+          type: string
+          format: uri
+        scheduled_datetime:
+          type: string
+          format: date-time
+    CoachingResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+        class_name:
+          type: string
+        session_link:
+          type: string
+          format: uri
+        scheduled_datetime:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+    CoachingListResponse:
+      type: object
+      properties:
+        sessions:
+          type: array
+          items:
+            $ref: '#/components/schemas/CoachingResponse'
+    BatchStat:
+      type: object
+      properties:
+        id:
+          type: integer
+        class_name:
+          type: string
+        student_count:
+          type: integer
+    DoubtCreateRequest:
+      type: object
+      required:
+      - question_text
+      properties:
+        question_text:
+          type: string
+          minLength: 1
+          maxLength: 2000
+    DoubtReplyRequest:
+      type: object
+      required:
+      - tutor_reply
+      properties:
+        tutor_reply:
+          type: string
+          minLength: 1
+          maxLength: 2000
+    DoubtResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+        question_text:
+          type: string
+        tutor_reply:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum:
+          - pending
+          - resolved
+        student_id:
+          type: integer
+        tutor_id:
+          type: integer
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        replied_at:
+          type: string
+          format: date-time
+          nullable: true
+    PendingDoubtListResponse:
+      type: object
+      properties:
+        pending_doubts:
+          type: array
+          items:
+            $ref: '#/components/schemas/DoubtResponse'
+    MyDoubtListResponse:
+      type: object
+      properties:
+        my_doubts:
+          type: array
+          items:
+            $ref: '#/components/schemas/DoubtResponse'
+    CreateExperimentRequest:
+      type: object
+      required:
+      - title
+      - description
+      - difficulty_level
+      - simulation_config
+      properties:
+        title:
+          type: string
+        description:
+          type: string
+        difficulty_level:
+          type: integer
+          minimum: 1
+          maximum: 5
+        simulation_config:
+          type: object
+    CreateExperimentResponse:
+      type: object
+      properties:
+        message:
+          type: string
+        id:
+          type: integer
+    ExperimentListItem:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        description:
+          type: string
+        difficulty_level:
+          type: integer
+    ExperimentCollection:
+      type: object
+      properties:
+        experiments:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExperimentListItem'
+    StartExperimentRequest:
+      type: object
+      required:
+      - mode
+      properties:
+        mode:
+          type: string
+          enum:
+          - demo
+          - practice
+          - exam
+    ExperimentAttemptResponse:
+      type: object
+      properties:
+        attempt_id:
+          type: integer
+    MixChemicalsRequest:
+      type: object
+      required:
+      - chemical_ids
+      properties:
+        chemical_ids:
+          type: array
+          items:
+            type: integer
+    MixResponse:
+      type: object
+      properties:
+        result:
+          type: object
+        marks_awarded:
+          type: integer
+        penalty:
+          type: integer
+    ExperimentSubmitResponse:
+      type: object
+      properties:
+        final_score:
+          type: number
+          format: float
+          nullable: true
+    ChemicalItem:
+      type: object
+      properties:
+        id:
+          type: integer
+        slug:
+          type: string
+        name:
+          type: string
+        chemical_type:
+          type: string
+        color:
+          type: string
+        hex_color:
+          type: string
+        formula:
+          type: string
+        state:
+          type: string
+        ph_value:
+          type: number
+          format: float
+    ChemicalList:
+      type: object
+      properties:
+        chemicals:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChemicalItem'
+    CreateChemicalRequest:
+      type: object
+      required:
+      - slug
+      - name
+      - chemical_type
+      - formula
+      properties:
+        slug:
+          type: string
+        name:
+          type: string
+        chemical_type:
+          type: string
+          enum:
+          - acid
+          - base
+          - metal
+          - salt
+          - indicator
+          - neutral
+        color:
+          type: string
+        hex_color:
+          type: string
+        formula:
+          type: string
+        state:
+          type: string
+          enum:
+          - liquid
+          - solid
+        ph_value:
+          type: number
+          format: float
+    ReactionItem:
+      type: object
+      properties:
+        id:
+          type: integer
+        reactant_slugs:
+          type: string
+        equation:
+          type: string
+        description:
+          type: string
+        result_color:
+          type: string
+        result_hex:
+          type: string
+        bubbles:
+          type: boolean
+        precipitate:
+          type: string
+        heat:
+          type: integer
+        ph_change:
+          type: number
+          format: float
+        consumes_solids:
+          type: boolean
+        safety_warning:
+          type: string
+    ReactionList:
+      type: object
+      properties:
+        reactions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReactionItem'
+    CreateReactionRequest:
+      type: object
+      required:
+      - reactant_slugs
+      - description
+      properties:
+        reactant_slugs:
+          type: array
+          items:
+            type: string
+        equation:
+          type: string
+        description:
+          type: string
+        result_color:
+          type: string
+        result_hex:
+          type: string
+        bubbles:
+          type: boolean
+        precipitate:
+          type: string
+          enum:
+          - white
+          - brown
+          - blue
+          - green
+          - yellow
+        heat:
+          type: integer
+        ph_change:
+          type: number
+          format: float
+        consumes_solids:
+          type: boolean
+        safety_warning:
+          type: string
+    StudentItem:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        email:
+          type: string
+    CreateFeeRequest:
+      type: object
+      required:
+      - student_id
+      - total_amount
+      properties:
+        student_id:
+          type: integer
+        total_amount:
+          type: number
+          format: float
+          minimum: 0.01
+        due_date:
+          type: string
+          format: date-time
+    CreateFeeResponse:
+      type: object
+      properties:
+        message:
+          type: string
+        fee_id:
+          type: integer
+    RecordPaymentRequest:
+      type: object
+      required:
+      - amount
+      properties:
+        amount:
+          type: number
+          format: float
+          minimum: 0.01
+    RecordPaymentResponse:
+      type: object
+      properties:
+        message:
+          type: string
+        total_paid:
+          type: number
+          format: float
+        remaining_amount:
+          type: number
+          format: float
+        status:
+          type: string
+          enum:
+          - paid
+          - partial
+          - unpaid
+    FeeSummary:
+      type: object
+      properties:
+        fee_id:
+          type: integer
+        student_id:
+          type: integer
+        student_name:
+          type: string
+        total_amount:
+          type: number
+          format: float
+        paid_amount:
+          type: number
+          format: float
+        remaining_amount:
+          type: number
+          format: float
+        status:
+          type: string
+          enum:
+          - paid
+          - partial
+          - unpaid
+        due_date:
+          type: string
+          format: date-time
+        is_overdue:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        last_payment_date:
+          type: string
+          format: date-time
+    Payment:
+      type: object
+      properties:
+        payment_id:
+          type: integer
+        amount:
+          type: number
+          format: float
+        paid_at:
+          type: string
+          format: date-time
+        recorded_by:
+          type: integer
+    FeeDetail:
+      allOf:
+      - $ref: '#/components/schemas/FeeSummary'
+      - type: object
+        properties:
+          payments:
+            type: array
+            items:
+              $ref: '#/components/schemas/Payment'
+    FinancialSummary:
+      type: object
+      properties:
+        total_assigned:
+          type: number
+          format: float
+        total_collected:
+          type: number
+          format: float
+        total_outstanding:
+          type: number
+          format: float
+        paid_records:
+          type: integer
+        partial_records:
+          type: integer
+        unpaid_records:
+          type: integer
+    NotesUpdateResponse:
+      type: object
+      properties:
+        message:
+          type: string
+        notes:
+          type: string
+    CreateAvailabilityRequest:
+      type: object
+      required:
+      - available_from
+      - available_to
+      properties:
+        available_from:
+          type: string
+          format: date-time
+        available_to:
+          type: string
+          format: date-time
+    AvailabilitySlot:
+      type: object
+      properties:
+        id:
+          type: integer
+        tutor_id:
+          type: integer
+        tutor_name:
+          type: string
+        available_from:
+          type: string
+          format: date-time
+        available_to:
+          type: string
+          format: date-time
+    AvailabilityListResponse:
+      type: object
+      properties:
+        available_slots:
+          type: array
+          items:
+            $ref: '#/components/schemas/AvailabilitySlot'
+    BookMeetingRequest:
+      type: object
+      required:
+      - slot_id
+      - meeting_name
+      properties:
+        slot_id:
+          type: integer
+        meeting_name:
+          type: string
+        meeting_link:
+          type: string
+    CreateMeetingRequest:
+      type: object
+      required:
+      - meeting_name
+      - scheduled_at
+      - participant_id
+      properties:
+        meeting_name:
+          type: string
+        scheduled_at:
+          type: string
+          format: date-time
+        participant_id:
+          type: integer
+        meeting_link:
+          type: string
+        duration_minutes:
+          type: integer
+    MeetingItem:
+      type: object
+      properties:
+        id:
+          type: integer
+        meeting_name:
+          type: string
+        scheduled_at:
+          type: string
+          format: date-time
+        duration_minutes:
+          type: integer
+        status:
+          type: string
+          enum:
+          - scheduled
+          - completed
+          - cancelled
+        meeting_link:
+          type: string
+        notes:
+          type: string
+        organizer_name:
+          type: string
+        participant_name:
+          type: string
+        counterpart_name:
+          type: string
+    MeetingListResponse:
+      type: object
+      properties:
+        meetings:
+          type: array
+          items:
+            $ref: '#/components/schemas/MeetingItem'
+    UploadModelRequest:
+      type: object
+      required:
+      - name
+      properties:
+        name:
+          type: string
+        molecule_name:
+          type: string
+        model_type:
+          type: string
+        file_url:
+          type: string
+          format: uri
+        description:
+          type: string
+        formula:
+          type: string
+        atoms_data:
+          type: array
+          items:
+            type: object
+            properties:
+              elem:
+                type: string
+              pos:
+                type: array
+                items:
+                  type: number
+        bonds_data:
+          type: array
+          items:
+            type: array
+            items:
+              type: integer
+    UploadModelResponse:
+      type: object
+      properties:
+        message:
+          type: string
+        id:
+          type: integer
+    Atom:
+      type: object
+      properties:
+        elem:
+          type: string
+        pos:
+          type: array
+          items:
+            type: number
+    Model3D:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        molecule_name:
+          type: string
+        model_type:
+          type: string
+        file_url:
+          type: string
+          format: uri
+        description:
+          type: string
+        formula:
+          type: string
+        atoms_data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Atom'
+        bonds_data:
+          type: array
+          items:
+            type: array
+            items:
+              type: integer
+    ModelCollection:
+      type: object
+      properties:
+        models:
+          type: array
+          items:
+            $ref: '#/components/schemas/Model3D'
+    PerformanceResponse:
+      type: object
+      properties:
+        student_id:
+          type: integer
+        student_name:
+          type: string
+          nullable: true
+        class_name:
+          type: string
+          nullable: true
+        total_assignment_score:
+          type: number
+          format: float
+          minimum: 0
+        total_assignment_max_score:
+          type: number
+          format: float
+          minimum: 0
+        assignment_average:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 100
+        total_experiment_score:
+          type: number
+          format: float
+          minimum: 0
+        total_experiment_max_score:
+          type: number
+          format: float
+          minimum: 0
+        experiment_average:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 100
+        overall_average:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 100
+        last_updated:
+          type: string
+          format: date-time
+          nullable: true
+    PerformanceListResponse:
+      type: object
+      properties:
+        performances:
+          type: array
+          items:
+            $ref: '#/components/schemas/PerformanceResponse'
+    ScheduleCreate:
+      type: object
+      properties:
+        day:
+          type: string
+          description: Day of the week for the schedule entry
+          enum:
+          - Monday
+          - Tuesday
+          - Wednesday
+          - Thursday
+          - Friday
+          - Saturday
+        time_start:
+          type: string
+          description: Start time in HH:MM format
+          example: 09:00
+        time_end:
+          type: string
+          description: Optional end time in HH:MM format
+          example: '10:00'
+          nullable: true
+        subject:
+          type: string
+          description: Subject name
+          example: Mathematics
+        batch:
+          type: string
+          description: Batch or class name for this schedule entry
+          example: Class 9A
+          nullable: true
+        teacher:
+          type: string
+          description: Teacher name
+          example: Ms. Iyer
+          nullable: true
+        room:
+          type: string
+          description: Classroom or physical room
+          example: '101'
+          nullable: true
+        meeting_link:
+          type: string
+          description: Optional virtual meeting URL
+          example: https://meet.example.com/abc123
+          nullable: true
+      required:
+      - day
+      - time_start
+      - subject
+    ScheduleUpdate:
+      type: object
+      properties:
+        day:
+          type: string
+          description: Updated day of week
+          enum:
+          - Monday
+          - Tuesday
+          - Wednesday
+          - Thursday
+          - Friday
+          - Saturday
+        time_start:
+          type: string
+          description: Updated start time in HH:MM format
+        time_end:
+          type: string
+          description: Updated end time in HH:MM format
+          nullable: true
+        subject:
+          type: string
+          description: Updated subject name
+        batch:
+          type: string
+          description: Updated batch or class name
+          nullable: true
+        teacher:
+          type: string
+          description: Updated teacher name
+          nullable: true
+        room:
+          type: string
+          description: Updated classroom or location
+          nullable: true
+        meeting_link:
+          type: string
+          description: Updated meeting URL
+          nullable: true
+    ScheduleResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          description: Schedule entry identifier
+        day:
+          type: string
+          description: Scheduled day of week
+        time_start:
+          type: string
+          description: Start time
+        time_end:
+          type: string
+          description: End time
+          nullable: true
+        subject:
+          type: string
+          description: Scheduled subject
+        batch:
+          type: string
+          description: Batch or class name
+          nullable: true
+        teacher:
+          type: string
+          description: Teacher name
+          nullable: true
+        room:
+          type: string
+          description: Classroom or meeting room
+          nullable: true
+        meeting_link:
+          type: string
+          description: Virtual meeting link
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          description: Creation timestamp in UTC
+    ScheduleListResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          description: Response summary message
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScheduleResponse'
+      required:
+      - message
+      - data
+    ScheduleResponseWrapper:
+      type: object
+      properties:
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/ScheduleResponse'
+      required:
+      - message
+      - data
+    StudentSummary:
+      type: object
+      properties:
+        id:
+          type: integer
+          description: Student user identifier
+        name:
+          type: string
+          description: Full student name
+        email:
+          type: string
+          format: email
+          description: Student email address
+        phone:
+          type: string
+          description: Student contact number
+        roll_number:
+          type: string
+          description: Student roll number
+          nullable: true
+        class_id:
+          type: integer
+          description: Assigned class identifier
+          nullable: true
+        class_name:
+          type: string
+          description: Assigned class name
+          nullable: true
+        role:
+          type: string
+          description: Role name, should be student
+        parent_id:
+          type: integer
+          description: Parent user identifier
+          nullable: true
+        parent_name:
+          type: string
+          description: Parent full name
+          nullable: true
+        parent_email:
+          type: string
+          format: email
+          description: Parent email address
+          nullable: true
+        parent_phone:
+          type: string
+          description: Parent contact number
+          nullable: true
+    StudentDetailResponse:
+      type: object
+      properties:
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/StudentSummary'
+      required:
+      - message
+      - data
+    StudentListResponse:
+      type: object
+      properties:
+        message:
+          type: string
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/StudentSummary'
+      required:
+      - message
+      - data
+    ParentSummary:
+      type: object
+      properties:
+        id:
+          type: integer
+          description: Parent identifier
+        name:
+          type: string
+          description: Parent full name
+        email:
+          type: string
+          format: email
+          description: Parent email address
+        phone:
+          type: string
+          description: Parent contact number
+    ParentListResponse:
+      type: object
+      properties:
+        message:
+          type: string
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/ParentSummary'
+      required:
+      - message
+      - data
+    StudentUpdateRequest:
+      type: object
+      properties:
+        class_id:
+          type: integer
+          description: New class assignment for the student
+          nullable: true
+        roll_number:
+          type: string
+          description: New roll number
+          nullable: true
+        phone:
+          type: string
+          description: Updated phone number
+          nullable: true
+        name:
+          type: string
+          description: Updated student name
+          nullable: true
+        parent_id:
+          type: integer
+          description: Parent user ID to assign to the student
+          nullable: true
+    AssignmentInput:
+      type: object
+      required:
+      - title
+      - deadline
+      properties:
+        title:
+          type: string
+        deadline:
+          type: string
+          format: date
+    WeeklyPlanCreateRequest:
+      type: object
+      properties:
+        week_start:
+          type: string
+          format: date
+        preferences:
+          type: string
+        performance_summary:
+          type: string
+        issues:
+          type: string
+        subject_priorities:
+          type: object
+          additionalProperties:
+            type: integer
+        daily_available_hours:
+          type: object
+          additionalProperties:
+            type: number
+            format: float
+            minimum: 0.0
+            maximum: 24.0
+        assignments:
+          type: array
+          items:
+            $ref: '#/components/schemas/AssignmentInput'
+    WeeklyPlanResponse:
+      type: object
+      properties:
+        task_id:
+          type: integer
+        student_id:
+          type: integer
+        week_start:
+          type: string
+          format: date
+        week_end:
+          type: string
+          format: date
+        weekly_plan:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+        raw_text:
+          type: string
+          nullable: true
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+tags:
+- name: Announcement
+  description: Announcement management endpoints
+- name: Assignments
+  description: Assignment and assessment endpoints
+- name: Attendance
+  description: Attendance management endpoints
+- name: Auth
+  description: Authentication and authorization endpoints
+- name: Coaching
+  description: Coaching session endpoints
+- name: Doubts
+  description: Doubt clearing endpoints
+- name: Virtual Lab
+  description: Virtual lab simulation endpoints
+- name: Fees
+  description: Fee management endpoints
+- name: Meetings
+  description: Meeting and communication endpoints
+- name: 3D Visualization
+  description: 3D model visualization endpoints
+- name: Performance
+  description: Performance dashboard endpoints
+- name: Schedule
+  description: Weekly schedule management endpoints
+- name: Student Management
+  description: Endpoints for managing student records and parent assignments
+- name: Study Planner
+  description: Weekly study planner endpoints

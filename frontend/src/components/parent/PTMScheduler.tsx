@@ -60,14 +60,17 @@ export default function PTMScheduler() {
       weekday: "long",
       day: "numeric",
       month: "long",
+      timeZone: "Asia/Kolkata",
     });
     const fromTime = from.toLocaleTimeString("en-IN", {
       hour: "2-digit",
       minute: "2-digit",
+      timeZone: "Asia/Kolkata",
     });
     const toTime = to.toLocaleTimeString("en-IN", {
       hour: "2-digit",
       minute: "2-digit",
+      timeZone: "Asia/Kolkata",
     });
     return { dateLabel, fromTime, toTime };
   };
@@ -86,7 +89,6 @@ export default function PTMScheduler() {
         body: JSON.stringify({
           slot_id: selectedSlot.id,
           meeting_name: reason.trim() || "Parent-Teacher Meeting",
-          meeting_link: "",
         }),
       });
       if (!res.ok) {

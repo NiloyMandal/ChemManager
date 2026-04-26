@@ -1,0 +1,279 @@
+openapi: 3.0.3
+info:
+  title: 3D Visualization Primary User Story 4
+  version: 1.0.0
+  description: "User Story: As a tutor, I want to use 3D animated visualizations during\
+    \ lectures,\nso that I can clearly explain complex chemical structures and abstract\
+    \ concepts.\n\nThis YAML documents the backend 3D model visualization feature\
+    \ implemented by:\n  - backend/api/model3d.py\n  - backend/models/model3d.py\n\
+    \  - backend/schemas/model3d_schema.py\n"
+servers:
+- url: http://localhost:5000
+  description: Local development server
+paths:
+  /api/models:
+    post:
+      summary: Upload a 3D molecular model for visualization
+      tags:
+      - 3D Visualization
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UploadModelRequest'
+      responses:
+        '201':
+          description: 3D model uploaded successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadModelResponse'
+        '403':
+          description: Unauthorized - only teachers may upload models
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Bad request or validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: post_api_models
+  /api/models/all:
+    get:
+      summary: Retrieve all 3D molecular models
+      tags:
+      - 3D Visualization
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: List of 3D models retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelCollection'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden - insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_models_all
+  /api/models/{model_id}:
+    get:
+      summary: Retrieve a specific 3D model by ID
+      tags:
+      - 3D Visualization
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: model_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: 3D model retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Model3D'
+        '404':
+          description: Model not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden - insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Bad request or validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_api_models_model_id
+    delete:
+      summary: Delete a 3D model from the system
+      tags:
+      - 3D Visualization
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: model_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: 3D model deleted successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '403':
+          description: Unauthorized - only teachers may delete models
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Model not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Bad request or validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: delete_api_models_model_id
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    UploadModelRequest:
+      type: object
+      required:
+      - name
+      properties:
+        name:
+          type: string
+        molecule_name:
+          type: string
+        model_type:
+          type: string
+        file_url:
+          type: string
+          format: uri
+        description:
+          type: string
+        formula:
+          type: string
+        atoms_data:
+          type: array
+          items:
+            type: object
+            properties:
+              elem:
+                type: string
+              pos:
+                type: array
+                items:
+                  type: number
+        bonds_data:
+          type: array
+          items:
+            type: array
+            items:
+              type: integer
+    UploadModelResponse:
+      type: object
+      properties:
+        message:
+          type: string
+        id:
+          type: integer
+    Atom:
+      type: object
+      properties:
+        elem:
+          type: string
+        pos:
+          type: array
+          items:
+            type: number
+    Model3D:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        molecule_name:
+          type: string
+        model_type:
+          type: string
+        file_url:
+          type: string
+          format: uri
+        description:
+          type: string
+        formula:
+          type: string
+        atoms_data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Atom'
+        bonds_data:
+          type: array
+          items:
+            type: array
+            items:
+              type: integer
+    ModelCollection:
+      type: object
+      properties:
+        models:
+          type: array
+          items:
+            $ref: '#/components/schemas/Model3D'
+    MessageResponse:
+      type: object
+      properties:
+        message:
+          type: string
+    ErrorResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          description: Error message
+          type: string
+          description: Application-specific error code
+      required:
+      - message
+tags:
+- name: 3D Visualization
+  description: 3D model visualization endpoints
