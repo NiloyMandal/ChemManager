@@ -267,6 +267,7 @@ export default function StudentFeePage() {
                       year: "numeric",
                       month: "short",
                       day: "numeric",
+                      timeZone: "Asia/Kolkata",
                     })
                   : "No strict due date";
                 return (

@@ -33,7 +33,7 @@ const DAYS = [
 ];
 
 function getTodayDay() {
-  return new Date().toLocaleDateString("en-US", { weekday: "long" });
+  return new Date().toLocaleDateString("en-IN", { weekday: "long", timeZone: "Asia/Kolkata" });
 }
 
 export default function StudentCoachingPage() {

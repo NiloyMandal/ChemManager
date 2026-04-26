@@ -1,4 +1,5 @@
 from marshmallow import Schema, fields, validate, validates_schema, ValidationError
+from .datetime_schema import DateTimeField
 
 
 VALID_DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
@@ -36,4 +37,4 @@ class WeeklyScheduleResponseSchema(Schema):
     teacher = fields.String()
     room = fields.String()
     meeting_link = fields.String()
-    created_at = fields.DateTime()
+    created_at = DateTimeField()

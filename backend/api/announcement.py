@@ -162,7 +162,10 @@ class AnnouncementListAPI(Resource):
         db.session.add(ann)
         db.session.commit()
 
-        send_announcement_emails.delay(ann.id)
+        try:
+            send_announcement_emails.delay(ann.id)
+        except Exception:
+            pass
         return _serialize(ann), 201
 
 

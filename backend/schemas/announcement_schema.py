@@ -1,4 +1,5 @@
 from marshmallow import Schema, fields, validate
+from .datetime_schema import DateTimeField
 
 
 class AnnouncementCreateSchema(Schema):
@@ -17,4 +18,4 @@ class AnnouncementResponseSchema(Schema):
     batch_name = fields.String(allow_none=True)
     created_by = fields.Integer()
     author_name = fields.String()
-    created_at = fields.DateTime()
+    created_at = DateTimeField()

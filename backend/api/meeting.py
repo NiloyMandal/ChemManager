@@ -305,7 +305,10 @@ class CreateMeetingAPI(Resource):
         db.session.add(meeting)
         db.session.commit()
 
-        send_meeting_notification_email.delay(meeting.id)
+        try:
+            send_meeting_notification_email.delay(meeting.id)
+        except Exception:
+            pass
         return {"message": "Meeting created successfully"}, 201
 
 

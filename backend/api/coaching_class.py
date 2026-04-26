@@ -85,7 +85,10 @@ class CreateCoachingClassAPI(Resource):
         db.session.add(session)
         db.session.commit()
 
-        send_class_schedule_email.delay(session.id)
+        try:
+            send_class_schedule_email.delay(session.id)
+        except Exception:
+            pass
         return session, 201
 
 

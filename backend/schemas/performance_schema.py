@@ -1,4 +1,5 @@
 from marshmallow import Schema, fields, validate
+from .datetime_schema import DateTimeField
 
 class PerformanceResponseSchema(Schema):
 
@@ -18,7 +19,7 @@ class PerformanceResponseSchema(Schema):
 
     overall_average = fields.Float(validate=validate.Range(min=0, max=100))
 
-    last_updated = fields.DateTime()
+    last_updated = DateTimeField()
 
     def get_student_name(self, obj):
         # obj = Performance instance

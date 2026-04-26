@@ -136,6 +136,8 @@ pip install -r req.txt
 cat > .env << 'EOF'
 SECRET_KEY=dev-secret-key
 JWT_SECRET_KEY=jwt-dev-secret
+TZ=Asia/Kolkata
+TIMEZONE=Asia/Kolkata
 AIPIPE_TOKEN=your_aipipe_token_here
 GENAI_MODEL=gemini-2.0-flash
 EOF
@@ -318,17 +320,19 @@ Student fills form (subjects, priorities, available hours, weak areas)
 
 ### Backend (`backend/.env`)
 
-| Variable                | Description                      | Default                    |
-| ----------------------- | -------------------------------- | -------------------------- |
-| `SECRET_KEY`            | Flask secret key                 | `dev-secret-key`           |
-| `JWT_SECRET_KEY`        | JWT signing key                  | `jwt-dev-secret`           |
-| `DATABASE_URL`          | Database URI                     | `sqlite:///app.db`         |
-| `AIPIPE_TOKEN`          | AI Pipe proxy token (for Gemini) | _(required for AI)_        |
-| `GENAI_MODEL`           | Gemini model name                | `gemini-2.0-flash`         |
-| `CELERY_BROKER_URL`     | Celery broker URL (optional)     | `redis://localhost:6379/0` |
-| `CELERY_RESULT_BACKEND` | Celery result backend (optional) | `redis://localhost:6379/0` |
-| `REDIS_HOST`            | Redis host (optional)            | `localhost`                |
-| `REDIS_PORT`            | Redis port (optional)            | `6379`                     |
+| Variable                | Description                       | Default                    |
+| ----------------------- | --------------------------------- | -------------------------- |
+| `SECRET_KEY`            | Flask secret key                  | `dev-secret-key`           |
+| `JWT_SECRET_KEY`        | JWT signing key                   | `jwt-dev-secret`           |
+| `DATABASE_URL`          | Database URI                      | `sqlite:///app.db`         |
+| `AIPIPE_TOKEN`          | AI Pipe proxy token (for Gemini)  | _(required for AI)_        |
+| `GENAI_MODEL`           | Gemini model name                 | `gemini-2.0-flash`         |
+| `TZ`                    | Preferred system/runtime timezone | `Asia/Kolkata`             |
+| `TIMEZONE`              | App-level timezone fallback       | `Asia/Kolkata`             |
+| `CELERY_BROKER_URL`     | Celery broker URL (optional)      | `redis://localhost:6379/0` |
+| `CELERY_RESULT_BACKEND` | Celery result backend (optional)  | `redis://localhost:6379/0` |
+| `REDIS_HOST`            | Redis host (optional)             | `localhost`                |
+| `REDIS_PORT`            | Redis port (optional)             | `6379`                     |
 
 ### Frontend (`frontend/.env.local`)
 

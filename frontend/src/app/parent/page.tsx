@@ -338,7 +338,7 @@ function OverviewTab({
                 <div className="flex flex-wrap gap-2">
                   {sessionDays.map((d) => {
                     const day = new Date(d.date).getDate();
-                    const monthShort = new Date(d.date).toLocaleString("en", { month: "short" });
+                    const monthShort = new Date(d.date).toLocaleString("en-IN", { month: "short", timeZone: "Asia/Kolkata" });
                     return (
                       <div
                         key={d.date}
@@ -488,6 +488,7 @@ function FeesTab({ fees, loading }: { fees: FeeRecord[]; loading: boolean }) {
                         year: "numeric",
                         month: "short",
                         day: "numeric",
+                        timeZone: "Asia/Kolkata",
                       })
                     : "—"}
                 </td>
@@ -571,6 +572,7 @@ function NoticesTab({ fees, announcements }: { fees: FeeRecord[]; announcements:
                   month: "short",
                   hour: "2-digit",
                   minute: "2-digit",
+                  timeZone: "Asia/Kolkata",
                 })}
               </p>
             </div>
