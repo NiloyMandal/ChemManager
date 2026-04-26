@@ -19,9 +19,12 @@ __pycache__/
 
 # ========== Environment Variables ==========
 .env
+.env.*
 .env.local
 .env.*.local
 .env.production.local
+!.env.sample
+!.env.example
 
 # ========== AI Context ==========
 CLAUDE.md
