@@ -269,7 +269,6 @@ export default function StudentFeePage() {
                       day: "numeric",
                       timeZone: "Asia/Kolkata",
                     })
-                    })
                   : "No strict due date";
                 return (
                   <tr key={f.fee_id} className="hover:bg-slate-50/50">
