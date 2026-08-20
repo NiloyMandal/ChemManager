@@ -79,10 +79,15 @@ out/
 *.db
 *.sqlite
 *.sqlite3
+*.db-wal
+*.db-shm
 
 # ========== Flask ==========
 instance/
 .webassets-cache
+
+# ========== Celery ==========
+celerybeat-schedule*
 
 # ========== OS Files ==========
 Thumbs.db
