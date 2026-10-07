@@ -28,7 +28,7 @@ npm run lint                         # ESLint
 - **Backend:** Flask 3.1, Flask-RESTX 1.3, Flask-JWT-Extended 4.7, SQLAlchemy 2.0, Marshmallow 4.2
 - **Frontend:** Next.js 14, React 18, TypeScript, Tailwind CSS, NextAuth v5-beta.30
 - **Database:** SQLite (dev) / PostgreSQL (prod)
-- **AI:** Google Gemini via AI Pipe proxy (`aipipe.org`), model `gemini-2.0-flash`
+- **AI:** OpenAI-compatible API via AI Pipe proxy (`aipipe.org`), model `gpt-5-nano`; Gemini is optional
 - **3D:** Three.js, React Three Fiber, React Three Drei
 - **Testing:** Pytest (backend), Vitest + Testing Library (frontend)
 
@@ -219,13 +219,16 @@ All in `backend/models/`, imported via `__init__.py`:
 
 **Backend** (`.env` — gitignored):
 
-| Variable         | Required        | Default            |
-| ---------------- | --------------- | ------------------ |
-| `SECRET_KEY`     | No              | `dev-secret-key`   |
-| `JWT_SECRET_KEY` | No              | `jwt-dev-secret`   |
-| `DATABASE_URL`   | No              | `sqlite:///app.db` |
-| `AIPIPE_TOKEN`   | For AI features | —                  |
-| `GENAI_MODEL`    | No              | `gemini-2.0-flash` |
+| Variable          | Required        | Default                        |
+| ----------------- | --------------- | ------------------------------ |
+| `SECRET_KEY`      | No              | `dev-secret-key`               |
+| `JWT_SECRET_KEY`  | No              | `jwt-dev-secret`               |
+| `DATABASE_URL`    | No              | `sqlite:///app.db`             |
+| `AIPIPE_TOKEN`    | For AI features | —                              |
+| `GENAI_PROVIDER`  | No              | `openai`                       |
+| `OPENAI_BASE_URL` | No              | `https://aipipe.org/openai/v1` |
+| `OPENAI_MODEL`    | No              | `gpt-5-nano`                   |
+| `GENAI_MODEL`     | No              | `gemini-3.8-flash`             |
 
 **Frontend** (`.env.local` — gitignored):
 
@@ -247,7 +250,8 @@ All in `backend/models/`, imported via `__init__.py`:
 
 `services/genai_service.py` → `generate_weekly_plan(payload)`:
 
-- Calls `https://aipipe.org/geminiv1beta/models/{model}:generateContent`
+- Defaults to `https://aipipe.org/openai/v1/chat/completions` with model `gpt-5-nano`
+- Optional Gemini mode: set `GENAI_PROVIDER=gemini`; model defaults to `gemini-3.8-flash`
 - Auth: `Authorization: Bearer {AIPIPE_TOKEN}` header
 - Must include `User-Agent: ChemMastery/1.0` (Cloudflare blocks default Python UA)
 - Parses JSON from LLM response (handles code fences, raw JSON, nested text)

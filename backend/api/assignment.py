@@ -3,7 +3,11 @@ from flask_restx import Namespace, Resource, fields
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 from werkzeug.exceptions import HTTPException
 from marshmallow import ValidationError
-from services.genai_service import GeminiRateLimitError, generate_assignment_content
+from services.genai_service import (
+    GeminiRateLimitError,
+    GenAIAuthenticationError,
+    generate_assignment_content,
+)
 from services.guardrails import GuardrailError, check_content_safety, check_topic_domain, validate_question_output
 
 import logging
@@ -747,6 +751,11 @@ class GenerateAssignmentAPI(Resource):
 
         try:
             ai_result = generate_assignment_content(data)
+        except GenAIAuthenticationError:
+            assignment_ns.abort(
+                502,
+                "AI provider authentication failed. Check AIPIPE_TOKEN in backend/.env.",
+            )
         except GeminiRateLimitError:
             logging.warning("AI assignment generation rate limited")
             assignment_ns.abort(429, "AI service is rate limited. Please try again in a minute.")

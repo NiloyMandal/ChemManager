@@ -8,8 +8,8 @@ from urllib import request, error
 
 _logger = logging.getLogger(__name__)
 
-# Models tried in order when the primary model is rate-limited or unavailable.
-_FALLBACK_MODELS = ["gemini-2.0-flash-lite", "gemini-1.5-flash"]
+# Gemini-only fallbacks, used when GENAI_PROVIDER=gemini.
+_FALLBACK_MODELS = ["gemini-3.5-flash-lite"]
 
 
 def _build_generate_content_url(model: str) -> str:
@@ -30,6 +30,10 @@ def _build_generate_content_url(model: str) -> str:
 
 class GeminiRateLimitError(RuntimeError):
     """Raised when the Gemini API returns HTTP 429 after all retries are exhausted."""
+
+
+class GenAIAuthenticationError(RuntimeError):
+    """Raised when an AI provider rejects the configured authentication token."""
 
 
 def _call_api_with_retry(req: request.Request, max_retries: int = 3) -> str:
@@ -65,10 +69,15 @@ def _call_api_with_retry(req: request.Request, max_retries: int = 3) -> str:
                     time.sleep(wait)
                     continue
                 raise GeminiRateLimitError("Gemini rate limit exceeded after retries") from exc
-            raise RuntimeError(f"Gemini HTTP error: {exc.code}") from exc
+            if exc.code in (401, 403):
+                raise GenAIAuthenticationError(
+                    f"AI provider rejected the configured token (HTTP {exc.code}). "
+                    "Check AIPIPE_TOKEN in backend/.env."
+                ) from exc
+            raise RuntimeError(f"AI provider HTTP error: {exc.code}") from exc
         except error.URLError as exc:
-            _logger.error("GenAI Connection Error (attempt %d): %s", attempt + 1, exc.reason)
-            raise RuntimeError(f"Gemini connection error: {exc.reason}") from exc
+            _logger.error("AI provider connection error (attempt %d): %s", attempt + 1, exc.reason)
+            raise RuntimeError(f"AI provider connection error: {exc.reason}") from exc
     # unreachable, but satisfies static analysers
     raise GeminiRateLimitError("Gemini rate limit exceeded after retries")
 
@@ -79,15 +88,16 @@ def _call_with_model_fallback(token: str, body: dict) -> str:
     Returns the decoded response body from the first model that succeeds.
     Raises GeminiRateLimitError when every model is rate-limited.
     """
-    primary = os.getenv("GENAI_MODEL", "gemini-2.0-flash")
+    primary = os.getenv("GENAI_MODEL", "gemini-3.8-flash")
     models = [primary] + [m for m in _FALLBACK_MODELS if m != primary]
+    encoded_body = json.dumps(body).encode("utf-8")
 
     last_exc: GeminiRateLimitError | None = None
     for model in models:
         url = _build_generate_content_url(model)
         req = request.Request(
             url,
-            data=json.dumps(body).encode("utf-8"),
+            data=encoded_body,
             headers={
                 "Content-Type": "application/json",
                 "Authorization": f"Bearer {token}",
@@ -101,10 +111,12 @@ def _call_with_model_fallback(token: str, body: dict) -> str:
             req.full_url,
             req.get_method(),
             {k: v if k != "Authorization" else "Bearer <redacted>" for k, v in req.headers.items()},
-            len(req.data) if req.data else 0,
+            len(encoded_body),
         )
         try:
             return _call_api_with_retry(req)
+        except GenAIAuthenticationError:
+            raise
         except GeminiRateLimitError as exc:
             _logger.warning("Model %s rate-limited; trying next fallback.", model)
             last_exc = exc
@@ -114,6 +126,33 @@ def _call_with_model_fallback(token: str, body: dict) -> str:
             last_exc = GeminiRateLimitError(str(exc))
 
     raise last_exc or GeminiRateLimitError("All Gemini models rate-limited")
+
+
+def _call_openai_compatible(token: str, prompt_text: str) -> str:
+    """Call AI Pipe's documented OpenAI-compatible API."""
+    base = os.getenv("OPENAI_BASE_URL", "https://aipipe.org/openai/v1").rstrip("/")
+    url = f"{base}/chat/completions"
+    model = os.getenv("OPENAI_MODEL", "gpt-5-nano")
+    body = {
+        "model": model,
+        "messages": [{"role": "user", "content": prompt_text}],
+    }
+    req = request.Request(
+        url,
+        data=json.dumps(body).encode("utf-8"),
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {token}",
+            "User-Agent": "ChemMastery/1.0",
+        },
+        method="POST",
+    )
+    raw = _call_api_with_retry(req)
+
+    try:
+        return json.loads(raw)["choices"][0]["message"]["content"]
+    except (KeyError, IndexError, json.JSONDecodeError) as exc:
+        raise RuntimeError("Invalid OpenAI-compatible response format") from exc
 
 
 def _call_openrouter(token: str, prompt_text: str) -> str:
@@ -150,7 +189,13 @@ def _call_openrouter(token: str, prompt_text: str) -> str:
 
 
 def _call_genai(token: str, prompt_text: str) -> str:
-    """Try all Gemini models, then fall back to OpenRouter. Returns LLM text output."""
+    """Call the configured provider and return its generated text."""
+    provider = os.getenv("GENAI_PROVIDER", "openai").strip().lower()
+    if provider == "openai":
+        return _call_openai_compatible(token, prompt_text)
+    if provider != "gemini":
+        raise RuntimeError("GENAI_PROVIDER must be either 'openai' or 'gemini'")
+
     body = {"contents": [{"parts": [{"text": prompt_text}]}]}
     try:
         raw = _call_with_model_fallback(token, body)

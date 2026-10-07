@@ -55,7 +55,7 @@ def test_meetings_reschedule_teacher_success_with_new_time_and_duration(client, 
     with app.app_context():
         meeting = db.session.get(Meeting, meeting_id)
         assert meeting.duration_minutes == 45
-        assert meeting.scheduled_at.replace(tzinfo=None).isoformat(timespec="seconds") == "2027-02-10T14:45:00"
+        assert meeting.scheduled_at == datetime(2027, 2, 10, 9, 15, tzinfo=timezone.utc)
 
 
 def test_meetings_reschedule_teacher_success_without_duration_keeps_existing_duration(client, app, teacher_token, student_token):
@@ -82,7 +82,7 @@ def test_meetings_reschedule_teacher_success_without_duration_keeps_existing_dur
     with app.app_context():
         meeting = db.session.get(Meeting, meeting_id)
         assert meeting.duration_minutes == 30
-        assert meeting.scheduled_at.replace(tzinfo=None).isoformat(timespec="seconds") == "2027-02-11T10:00:00"
+        assert meeting.scheduled_at == datetime(2027, 2, 11, 4, 30, tzinfo=timezone.utc)
 
 
 def test_meetings_reschedule_missing_scheduled_at_returns_400(client, app, teacher_token, student_token):

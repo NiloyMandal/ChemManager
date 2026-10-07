@@ -1,5 +1,27 @@
 from extensions import db
 from datetime import datetime, timezone
+from sqlalchemy import DateTime, Enum
+from sqlalchemy.types import TypeDecorator
+
+
+class UTCDateTime(TypeDecorator):
+    impl = DateTime(timezone=True)
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        if value is None:
+            return None
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=timezone.utc)
+        return value.astimezone(timezone.utc)
+
+    def process_result_value(self, value, dialect):
+        if value is None:
+            return None
+        if value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value.astimezone(timezone.utc)
+
 
 # -------------------- MEETING --------------------
 
@@ -9,7 +31,7 @@ class Meeting(db.Model):
     id = db.Column(db.Integer, primary_key=True)
 
     meeting_name = db.Column(db.String(120))
-    scheduled_at = db.Column(db.DateTime, nullable=False)
+    scheduled_at = db.Column(UTCDateTime(), nullable=False)
 
     duration_minutes = db.Column(db.Integer, default=15)
 

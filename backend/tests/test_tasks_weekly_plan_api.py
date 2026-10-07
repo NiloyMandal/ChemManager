@@ -1,10 +1,11 @@
 import json
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 import api.task as task_api
 from extensions import db
 from models import Assignment, Task
 from models.coaching_class import CoachingClass
+from services.genai_service import GenAIAuthenticationError
 
 BASE_URL = "/api/tasks/weekly-plan"
 COMMON_HEADERS = {"Content-Type": "application/json"}
@@ -241,3 +242,21 @@ def test_tasks_weekly_plan_ai_failure_returns_500(client, student_token, monkeyp
 
     assert response.status_code == 500
     assert "Failed to generate study plan" in response.get_json()["message"]
+
+
+def test_tasks_weekly_plan_provider_auth_failure_returns_502(client, student_token, monkeypatch):
+    student_jwt, _ = student_token
+
+    def _reject_provider_auth(_):
+        raise GenAIAuthenticationError("provider rejected token")
+
+    monkeypatch.setattr(task_api, "generate_weekly_plan", _reject_provider_auth)
+
+    response = _post_weekly_plan(
+        client,
+        {"week_start": date.today().isoformat()},
+        token=student_jwt,
+    )
+
+    assert response.status_code == 502
+    assert "AIPIPE_TOKEN" in response.get_json()["message"]

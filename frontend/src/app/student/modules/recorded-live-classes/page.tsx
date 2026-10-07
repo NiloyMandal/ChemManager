@@ -37,6 +37,17 @@ interface ClassSession {
   hasQA?: boolean;
 }
 
+/** Format a date `offsetDays` from today as e.g. "Oct 07, 2026". */
+const relativeDate = (offsetDays: number): string => {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  return d.toLocaleDateString("en-US", {
+    month: "short",
+    day: "2-digit",
+    year: "numeric",
+  });
+};
+
 const RECORDED_CLASSES: ClassSession[] = [
   {
     id: "rec-1",
@@ -44,7 +55,7 @@ const RECORDED_CLASSES: ClassSession[] = [
     subject: "Organic Chemistry",
     tutor: "Dr. Sharma",
     type: "recorded",
-    date: "Feb 15, 2026",
+    date: relativeDate(-3),
     time: "14:00",
     duration: "1h 30m",
     views: 234,
@@ -65,7 +76,7 @@ const RECORDED_CLASSES: ClassSession[] = [
     subject: "Inorganic Chemistry",
     tutor: "Mr. Patel",
     type: "recorded",
-    date: "Feb 14, 2026",
+    date: relativeDate(-4),
     time: "15:30",
     duration: "1h 15m",
     views: 156,
@@ -82,7 +93,7 @@ const RECORDED_CLASSES: ClassSession[] = [
     subject: "General Chemistry",
     tutor: "Dr. Sharma",
     type: "recorded",
-    date: "Feb 13, 2026",
+    date: relativeDate(-5),
     time: "10:00",
     duration: "1h",
     views: 312,
@@ -99,7 +110,7 @@ const RECORDED_CLASSES: ClassSession[] = [
     subject: "Physical Chemistry",
     tutor: "Ms. Gupta",
     type: "recorded",
-    date: "Feb 12, 2026",
+    date: relativeDate(-6),
     time: "16:00",
     duration: "1h 45m",
     views: 189,
@@ -119,7 +130,7 @@ const LIVE_CLASSES: ClassSession[] = [
     subject: "Physical Chemistry",
     tutor: "Dr. Sharma",
     type: "live",
-    date: "Feb 28, 2026",
+    date: relativeDate(2),
     time: "14:00",
     duration: "1h 30m",
     description:
@@ -133,7 +144,7 @@ const LIVE_CLASSES: ClassSession[] = [
     subject: "General Chemistry",
     tutor: "Mr. Patel",
     type: "live",
-    date: "Mar 02, 2026",
+    date: relativeDate(4),
     time: "15:00",
     duration: "1h",
     description:
@@ -146,7 +157,7 @@ const LIVE_CLASSES: ClassSession[] = [
     subject: "Experimental Chemistry",
     tutor: "Ms. Gupta",
     type: "live",
-    date: "Mar 03, 2026",
+    date: relativeDate(5),
     time: "16:30",
     duration: "1h 20m",
     description:
@@ -370,7 +381,7 @@ function ClassCard({ classSession }: { classSession: ClassSession }) {
             <Users className="w-4 h-4" />
             {classSession.tutor}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2" suppressHydrationWarning>
             <Calendar className="w-4 h-4" />
             {classSession.date}
           </div>

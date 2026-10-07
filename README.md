@@ -1,12 +1,12 @@
 # ChemManager
 
-A full-stack chemistry learning platform built with **Next.js** (frontend) and **Flask** (backend), featuring an **AI-powered study planner** using Google Gemini via AI Pipe proxy.
+A full-stack chemistry learning platform built with **Next.js** (frontend) and **Flask** (backend), featuring an **AI-powered study planner** using AI Pipe's OpenAI-compatible API.
 
 ---
 
 ## Features
 
-- **AI-Powered Weekly Study Planner** — Generates personalized day-wise study plans using Google Gemini, factoring in subject priorities, available hours, weak areas, and upcoming deadlines
+- **AI-Powered Weekly Study Planner** — Generates personalized day-wise study plans using AI Pipe, factoring in subject priorities, available hours, weak areas, and upcoming deadlines
 - **Virtual Chemistry Lab** — Interactive drag-and-drop beaker simulation with 24 pre-seeded chemicals and 30+ reaction definitions for hands-on learning
 - **Interactive 3D Molecular Viewer** — WebGL-powered 3D structure visualization with Three.js and React Three Fiber for atoms, bonds, and complex molecules
 - **Periodic Table** — Interactive reference tool with element details and properties
@@ -35,7 +35,7 @@ A full-stack chemistry learning platform built with **Next.js** (frontend) and *
 | Backend      | Flask, Flask-RESTX, Flask-JWT-Extended             |
 | Database     | PostgreSQL (prod) / SQLite (local dev)             |
 | ORM          | SQLAlchemy + Flask-Migrate                         |
-| AI/GenAI     | Google Gemini via AI Pipe proxy (`aipipe.org`)     |
+| AI/GenAI     | OpenAI-compatible API via AI Pipe (`aipipe.org`)   |
 | Validation   | Marshmallow (backend), Zod (frontend)              |
 | Testing      | Pytest (backend), Vitest (frontend)                |
 | Queue        | **Celery + Redis** (required for background tasks) |
@@ -92,7 +92,7 @@ SE-Project-Jan-2026/
 │   │   └── user.py             # User accounts (Student, Teacher, Parent roles)
 │   ├── schemas/                # Marshmallow validation schemas
 │   ├── services/
-│   │   ├── genai_service.py    # AI Pipe / Gemini integration
+│   │   ├── genai_service.py    # AI Pipe integration
 │   │   └── guardrails.py       # Input validation & safety guardrails
 │   ├── celery_app/             # Async task queue (background jobs, emails, reports)
 │   │   ├── celery_factory.py   # Flask-Celery integration with Redis broker
@@ -164,7 +164,11 @@ JWT_SECRET_KEY=jwt-dev-secret
 TZ=Asia/Kolkata
 TIMEZONE=Asia/Kolkata
 AIPIPE_TOKEN=your_aipipe_token_here
-GENAI_MODEL=gemini-2.0-flash
+GENAI_PROVIDER=openai
+OPENAI_BASE_URL=https://aipipe.org/openai/v1
+OPENAI_MODEL=gpt-5-nano
+# Optional when GENAI_PROVIDER=gemini
+GENAI_MODEL=gemini-3.8-flash
 
 # Redis & Celery (REQUIRED for background tasks)
 CELERY_BROKER_URL=redis://localhost:6379/0
@@ -351,7 +355,7 @@ All sent emails are logged in the `email_log` table with:
 
 ## AI-Powered Study Planner
 
-The study planner uses **Google Gemini** via the **AI Pipe proxy** (`aipipe.org`) to generate personalized weekly study plans.
+The study planner uses AI Pipe's **OpenAI-compatible API** (`https://aipipe.org/openai/v1`) with the `gpt-5-nano` model by default. Set `GENAI_PROVIDER=gemini` to use the optional Gemini provider.
 
 ### How It Works
 
@@ -360,8 +364,8 @@ Student fills form (subjects, priorities, available hours, weak areas)
   → Frontend POST /backend/api/tasks/weekly-plan
     → Flask validates input (Marshmallow schema)
       → genai_service.py sends prompt to AI Pipe proxy
-        → AI Pipe proxies to Google Gemini API
-          → Gemini returns JSON study plan
+        → AI Pipe proxies to the configured language model
+          → The model returns a JSON study plan
         → Response parsed & stored in database
       → Weekly plan returned to frontend
     → Study plan displayed day-by-day (Mon–Sun)
@@ -427,10 +431,13 @@ Student fills form (subjects, priorities, available hours, weak areas)
 
 #### AI Integration
 
-| Variable       | Description                      | Default             |
-| -------------- | -------------------------------- | ------------------- |
-| `AIPIPE_TOKEN` | AI Pipe proxy token (for Gemini) | _(required for AI)_ |
-| `GENAI_MODEL`  | Gemini model name                | `gemini-2.0-flash`  |
+| Variable          | Description                          | Default                        |
+| ----------------- | ------------------------------------ | ------------------------------ |
+| `AIPIPE_TOKEN`    | AI Pipe proxy token                  | _(required for AI)_            |
+| `GENAI_PROVIDER`  | Provider API style                   | `openai`                       |
+| `OPENAI_BASE_URL` | OpenAI-compatible API base URL       | `https://aipipe.org/openai/v1` |
+| `OPENAI_MODEL`    | OpenAI-compatible model              | `gpt-5-nano`                   |
+| `GENAI_MODEL`     | Gemini model when provider is Gemini | `gemini-3.8-flash`             |
 
 #### Celery & Redis (Required for Background Tasks)
 

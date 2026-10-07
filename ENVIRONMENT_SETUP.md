@@ -37,7 +37,11 @@ cat > .env << 'EOF'
 SECRET_KEY=dev-secret-key
 JWT_SECRET_KEY=jwt-dev-secret
 AIPIPE_TOKEN=your_aipipe_token_here
-GENAI_MODEL=gemini-2.0-flash
+GENAI_PROVIDER=openai
+OPENAI_BASE_URL=https://aipipe.org/openai/v1
+OPENAI_MODEL=gpt-5-nano
+# Optional when GENAI_PROVIDER=gemini
+GENAI_MODEL=gemini-3.8-flash
 EOF
 ```
 
@@ -61,15 +65,18 @@ flask --app app run --debug
 
 ### Backend Environment Variables
 
-| Variable         | Required        | Default            | Description             |
-| ---------------- | --------------- | ------------------ | ----------------------- |
-| `SECRET_KEY`     | No              | `dev-secret-key`   | Flask secret key        |
-| `JWT_SECRET_KEY` | No              | `jwt-dev-secret`   | JWT signing key         |
-| `DATABASE_URL`   | No              | `sqlite:///app.db` | Database connection URI |
-| `AIPIPE_TOKEN`   | For AI features | —                  | AI Pipe proxy token     |
-| `GENAI_MODEL`    | No              | `gemini-2.0-flash` | Gemini model name       |
-| `REDIS_HOST`     | No              | `localhost`        | Redis host (for Celery) |
-| `REDIS_PORT`     | No              | `6379`             | Redis port (for Celery) |
+| Variable          | Required        | Default                        | Description                        |
+| ----------------- | --------------- | ------------------------------ | ---------------------------------- |
+| `SECRET_KEY`      | No              | `dev-secret-key`               | Flask secret key                   |
+| `JWT_SECRET_KEY`  | No              | `jwt-dev-secret`               | JWT signing key                    |
+| `DATABASE_URL`    | No              | `sqlite:///app.db`             | Database connection URI            |
+| `AIPIPE_TOKEN`    | For AI features | —                              | AI Pipe proxy token                |
+| `GENAI_PROVIDER`  | No              | `openai`                       | Provider API style                 |
+| `OPENAI_BASE_URL` | No              | `https://aipipe.org/openai/v1` | OpenAI-compatible API base URL     |
+| `OPENAI_MODEL`    | No              | `gpt-5-nano`                   | OpenAI-compatible model            |
+| `GENAI_MODEL`     | No              | `gemini-3.8-flash`             | Gemini model if provider is Gemini |
+| `REDIS_HOST`      | No              | `localhost`                    | Redis host (for Celery)            |
+| `REDIS_PORT`      | No              | `6379`                         | Redis port (for Celery)            |
 
 ---
 
