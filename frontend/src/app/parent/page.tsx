@@ -19,6 +19,7 @@ import {
   Eye,
   EyeOff,
   CalendarClock,
+  Sparkles,
 } from "lucide-react";
 import { ParentOnly } from "@/components/auth/AuthorizedComponents";
 import ProgressChart from "@/components/parent/ProgressChart";
@@ -195,6 +196,43 @@ function OverviewTab({
   const attendancePct = totalSessions > 0 ? Math.round((totalPresent / totalSessions) * 100) : 0;
 
   const className = classNameProp || attendanceData[0]?.class_name || performanceData[0]?.class_name || "";
+
+  const [selectedChildId, setSelectedChildId] = useState<number | "">(
+    childList[0]?.id ?? "",
+  );
+  const [aiSummary, setAiSummary] = useState<{
+    student_name?: string;
+    summary: string;
+    strengths: string[];
+    focus_areas: string[];
+    action_items: string[];
+  } | null>(null);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+
+  const handleGenerateParentInsights = async () => {
+    setAiLoading(true);
+    setAiError(null);
+    try {
+      const targetId = selectedChildId || childList[0]?.id;
+      const res = await fetch("/api/backend/performance/ai-insights", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(targetId ? { student_id: Number(targetId) } : {}),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.message ?? `Failed (${res.status})`);
+      }
+      setAiSummary(data);
+    } catch (err) {
+      setAiError(
+        err instanceof Error ? err.message : "Failed to generate summary",
+      );
+    } finally {
+      setAiLoading(false);
+    }
+  };
 
   const childPerformance = performanceData.length > 0 ? performanceData : [];
   const overallAverage = childPerformance.length
@@ -375,6 +413,83 @@ function OverviewTab({
             ]),
           )}
         />
+      </div>
+
+      {/* AI Child Progress Summary */}
+      <div className="bg-white rounded-2xl border border-violet-200 shadow-sm p-6 space-y-4">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div>
+            <h3 className="font-bold text-slate-800 flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-violet-600" /> AI Child Progress Summary
+            </h3>
+            <p className="text-xs text-slate-500">
+              Plain-language overview of grades, lab activity, and attendance.
+            </p>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            {childList.length > 1 && (
+              <select
+                value={selectedChildId || childList[0]?.id || ""}
+                onChange={(e) => setSelectedChildId(Number(e.target.value))}
+                className="px-3 py-1.5 border rounded-lg text-xs">
+                {childList.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            <button
+              type="button"
+              onClick={handleGenerateParentInsights}
+              disabled={aiLoading}
+              className="px-4 py-2 bg-violet-600 text-white rounded-xl text-xs font-bold hover:bg-violet-700 disabled:opacity-60 flex items-center gap-1.5">
+              {aiLoading ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Sparkles className="w-3.5 h-3.5" />
+              )}
+              {aiLoading ? "Summarizing..." : "Generate AI Summary"}
+            </button>
+          </div>
+        </div>
+        {aiError && <p className="text-xs text-red-600">{aiError}</p>}
+        {aiSummary && (
+          <div className="space-y-3 text-sm">
+            {aiSummary.student_name && (
+              <p className="text-xs font-bold text-violet-700 uppercase">
+                Report for {aiSummary.student_name}
+              </p>
+            )}
+            <p className="text-slate-700 leading-relaxed">{aiSummary.summary}</p>
+            <div className="grid sm:grid-cols-2 gap-3">
+              {aiSummary.strengths?.length > 0 && (
+                <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3">
+                  <p className="text-xs font-bold text-emerald-700 uppercase mb-1">Strengths</p>
+                  <ul className="list-disc pl-4 text-xs text-emerald-900 space-y-1">
+                    {aiSummary.strengths.map((s, i) => <li key={i}>{s}</li>)}
+                  </ul>
+                </div>
+              )}
+              {aiSummary.focus_areas?.length > 0 && (
+                <div className="bg-amber-50 border border-amber-200 rounded-xl p-3">
+                  <p className="text-xs font-bold text-amber-700 uppercase mb-1">Areas to Support</p>
+                  <ul className="list-disc pl-4 text-xs text-amber-900 space-y-1">
+                    {aiSummary.focus_areas.map((f, i) => <li key={i}>{f}</li>)}
+                  </ul>
+                </div>
+              )}
+            </div>
+            {aiSummary.action_items?.length > 0 && (
+              <div className="bg-violet-50 border border-violet-200 rounded-xl p-3">
+                <p className="text-xs font-bold text-violet-700 uppercase mb-1">Home Support Tips</p>
+                <ul className="list-disc pl-4 text-xs text-violet-950 space-y-1">
+                  {aiSummary.action_items.map((a, i) => <li key={i}>{a}</li>)}
+                </ul>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

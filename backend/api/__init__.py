@@ -16,6 +16,7 @@ from .student_mgmt import student_mgmt_ns
 from .announcement import announcement_ns
 from .schedule import schedule_ns
 from .task import task_ns
+from .ai_assistant import ai_ns
 
 
 def register_namespaces(app):
@@ -69,3 +70,4 @@ def register_namespaces(app):
     api.add_namespace(announcement_ns)
     api.add_namespace(schedule_ns)
     api.add_namespace(task_ns)
+    api.add_namespace(ai_ns)

@@ -4,6 +4,9 @@ from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 
 from extensions import db
 from models import Model3D
+from services.genai_service import generate_3d_molecule
+from services.guardrails import check_text_safety
+from api._ai_helpers import run_ai_with_abort
 from schemas.model3d_schema import (
     UploadModelSchema,
     UpdateModelSchema,
@@ -172,3 +175,37 @@ class ModelAPI(Resource):
         db.session.commit()
 
         return {"message": "Model deleted"}, 200
+
+
+# =====================================================
+# AI Generate 3D Molecule Geometry
+# =====================================================
+
+ai_molecule_request_model = model_ns.model("AIMoleculeRequest", {
+    "prompt": fields.String(required=True, description="Molecule name or formula to generate")
+})
+
+
+@model_ns.route("/ai-generate")
+class AIGenerateModelAPI(Resource):
+
+    @model_ns.doc(security="Bearer")
+    @model_ns.expect(ai_molecule_request_model)
+    @model_ns.response(400, "Invalid prompt")
+    @model_ns.response(403, "Unauthorized")
+    @jwt_required()
+    def post(self):
+        """Generate 3D molecular geometry (atoms & bonds) from a name or formula."""
+        if get_jwt().get("role") not in ("teacher", "student"):
+            model_ns.abort(403, "Unauthorized")
+
+        payload = request.get_json(silent=True) or {}
+        prompt_text = str(payload.get("prompt") or "").strip()
+        if len(prompt_text) < 2 or len(prompt_text) > 120:
+            model_ns.abort(400, "Prompt must be between 2 and 120 characters")
+
+        def _generate():
+            check_text_safety(prompt_text)
+            return generate_3d_molecule(prompt_text)
+
+        return run_ai_with_abort(model_ns, _generate), 200

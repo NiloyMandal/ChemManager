@@ -6,9 +6,11 @@ from marshmallow import ValidationError
 from services.genai_service import (
     GeminiRateLimitError,
     GenAIAuthenticationError,
+    explain_quiz_mistake,
     generate_assignment_content,
 )
-from services.guardrails import GuardrailError, check_content_safety, check_topic_domain, validate_question_output
+from services.guardrails import GuardrailError, check_content_safety, check_text_safety, check_topic_domain, validate_question_output
+from api._ai_helpers import run_ai_with_abort
 
 import logging
 import traceback
@@ -1096,4 +1098,142 @@ class EditDeleteOptionAPI(Resource):
         db.session.delete(option)
         db.session.commit()
         return {"message": "Option deleted"}, 200
+
+
+# =====================================================
+#   AI Socratic Quiz Mistake Explainer & Adaptive Practice
+# =====================================================
+
+@assignment_ns.route("/ai-explain-mistake")
+class AIExplainMistakeAPI(Resource):
+
+    @assignment_ns.doc(security="Bearer")
+    @assignment_ns.response(400, "Invalid request")
+    @assignment_ns.response(403, "Unauthorized")
+    @assignment_ns.response(404, "Question not found")
+    @jwt_required()
+    def post(self):
+        """Explain why an MCQ option was incorrect using DB-verified correct answers."""
+        if get_jwt().get("role") not in ("student", "teacher"):
+            assignment_ns.abort(403, "Unauthorized")
+
+        payload = request.get_json(silent=True) or {}
+        question_id = payload.get("question_id")
+        selected_option_id = payload.get("selected_option_id")
+
+        if question_id is not None and selected_option_id is not None:
+            question = db.session.get(Question, int(question_id))
+            if not question:
+                assignment_ns.abort(404, "Question not found")
+            selected_opt = db.session.get(AnswerOption, int(selected_option_id))
+            if not selected_opt or selected_opt.question_id != question.id:
+                assignment_ns.abort(400, "Selected option does not belong to this question")
+
+            correct_opt = next((o for o in question.options if o.is_correct), None)
+            context = {
+                "question_text": question.text,
+                "options": [o.option_text for o in question.options],
+                "selected_option": selected_opt.option_text,
+                "correct_option": correct_opt.option_text if correct_opt else "",
+            }
+        else:
+            q_text = str(payload.get("question_text") or "").strip()
+            sel_text = str(payload.get("selected_option_text") or "").strip()
+            cor_text = str(payload.get("correct_option_text") or "").strip()
+            opts = payload.get("options") or []
+            if not q_text or not sel_text or not cor_text:
+                assignment_ns.abort(
+                    400,
+                    "Provide either question_id & selected_option_id, or question_text, selected_option_text, and correct_option_text",
+                )
+            context = {
+                "question_text": q_text,
+                "options": [str(o) for o in opts][:6],
+                "selected_option": sel_text,
+                "correct_option": cor_text,
+            }
+
+        def _generate():
+            check_text_safety(
+                f"{context['question_text']} {context['selected_option']}"
+            )
+            return explain_quiz_mistake(context)
+
+        return run_ai_with_abort(assignment_ns, _generate), 200
+
+
+@assignment_ns.route("/ai-practice")
+class AIAdaptivePracticeAPI(Resource):
+
+    @assignment_ns.doc(security="Bearer")
+    @assignment_ns.response(400, "Invalid input")
+    @assignment_ns.response(403, "Only students allowed")
+    @jwt_required()
+    def post(self):
+        """Student: generate an ephemeral adaptive chemistry practice quiz."""
+        if get_jwt().get("role") != "student":
+            assignment_ns.abort(403, "Only students allowed")
+
+        payload = request.get_json(silent=True) or {}
+        raw_topic = str(payload.get("topic") or "").strip()
+
+        try:
+            difficulty = int(payload.get("difficulty") or 2)
+        except (TypeError, ValueError):
+            assignment_ns.abort(400, "difficulty must be an integer between 1 and 5")
+        if not (1 <= difficulty <= 5):
+            assignment_ns.abort(400, "difficulty must be between 1 and 5")
+
+        try:
+            num_questions = int(payload.get("num_questions") or 3)
+        except (TypeError, ValueError):
+            assignment_ns.abort(400, "num_questions must be an integer between 2 and 5")
+        num_questions = max(2, min(5, num_questions))
+
+        inferred_from_weak_area = False
+        student_id = int(get_jwt_identity())
+        if raw_topic:
+            topic = raw_topic
+            check_data = {"title": f"{topic} Practice", "topic": topic, "description": ""}
+            try:
+                check_content_safety(check_data)
+                check_topic_domain(check_data)
+            except GuardrailError as exc:
+                assignment_ns.abort(exc.status_code, exc.message)
+        else:
+            weakest = (
+                AssignmentAttempt.query.filter_by(student_id=student_id)
+                .order_by(AssignmentAttempt.percentage.asc())
+                .first()
+            )
+            if weakest:
+                weak_assignment = db.session.get(Assignment, weakest.assignment_id)
+                topic = (
+                    f"{weak_assignment.title} (Chemistry Revision)"
+                    if weak_assignment and weak_assignment.title
+                    else "General Chemistry"
+                )
+                inferred_from_weak_area = True
+            else:
+                topic = "General Chemistry"
+
+        gen_input = {
+            "title": f"{topic} Practice",
+            "topic": topic,
+            "difficulty": difficulty,
+            "num_questions": num_questions,
+            "description": "Adaptive self-study practice quiz",
+        }
+
+        def _generate():
+            ai_result = generate_assignment_content(gen_input)
+            valid_questions = validate_question_output(ai_result.get("questions", []))
+            return {
+                "topic": topic,
+                "difficulty": difficulty,
+                "inferred_from_weak_area": inferred_from_weak_area,
+                "questions": valid_questions,
+            }
+
+        return run_ai_with_abort(assignment_ns, _generate), 200
 

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { Megaphone, Plus, Trash2, Calendar, Loader2 } from "lucide-react";
+import { Megaphone, Plus, Trash2, Calendar, Loader2, Sparkles } from "lucide-react";
 
 type Announcement = {
   id: number;
@@ -31,6 +31,37 @@ export function AnnouncementsModule({
   const [composing, setComposing] = useState(false);
   const [loading, setLoading] = useState(true);
   const [posting, setPosting] = useState(false);
+  const [aiBullets, setAiBullets] = useState("");
+  const [aiTone, setAiTone] = useState<"formal" | "friendly" | "urgent">("formal");
+  const [aiDrafting, setAiDrafting] = useState(false);
+
+  const handleAiDraft = async () => {
+    if (aiBullets.trim().length < 3) {
+      showToast("Enter a few bullet points or key notes first.");
+      return;
+    }
+    setAiDrafting(true);
+    try {
+      const res = await fetch("/api/backend/announcements/ai-draft", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          bullets: aiBullets.trim(),
+          tone: aiTone,
+          batch_id: batchId,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.message ?? "Failed to draft announcement");
+      setTitle(String(data.title ?? ""));
+      setBody(String(data.body ?? ""));
+      showToast("✨ AI draft ready — review before posting!");
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to draft announcement.");
+    } finally {
+      setAiDrafting(false);
+    }
+  };
 
   // Fetch announcements and batches
   useEffect(() => {
@@ -123,6 +154,35 @@ export function AnnouncementsModule({
       {composing && (
         <div className="bg-white rounded-2xl border shadow-sm p-6 space-y-4">
           <h3 className="font-bold text-slate-800">New Announcement</h3>
+          <div className="p-3 bg-violet-50 border border-violet-200 rounded-xl space-y-2">
+            <label className="block text-xs font-bold text-violet-800 uppercase tracking-wide">
+              Draft with AI
+            </label>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                value={aiBullets}
+                onChange={(e) => setAiBullets(e.target.value)}
+                placeholder="e.g. Lab test Friday 10am, bring lab coat & calculator..."
+                className="flex-1 px-3 py-1.5 bg-white border border-violet-200 rounded-lg text-sm focus:ring-2 focus:ring-violet-500"
+              />
+              <select
+                value={aiTone}
+                onChange={(e) => setAiTone(e.target.value as "formal" | "friendly" | "urgent")}
+                className="px-3 py-1.5 bg-white border border-violet-200 rounded-lg text-xs">
+                <option value="formal">Formal</option>
+                <option value="friendly">Friendly</option>
+                <option value="urgent">Urgent</option>
+              </select>
+              <button
+                type="button"
+                onClick={handleAiDraft}
+                disabled={aiDrafting}
+                className="px-3 py-1.5 bg-violet-600 text-white rounded-lg text-xs font-bold hover:bg-violet-700 disabled:opacity-60 flex items-center justify-center gap-1.5 shrink-0">
+                {aiDrafting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                {aiDrafting ? "Drafting..." : "Draft with AI"}
+              </button>
+            </div>
+          </div>
           <div>
             <label className="block text-sm font-medium mb-1">Title *</label>
             <input

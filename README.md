@@ -1,6 +1,6 @@
 # ChemManager
 
-A full-stack chemistry learning platform built with **Next.js** (frontend) and **Flask** (backend), featuring an **AI-powered study planner** using AI Pipe's OpenAI-compatible API.
+A full-stack interactive chemistry learning platform & Connected Chemistry Studio built with **Next.js 14** (frontend) and **Flask** (backend), featuring **10 AI-powered workflows** via AI Pipe's OpenAI/Gemini-compatible API, an interactive **3D Molecule Studio**, a **Virtual Titration & Reaction Lab**, a **Smart Periodic Table**, and a live **Organic Structure Canvas**.
 
 **Live Demo:** [https://chem-manager.vercel.app/](https://chem-manager.vercel.app/)  
 *(Note: The free-tier Render backend spins down after inactivity, so the first request may take ~30–50 seconds to wake up.)*
@@ -9,20 +9,13 @@ A full-stack chemistry learning platform built with **Next.js** (frontend) and *
 
 ## Features
 
-- **AI-Powered Weekly Study Planner** — Generates personalized day-wise study plans using AI Pipe, factoring in subject priorities, available hours, weak areas, and upcoming deadlines
-- **Virtual Chemistry Lab** — Interactive drag-and-drop beaker simulation with 24 pre-seeded chemicals and 30+ reaction definitions for hands-on learning
-- **Interactive 3D Molecular Viewer** — WebGL-powered 3D structure visualization with Three.js and React Three Fiber for atoms, bonds, and complex molecules
-- **Periodic Table** — Interactive reference tool with element details and properties
-- **Quiz & Assignment Engine** — Multi-level, timed, auto-graded assignments with detailed performance analytics
-- **Coaching Class Scheduling** — Manage sessions, timetables, and class batches with attendance tracking
-- **Doubt Forum** — Real-time Q&A knowledge base with instructor replies and categorization
-- **Performance Analytics** — Comprehensive score dashboards, trend charts, and monthly performance reports
-- **Attendance Tracking** — OTP-based or QR-code attendance marking with session management
-- **Fee Management** — Student/parent payment tracking with payment history and receipt generation
-- **Email Notifications** — Automated templated emails for fee reminders, performance reports, assignment due dates, meeting alerts, and announcements
-- **Meeting Scheduler** — Coordinate teacher-parent-student meetings with availability slots, double-booking prevention, and rescheduling
-- **Announcement Broadcasting** — Class-wide notifications with delivery tracking
-- **Role-Based Dashboards** — Separate views for Students, Admins/Teachers, and Parents
+- **10 AI-Powered Chemistry & Teaching Features** — Weekly Study Planner, AI Assignment Generator, Doubt Forum Student Hints & Teacher Reply Drafts, Text-to-3D Molecule Generator, Virtual Lab Reaction Tutor & Teacher Reaction Generator, Natural-Language Performance & Parent Summaries, Organic Canvas Structure Analyzer, Socratic Quiz Mistake Explainer & Adaptive Practice, Teacher Announcement & PTM Notes Drafter, and Syllabus-Grounded RAG Chemistry Tutor (`/student/ai-tutor`)
+- **Virtual Chemistry Lab & Titration Bench** — Borosilicate SVG glassware with sloshing liquid meniscus, falling pour streams, precipitate snowfall, Bunsen burner with thermal decomposition/boiling, magnetic stirrer, flame/litmus/splint tests, stoichiometry & limiting-reagent calculator, optional Web Audio SFX, Markdown lab report export, interactive Titration Lab with live Recharts pH curves, and a live visual beaker preview inside `/student/experiments`
+- **3D Molecule Studio** — WebGL Three.js / React Three Fiber viewer with 27-element CPK palette, multi-order bonds (single, double, triple, aromatic), Ball & Stick / VdW Space-Filling / Stick modes, VSEPR lone-pair lobes, bond & net dipole vectors, ESP electrostatic surface, π-electron cloud overlay, IR vibrations, interactive 2–3 atom distance & angle measurement, Ethane dihedral torsion slider, `.xyz`/`.mol`/`.sdf` file import, Space/Studio/Blueprint environments, HD PNG snapshot, and Cinema mode
+- **Smart Periodic Table** — All 118 elements with animated orbiting Bohr shells, Aufbau/Hund orbital box diagrams, Categories, Electronegativity, Atomic Radius, First Ionization Energy, `s/p/d/f` Blocks, State-at-Temperature views, clickable Period/Group grid headers opening live Recharts trend charts, Compare-2 bond & binary formula predictor, `Find the Element` quiz mode with confetti streaks, and direct Lab/3D cross-links
+- **Organic Structure Canvas** — Real-time client-side chemistry engine (valence error checker, Hill formula, molar mass, IHD, Euler rings, copyable SMILES), Textbook Skeletal vs. Color badge styles, aromatic ring circle mode, live bond angle protractor, zig-zag chain tool, ring & functional group stamps, formal charges & curved/reaction mechanism arrows, Draw-the-Molecule Practice mode, PNG/SVG export, and one-click **View in 3D** bridge
+- **Modern Studio UX & Analytics** — Global Light/Dark theme switcher, `Geist` / `Geist Mono` typography, `Ctrl+K` / `⌘K` Command Palette across tools, 118 elements, and 3D molecules, interactive landing-page hero molecule preview, and Student Dashboard Quick-Launch Studio Dock with animated SVG radial gauges
+- **LMS, Coaching & Operations** — Multi-level timed auto-graded quizzes, coaching batch schedules, OTP/QR attendance tracking, Doubt Forum, fee management & receipts, PTM scheduler with conflict checks, broadcast announcements, templated Celery/Redis automated email alerts, and Student/Admin/Parent role dashboards
 
 ---
 
@@ -62,22 +55,24 @@ A full-stack chemistry learning platform built with **Next.js** (frontend) and *
 ```
 SE-Project-Jan-2026/
 ├── backend/                    # Flask REST API
-│   ├── api/                    # Route handlers (15 namespaces)
+│   ├── api/                    # Route handlers (16 namespaces)
+│   │   ├── _ai_helpers.py      # Shared AI error mapping & guardrails helper
+│   │   ├── ai_assistant.py     # Organic structure analyzer & syllabus RAG tutor
 │   │   ├── auth.py             # Authentication (login, register)
 │   │   ├── task.py             # AI study planner endpoints
-│   │   ├── assignment.py       # Assignment management
+│   │   ├── assignment.py       # Assignment management, mistake explainer & adaptive practice
 │   │   ├── attendance.py       # OTP-based attendance tracking
 │   │   ├── coaching_class.py   # Coaching class management
-│   │   ├── doubt.py            # Doubt forum
-│   │   ├── experiment.py       # Virtual chemistry lab
+│   │   ├── doubt.py            # Doubt forum + AI student hints & teacher drafts
+│   │   ├── experiment.py       # Virtual chemistry lab + AI reaction tutor & generator
 │   │   ├── fee.py              # Fee & payment management
-│   │   ├── meeting.py          # Meeting scheduler
-│   │   ├── model3d.py          # 3D model metadata
-│   │   ├── performance.py      # Performance analytics
+│   │   ├── meeting.py          # Meeting scheduler + AI PTM notes drafter
+│   │   ├── model3d.py          # 3D model metadata + text-to-3D AI generator
+│   │   ├── performance.py      # Performance analytics + AI insights & parent summaries
 │   │   ├── profile.py          # User profiles
 │   │   ├── schedule.py         # Timetable management
 │   │   ├── student_mgmt.py     # Student administration
-│   │   └── announcement.py     # Announcements
+│   │   └── announcement.py     # Announcements + AI drafter
 │   ├── models/                 # SQLAlchemy models (13 models)
 │   │   ├── announcement.py     # Broadcast messages
 │   │   ├── assignment.py       # Quizzes with questions & options
@@ -95,8 +90,9 @@ SE-Project-Jan-2026/
 │   │   └── user.py             # User accounts (Student, Teacher, Parent roles)
 │   ├── schemas/                # Marshmallow validation schemas
 │   ├── services/
-│   │   ├── genai_service.py    # AI Pipe integration
-│   │   └── guardrails.py       # Input validation & safety guardrails
+│   │   ├── genai_service.py    # AI Pipe integration (10 AI workflows)
+│   │   ├── guardrails.py       # Input validation & prompt/safety guardrails
+│   │   └── rag_service.py      # In-DB TF-IDF retrieval for syllabus AI tutor
 │   ├── celery_app/             # Async task queue (background jobs, emails, reports)
 │   │   ├── celery_factory.py   # Flask-Celery integration with Redis broker
 │   │   ├── celery_schedule.py  # Periodic task registration (5 scheduled tasks)
@@ -109,7 +105,7 @@ SE-Project-Jan-2026/
 │   │   │   └── pdf_service.py            # PDF generation for email attachments
 │   │   └── templates/          # Email template directory
 │   ├── migrations/             # Alembic database migrations
-│   ├── tests/                  # Pytest test suite
+│   ├── tests/                  # Pytest test suite (584 tests)
 │   ├── app.py                  # App factory + error handlers
 │   ├── config.py               # Configuration
 │   ├── extensions.py           # Flask extensions (db, jwt)
@@ -121,14 +117,19 @@ SE-Project-Jan-2026/
 ├── frontend/                   # Next.js application
 │   ├── src/
 │   │   ├── app/                # App Router pages
-│   │   │   ├── student/        # Student dashboard & study planner
+│   │   │   ├── student/        # Student dashboard, AI tutor, planner & Studio tools
 │   │   │   ├── admin/          # Admin/teacher dashboard
 │   │   │   └── parent/         # Parent dashboard
-│   │   ├── components/         # React components (3D lab, periodic table)
-│   │   ├── lib/                # Utilities, validation, API helpers
+│   │   ├── components/         # React components (ChemistryLab, TitrationLab, MoleculeViewer, OrganicCanvas, PeriodicTable, CommandPalette)
+│   │   │   ├── lab/            # Borosilicate SVG glassware, TitrationLab, 3D modal, pH/temp meters
+│   │   │   ├── periodic/       # Animated Bohr shell, Orbital box & Trend chart components
+│   │   │   ├── landing/        # Interactive HeroMoleculePreview
+│   │   │   └── providers/      # Session & Light/Dark ThemeProvider
+│   │   ├── lib/
+│   │   │   └── chemistry/      # Pure engines (periodicEngine, molecule3dEngine, organicEngine, labEngine, labAudio)
 │   │   └── types/              # TypeScript type definitions
 │   ├── package.json
-│   └── vitest.config.ts
+│   └── vitest.config.ts        # Vitest unit & component tests (76 tests)
 ├── API_DOCUMENTATION.md
 ├── ENVIRONMENT_SETUP.md
 └── FILE_STRUCTURE_GUIDE.md
@@ -354,37 +355,35 @@ All sent emails are logged in the `email_log` table with:
 
 ---
 
-## AI-Powered Study Planner
+## AI Features & Endpoints
 
-The study planner uses AI Pipe's **OpenAI-compatible API** (`https://aipipe.org/openai/v1`) with the `gpt-5-nano` model by default. Set `GENAI_PROVIDER=gemini` to use the optional Gemini provider.
-
-### How It Works
-
-```
-Student fills form (subjects, priorities, available hours, weak areas)
-  → Frontend POST /backend/api/tasks/weekly-plan
-    → Flask validates input (Marshmallow schema)
-      → genai_service.py sends prompt to AI Pipe proxy
-        → AI Pipe proxies to the configured language model
-          → The model returns a JSON study plan
-        → Response parsed & stored in database
-      → Weekly plan returned to frontend
-    → Study plan displayed day-by-day (Mon–Sun)
-```
+All AI integrations share centralized safety guardrails (`services/guardrails.py`), prompt sanitization, JSON schema validation (`services/genai_service.py`), and HTTP error mapping (`api/_ai_helpers.py`) using AI Pipe's **OpenAI-compatible API** (`https://aipipe.org/openai/v1` with `gpt-5-nano`, or `GENAI_PROVIDER=gemini`).
 
 ### Setup
 
-1. Get a token from [aipipe.org](https://aipipe.org)
-2. Add `AIPIPE_TOKEN=your_token` to `backend/.env`
-3. Restart the backend server
-4. Log in as a student and navigate to **Study Planner**
+1. Get a fresh token from [aipipe.org/login](https://aipipe.org/login) (AI Pipe JWT tokens expire after 7 days; regenerate and restart Flask when expired).
+2. Add `AIPIPE_TOKEN=your_token` to `backend/.env` (and Render environment variables in production).
+3. Restart the backend server.
 
-### Endpoints
+### AI Endpoints
 
-| Method | Endpoint                 | Description                     | Auth    |
-| ------ | ------------------------ | ------------------------------- | ------- |
-| POST   | `/api/tasks/weekly-plan` | Generate AI-powered weekly plan | Student |
-| GET    | `/api/tasks/latest`      | Retrieve most recent plan       | Student |
+| Method | Endpoint                                   | Purpose                                             | Auth             |
+| ------ | ------------------------------------------ | --------------------------------------------------- | ---------------- |
+| POST   | `/api/tasks/weekly-plan`                   | Generate AI-powered weekly study plan               | Student          |
+| GET    | `/api/tasks/latest`                        | Retrieve most recent weekly study plan              | Student          |
+| POST   | `/api/assignments/ai-generate`             | Generate multi-level MCQ assignment draft           | Teacher          |
+| POST   | `/api/assignments/ai-explain-mistake`      | Socratic mistake explanation without spoilers       | Student          |
+| POST   | `/api/assignments/ai-practice`             | Adaptive targeted 3-question practice drill         | Student          |
+| POST   | `/api/doubts/<id>/ai-hint`                 | Preliminary chemistry hint for open doubts          | Student/Teacher  |
+| POST   | `/api/doubts/<id>/ai-draft`                | Draft structured instructor reply                   | Teacher          |
+| POST   | `/api/models/ai-generate`                  | Generate 3D atomic & bond geometry from prompt      | Student/Teacher  |
+| POST   | `/api/simulation/ai-explain`               | Explain active virtual beaker reaction step-by-step | Student/Teacher  |
+| POST   | `/api/simulation/reactions/ai-generate`    | Auto-draft lab reaction definition from reactants   | Teacher          |
+| POST   | `/api/performance/ai-insights`             | Student coaching & parent-friendly performance brief| Student/Parent   |
+| POST   | `/api/ai/analyze-structure`                | IUPAC name, formula, functional groups & bonding    | Student/Teacher  |
+| POST   | `/api/ai/syllabus-tutor`                   | In-DB TF-IDF RAG chemistry Q&A with citations       | Student/Teacher  |
+| POST   | `/api/announcements/ai-draft`              | Draft concise class announcements                   | Teacher          |
+| POST   | `/api/meetings/<id>/ai-draft-notes`        | Generate structured PTM agenda & follow-up notes    | Teacher/Parent   |
 
 ---
 
@@ -474,23 +473,24 @@ Student fills form (subjects, priorities, available hours, weak areas)
 
 ## API Documentation
 
-The backend exposes **47+ endpoints** across **15 API namespaces** with full role-based access control:
+The backend exposes **60+ endpoints** across **16 API namespaces** with full role-based access control:
 
+- **AI Assistant** — Structure analyzer and in-DB RAG syllabus chemistry tutor
 - **Auth** — Login, register, refresh tokens
 - **Tasks** — AI-powered study planner endpoints
-- **Assignments** — Create, attempt, grade assignments with multi-level questions
+- **Assignments** — Create, attempt, grade assignments, AI generation, mistake explainer & adaptive practice
 - **Attendance** — OTP/QR-based session management and marking
 - **Coaching** — Class batch management and timetables
-- **Doubts** — Q&A forum with instructor replies
-- **Simulation** — Virtual chemistry lab experiments with chemical reactions
+- **Doubts** — Q&A forum with instructor replies and AI hints/drafts
+- **Simulation** — Virtual chemistry lab experiments, chemical reactions & AI reaction tutor
 - **Fees** — Payment tracking, invoices, and reminders
-- **Meetings** — PTM scheduling with availability management
-- **Models** — 3D molecular structure metadata
-- **Performance** — Score dashboards and analytics
+- **Meetings** — PTM scheduling with availability management & AI notes drafting
+- **Models** — 3D molecular structure metadata & AI 3D geometry generator
+- **Performance** — Score dashboards, analytics & AI insights
 - **Profile** — User account management and picture uploads
 - **Schedule** — Weekly timetable management
 - **Students** — Student administration and parent linking
-- **Announcements** — Broadcast messaging
+- **Announcements** — Broadcast messaging & AI drafting
 
 **Interactive Swagger UI** is available at `/api/docs` when the backend is running.
 

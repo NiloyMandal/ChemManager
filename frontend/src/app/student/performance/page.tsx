@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useSession } from "next-auth/react";
-import { AlertCircle, BarChart3, BookOpen, FlaskConical, Loader2, Trophy } from "lucide-react";
+import { AlertCircle, BarChart3, BookOpen, FlaskConical, Loader2, Sparkles, Trophy } from "lucide-react";
 
 type PerformanceData = {
   student_name?: string;
@@ -68,6 +69,38 @@ export default function StudentPerformancePage() {
   const [performance, setPerformance] = useState<PerformanceData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [insights, setInsights] = useState<{
+    summary: string;
+    strengths: string[];
+    focus_areas: string[];
+    action_items: string[];
+    suggested_weak_topics: string[];
+  } | null>(null);
+  const [insightsLoading, setInsightsLoading] = useState(false);
+  const [insightsError, setInsightsError] = useState<string | null>(null);
+
+  const handleGenerateInsights = async () => {
+    setInsightsLoading(true);
+    setInsightsError(null);
+    try {
+      const res = await fetch("/api/backend/performance/ai-insights", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.message ?? `Failed (${res.status})`);
+      }
+      setInsights(data);
+    } catch (err) {
+      setInsightsError(
+        err instanceof Error ? err.message : "Failed to generate AI insights",
+      );
+    } finally {
+      setInsightsLoading(false);
+    }
+  };
 
   useEffect(() => {
     async function load() {
@@ -152,6 +185,71 @@ export default function StudentPerformancePage() {
                 maxScore={performance?.total_experiment_max_score ?? 0}
                 color="#06b6d4"
               />
+            </div>
+
+            {/* AI Study Insights */}
+            <div className="bg-white border border-violet-200 rounded-2xl p-5 shadow-sm space-y-4">
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                <div>
+                  <h2 className="font-bold text-slate-800 flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-violet-600" /> AI Study Insights
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Personalized strengths, focus areas, and next steps from your scores.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleGenerateInsights}
+                  disabled={insightsLoading}
+                  className="px-4 py-2 bg-violet-600 text-white rounded-xl text-xs font-bold hover:bg-violet-700 disabled:opacity-60 flex items-center gap-1.5">
+                  {insightsLoading ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Sparkles className="w-3.5 h-3.5" />
+                  )}
+                  {insightsLoading ? "Analyzing..." : "Generate AI Insights"}
+                </button>
+              </div>
+              {insightsError && (
+                <p className="text-xs text-red-600">{insightsError}</p>
+              )}
+              {insights && (
+                <div className="space-y-3 text-sm">
+                  <p className="text-slate-700 leading-relaxed">{insights.summary}</p>
+                  <div className="grid sm:grid-cols-2 gap-3">
+                    {insights.strengths?.length > 0 && (
+                      <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3">
+                        <p className="text-xs font-bold text-emerald-700 uppercase mb-1">Strengths</p>
+                        <ul className="list-disc pl-4 text-xs text-emerald-900 space-y-1">
+                          {insights.strengths.map((s, i) => <li key={i}>{s}</li>)}
+                        </ul>
+                      </div>
+                    )}
+                    {insights.focus_areas?.length > 0 && (
+                      <div className="bg-amber-50 border border-amber-200 rounded-xl p-3">
+                        <p className="text-xs font-bold text-amber-700 uppercase mb-1">Focus Areas</p>
+                        <ul className="list-disc pl-4 text-xs text-amber-900 space-y-1">
+                          {insights.focus_areas.map((f, i) => <li key={i}>{f}</li>)}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
+                  {insights.action_items?.length > 0 && (
+                    <div className="bg-violet-50 border border-violet-200 rounded-xl p-3">
+                      <p className="text-xs font-bold text-violet-700 uppercase mb-1">Recommended Next Steps</p>
+                      <ul className="list-disc pl-4 text-xs text-violet-950 space-y-1">
+                        {insights.action_items.map((a, i) => <li key={i}>{a}</li>)}
+                      </ul>
+                    </div>
+                  )}
+                  <Link
+                    href="/student/study-planner"
+                    className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-600 hover:underline">
+                    Open AI Study Planner →
+                  </Link>
+                </div>
+              )}
             </div>
 
             {/* Last updated */}

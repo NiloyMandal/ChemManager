@@ -11,8 +11,15 @@ import {
   Loader2,
   AlertCircle,
   Clock,
+  Sparkles,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
+
+interface AIHint {
+  hint: string;
+  key_concepts: string[];
+  disclaimer: string;
+}
 
 interface Post {
   id: number;
@@ -50,6 +57,48 @@ export default function DoubtForum() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [aiHints, setAiHints] = useState<Record<number, AIHint>>({});
+  const [aiLoadingId, setAiLoadingId] = useState<number | null>(null);
+  const [aiErrors, setAiErrors] = useState<Record<number, string>>({});
+
+  const requestAiHint = async (doubtId: number) => {
+    setAiLoadingId(doubtId);
+    setAiErrors((prev) => {
+      const next = { ...prev };
+      delete next[doubtId];
+      return next;
+    });
+    try {
+      const res = await fetch(`/api/backend/doubts/${doubtId}/ai-hint`, {
+        method: "POST",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.message ?? `Failed with ${res.status}`);
+      }
+      setAiHints((prev) => ({
+        ...prev,
+        [doubtId]: {
+          hint: String(data.hint ?? ""),
+          key_concepts: Array.isArray(data.key_concepts)
+            ? data.key_concepts.map(String)
+            : [],
+          disclaimer: String(
+            data.disclaimer ??
+              "AI preliminary explanation — pending teacher verification.",
+          ),
+        },
+      }));
+    } catch (err) {
+      setAiErrors((prev) => ({
+        ...prev,
+        [doubtId]:
+          err instanceof Error ? err.message : "Failed to generate AI hint",
+      }));
+    } finally {
+      setAiLoadingId(null);
+    }
+  };
 
   const loadMyDoubts = useCallback(async () => {
     setLoading(true);
@@ -314,10 +363,58 @@ export default function DoubtForum() {
                     </div>
                   )}
 
-                  <div className="flex items-center gap-4">
+                  {aiHints[post.id] && (
+                    <div className="mb-4 text-sm bg-violet-50 border border-violet-200 rounded-xl p-4 text-violet-950 space-y-2">
+                      <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-violet-700">
+                        <Sparkles className="w-3.5 h-3.5" />
+                        {aiHints[post.id].disclaimer}
+                      </div>
+                      <p className="leading-relaxed whitespace-pre-wrap">
+                        {aiHints[post.id].hint}
+                      </p>
+                      {aiHints[post.id].key_concepts.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 pt-1">
+                          {aiHints[post.id].key_concepts.map((concept) => (
+                            <span
+                              key={concept}
+                              className="px-2 py-0.5 rounded-full bg-violet-100 text-violet-800 text-xs font-medium">
+                              {concept}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {aiErrors[post.id] && (
+                    <div className="mb-4 text-xs bg-red-50 border border-red-200 rounded-lg p-2.5 text-red-700">
+                      {aiErrors[post.id]}
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-between gap-4 flex-wrap">
                     <span className="inline-flex items-center gap-1 px-2 py-1 bg-slate-100 rounded text-xs text-slate-600 font-medium">
                       <Tag className="w-3 h-3" /> {post.tag}
                     </span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        requestAiHint(post.id);
+                      }}
+                      disabled={aiLoadingId === post.id}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-violet-50 text-violet-700 border border-violet-200 hover:bg-violet-100 text-xs font-bold transition-colors disabled:opacity-60">
+                      {aiLoadingId === post.id ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Sparkles className="w-3.5 h-3.5" />
+                      )}
+                      {aiLoadingId === post.id
+                        ? "Thinking..."
+                        : aiHints[post.id]
+                          ? "Refresh AI Hint"
+                          : "Ask AI Hint"}
+                    </button>
                   </div>
                 </div>
               </div>

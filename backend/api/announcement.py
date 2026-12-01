@@ -6,6 +6,9 @@ from sqlalchemy.orm import selectinload
 from extensions import db
 from models import Announcement, User, CoachingClass
 from celery_app.celery_tasks import send_announcement_emails
+from services.genai_service import draft_announcement
+from services.guardrails import check_text_safety
+from api._ai_helpers import run_ai_with_abort
 from utils.datetime_utils import ensure_utc
 from schemas.announcement_schema import (
     AnnouncementCreateSchema,
@@ -196,3 +199,42 @@ class AnnouncementDetailAPI(Resource):
         db.session.delete(ann)
         db.session.commit()
         return {"message": "Announcement deleted"}, 200
+
+
+@announcement_ns.route("/ai-draft")
+class AIAnnouncementDraftAPI(Resource):
+
+    @announcement_ns.doc(security="Bearer")
+    @announcement_ns.response(400, "Invalid input")
+    @announcement_ns.response(403, "Only teachers allowed")
+    @jwt_required()
+    def post(self):
+        """Teacher: draft a polished announcement from brief bullet points."""
+        if get_jwt().get("role") != "teacher":
+            announcement_ns.abort(403, "Only teachers can draft announcements with AI")
+
+        payload = request.get_json(silent=True) or {}
+        bullets = str(payload.get("bullets") or "").strip()
+        if len(bullets) < 3:
+            announcement_ns.abort(400, "Provide at least 3 characters of bullet points")
+
+        tone = str(payload.get("tone") or "formal").strip().lower()
+        if tone not in ("formal", "friendly", "urgent"):
+            tone = "formal"
+
+        batch_name = "All Students (Global)"
+        batch_id = payload.get("batch_id")
+        if batch_id:
+            batch = db.session.get(CoachingClass, int(batch_id))
+            if batch:
+                batch_name = batch.class_name
+
+        def _generate():
+            check_text_safety(bullets)
+            return draft_announcement({
+                "bullets": bullets,
+                "tone": tone,
+                "target_batch": batch_name,
+            })
+
+        return run_ai_with_abort(announcement_ns, _generate), 200

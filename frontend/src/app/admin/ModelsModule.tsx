@@ -13,6 +13,7 @@ import {
   FlaskConical,
   Eye,
   X,
+  Sparkles,
 } from "lucide-react";
 import { Modal } from "@/components/admin/Modals";
 import type { APIMolecule } from "@/components/MoleculeViewer";
@@ -61,6 +62,44 @@ export function ModelsModule({
   });
   const [jsonError, setJsonError] = useState<string | null>(null);
   const [previewModel, setPreviewModel] = useState<Model3D | null>(null);
+  const [aiPrompt, setAiPrompt] = useState("");
+  const [aiGenerating, setAiGenerating] = useState(false);
+
+  const handleGenerateWithAi = async () => {
+    const prompt = aiPrompt.trim();
+    if (prompt.length < 2) {
+      setJsonError("Enter a molecule name or formula (e.g. Aspirin or SF6).");
+      return;
+    }
+    setAiGenerating(true);
+    setJsonError(null);
+    try {
+      const res = await fetch("/api/backend/models/ai-generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.message ?? "AI generation failed");
+      }
+      setForm((f) => ({
+        ...f,
+        name: String(data.name ?? prompt),
+        formula: String(data.formula ?? ""),
+        description: String(data.description ?? ""),
+        atoms_json: JSON.stringify(data.atoms_data ?? [], null, 2),
+        bonds_json: JSON.stringify(data.bonds_data ?? [], null, 2),
+      }));
+      showToast(`✨ Generated 3D geometry for ${data.name ?? prompt}`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "AI generation failed";
+      setJsonError(msg);
+      showToast(`❌ ${msg}`);
+    } finally {
+      setAiGenerating(false);
+    }
+  };
 
   const fetchModels = useCallback(async () => {
     setLoading(true);
@@ -301,6 +340,33 @@ export function ModelsModule({
         }}
         title={editingModelId !== null ? "Edit 3D Model" : "Upload 3D Model"}>
         <form onSubmit={handleSaveModel} className="space-y-4">
+          <div className="p-3 bg-violet-50 border border-violet-200 rounded-xl space-y-2">
+            <label className="block text-xs font-bold text-violet-800 uppercase tracking-wide">
+              Generate 3D Geometry with AI
+            </label>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={aiPrompt}
+                onChange={(e) => setAiPrompt(e.target.value)}
+                placeholder="e.g. Aspirin, Glucose, SF6..."
+                className="flex-1 px-3 py-1.5 bg-white border border-violet-200 rounded-lg text-sm focus:ring-2 focus:ring-violet-500 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={handleGenerateWithAi}
+                disabled={aiGenerating}
+                className="px-3 py-1.5 bg-violet-600 text-white rounded-lg text-xs font-bold hover:bg-violet-700 disabled:opacity-60 flex items-center gap-1.5 shrink-0">
+                {aiGenerating ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="w-3.5 h-3.5" />
+                )}
+                {aiGenerating ? "Generating…" : "Generate with AI"}
+              </button>
+            </div>
+          </div>
+
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">
               Model Name <span className="text-red-500">*</span>

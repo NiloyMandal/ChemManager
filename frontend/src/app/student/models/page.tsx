@@ -9,6 +9,7 @@ import {
   ExternalLink,
   Loader2,
   FlaskConical,
+  Sparkles,
 } from "lucide-react";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { AlertTriangle } from "lucide-react";
@@ -23,8 +24,9 @@ const MoleculeViewer = dynamic(() => import("@/components/MoleculeViewer"), {
   ),
 });
 
-// Import APIMolecule type for passing to viewer
+// Import APIMolecule type & session bridge for passing to viewer
 import type { APIMolecule } from "@/components/MoleculeViewer";
+import { consumeStudio3DMolecule } from "@/lib/chemistry/molecule3dEngine";
 
 function ViewerErrorFallback() {
   return (
@@ -64,6 +66,68 @@ export default function StudentModelsPage() {
   const [selected, setSelected] = useState<Model3D | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [aiPrompt, setAiPrompt] = useState("");
+  const [aiGenerating, setAiGenerating] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [aiBanner, setAiBanner] = useState<{ name: string; formula?: string; description?: string } | null>(null);
+  const [selectedMoleculeName, setSelectedMoleculeName] = useState<string | undefined>(undefined);
+  const [initialCustomMolecule, setInitialCustomMolecule] = useState<APIMolecule | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const mol = params.get("molecule");
+    if (mol) setSelectedMoleculeName(mol);
+    const pendingCustom = consumeStudio3DMolecule();
+    if (pendingCustom) {
+      setInitialCustomMolecule(pendingCustom);
+    }
+  }, []);
+
+  const handleGenerateMolecule = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const prompt = aiPrompt.trim();
+    if (prompt.length < 2) {
+      setAiError("Enter a molecule name or formula (at least 2 characters).");
+      return;
+    }
+    setAiGenerating(true);
+    setAiError(null);
+    try {
+      const res = await fetch("/api/backend/models/ai-generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.message ?? `Failed (${res.status})`);
+      }
+      const generated: APIMolecule = {
+        id: Date.now(),
+        name: String(data.name ?? prompt),
+        formula: data.formula ? String(data.formula) : undefined,
+        atoms_data: Array.isArray(data.atoms_data) ? data.atoms_data : [],
+        bonds_data: Array.isArray(data.bonds_data) ? data.bonds_data : [],
+      };
+      setViewerMolecules((prev) => [
+        ...prev.filter((m) => m.name.toLowerCase() !== generated.name.toLowerCase()),
+        generated,
+      ]);
+      setSelectedMoleculeName(generated.name);
+      setAiBanner({
+        name: generated.name,
+        formula: generated.formula,
+        description: data.description ? String(data.description) : undefined,
+      });
+      setActiveTab("viewer");
+      setAiPrompt("");
+    } catch (err) {
+      setAiError(err instanceof Error ? err.message : "Failed to generate 3D model");
+    } finally {
+      setAiGenerating(false);
+    }
+  };
 
   const loadModels = useCallback(async () => {
     setLoading(true);
@@ -160,11 +224,57 @@ export default function StudentModelsPage() {
           ))}
         </div>
 
+        {/* AI Molecule Explorer */}
+        <form
+          onSubmit={handleGenerateMolecule}
+          className="bg-white border border-violet-200 rounded-2xl p-4 shadow-sm space-y-2">
+          <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
+            <div className="flex items-center gap-2 text-violet-700 font-bold text-sm shrink-0">
+              <Sparkles className="w-4 h-4" />
+              AI Molecule Explorer
+            </div>
+            <input
+              type="text"
+              value={aiPrompt}
+              onChange={(e) => setAiPrompt(e.target.value)}
+              placeholder="Type any molecule (e.g. Aspirin, Caffeine, SF6)..."
+              className="flex-1 px-3 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-violet-500 focus:outline-none"
+            />
+            <button
+              type="submit"
+              disabled={aiGenerating}
+              className="px-4 py-2 bg-violet-600 text-white rounded-xl text-sm font-bold hover:bg-violet-700 disabled:opacity-60 flex items-center justify-center gap-1.5 shrink-0">
+              {aiGenerating ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Sparkles className="w-4 h-4" />
+              )}
+              {aiGenerating ? "Generating..." : "Generate 3D Model"}
+            </button>
+          </div>
+          {aiError && (
+            <p className="text-xs text-red-600">{aiError}</p>
+          )}
+          {aiBanner && (
+            <p className="text-xs text-violet-800 bg-violet-50 rounded-lg px-3 py-1.5">
+              <span className="font-bold">
+                {aiBanner.name}
+                {aiBanner.formula ? ` (${aiBanner.formula})` : ""}:
+              </span>{" "}
+              {aiBanner.description || "Rendered in the 3D viewer below."}
+            </p>
+          )}
+        </form>
+
         {/* Tab: 3D Viewer */}
         {activeTab === "viewer" && (
           <div className="bg-white rounded-2xl border shadow-sm overflow-hidden">
             <ErrorBoundary fallback={<ViewerErrorFallback />}>
-              <MoleculeViewer molecules={viewerMolecules} />
+              <MoleculeViewer
+                molecules={viewerMolecules}
+                selectedMoleculeName={selectedMoleculeName}
+                initialCustomMolecule={initialCustomMolecule}
+              />
             </ErrorBoundary>
           </div>
         )}

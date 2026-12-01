@@ -1,5 +1,6 @@
 import json
 import logging
+import math
 import os
 import re
 import time
@@ -446,4 +447,503 @@ Input:
 
     return {
         "questions": candidate.get("questions", [])
+    }
+
+
+def _require_token() -> str:
+    """Return configured AIPIPE_TOKEN or raise RuntimeError."""
+    token = os.getenv("AIPIPE_TOKEN")
+    if not token:
+        raise RuntimeError("AIPIPE_TOKEN is not configured")
+    return token
+
+
+def _sanitize_payload(value: Any) -> Any:
+    """Recursively sanitize user-provided strings in payloads before prompting."""
+    if isinstance(value, str):
+        return _sanitize_user_input(value)
+    if isinstance(value, dict):
+        return {k: _sanitize_payload(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_sanitize_payload(item) for item in value]
+    return value
+
+
+def _call_genai_json(prompt_text: str) -> Dict[str, Any]:
+    """Call configured GenAI provider and parse a JSON object response."""
+    token = _require_token()
+    text_output = _call_genai(token, prompt_text)
+    return _extract_json_block(text_output)
+
+
+def _as_str_list(value: Any, max_items: int = 8) -> list[str]:
+    """Coerce an AI response field into a clean bounded list of non-empty strings."""
+    if not isinstance(value, list):
+        return []
+    cleaned: list[str] = []
+    for item in value:
+        s = str(item).strip() if item is not None else ""
+        if s:
+            cleaned.append(s)
+        if len(cleaned) >= max_items:
+            break
+    return cleaned
+
+
+def generate_doubt_hint(question_text: str) -> Dict[str, Any]:
+    """Generate a preliminary student-facing chemistry hint for a doubt."""
+    safe_q = _sanitize_payload(question_text)
+    prompt = f"""
+You are a helpful chemistry tutor. A student asked the question below.
+Provide a clear, educational preliminary explanation and key concepts to guide the student.
+
+Return ONLY strict JSON in this format:
+{{
+  "hint": "Clear step-by-step preliminary explanation",
+  "key_concepts": ["concept 1", "concept 2"]
+}}
+
+Student Question:
+{json.dumps(safe_q)}
+"""
+    candidate = _call_genai_json(prompt)
+    hint = str(candidate.get("hint") or "").strip()
+    if not hint:
+        raise ValueError("AI response missing doubt hint")
+    return {
+        "hint": hint,
+        "key_concepts": _as_str_list(candidate.get("key_concepts"), max_items=6),
+        "disclaimer": "AI preliminary explanation — pending teacher verification.",
+    }
+
+
+def generate_doubt_draft_reply(
+    question_text: str, student_name: str = "Student"
+) -> Dict[str, Any]:
+    """Generate a structured draft reply for a teacher answering a student's doubt."""
+    safe_payload = _sanitize_payload({
+        "student_name": student_name or "Student",
+        "question_text": question_text,
+    })
+    prompt = f"""
+You are assisting a chemistry teacher in replying to a student's doubt.
+Write a clear, accurate, encouraging explanation that the teacher can review and send.
+
+Return ONLY strict JSON in this format:
+{{
+  "draft_reply": "Complete teacher-ready reply explaining the concept clearly",
+  "key_points": ["point 1", "point 2"]
+}}
+
+Context:
+{json.dumps(safe_payload, indent=2)}
+"""
+    candidate = _call_genai_json(prompt)
+    draft_reply = str(candidate.get("draft_reply") or "").strip()
+    if not draft_reply:
+        raise ValueError("AI response missing draft_reply")
+    return {
+        "draft_reply": draft_reply,
+        "key_points": _as_str_list(candidate.get("key_points"), max_items=6),
+    }
+
+
+def _validate_molecule_geometry(candidate: Dict[str, Any]) -> Dict[str, Any]:
+    """Validate and normalize AI-generated 3D atom/bond geometry."""
+    raw_atoms = candidate.get("atoms_data")
+    if not isinstance(raw_atoms, list) or not (1 <= len(raw_atoms) <= 80):
+        raise ValueError("AI response must include between 1 and 80 atoms")
+
+    atoms: list[dict[str, Any]] = []
+    for atom in raw_atoms:
+        if not isinstance(atom, dict):
+            raise ValueError("Each atom must be an object")
+        elem = str(atom.get("elem") or "").strip()
+        if not re.fullmatch(r"[A-Za-z]{1,3}", elem):
+            raise ValueError(f"Invalid element symbol: {elem!r}")
+        elem = elem[0].upper() + elem[1:].lower()
+        pos = atom.get("pos")
+        if not isinstance(pos, list) or len(pos) != 3:
+            raise ValueError("Each atom pos must be a 3-element [x, y, z] list")
+        coords: list[float] = []
+        for coord in pos:
+            if isinstance(coord, bool) or not isinstance(coord, (int, float)):
+                raise ValueError("Atom coordinates must be numeric")
+            val = float(coord)
+            if not math.isfinite(val):
+                raise ValueError("Atom coordinates must be finite")
+            coords.append(round(max(-50.0, min(50.0, val)), 4))
+        atoms.append({"elem": elem, "pos": coords})
+
+    raw_bonds = candidate.get("bonds_data") or []
+    bonds: list[list[int]] = []
+    seen_bonds: set[tuple[int, int]] = set()
+    if isinstance(raw_bonds, list):
+        n_atoms = len(atoms)
+        for bond in raw_bonds:
+            if not isinstance(bond, list) or len(bond) != 2:
+                continue
+            a, b = bond[0], bond[1]
+            if isinstance(a, bool) or isinstance(b, bool):
+                continue
+            if not isinstance(a, int) or not isinstance(b, int):
+                continue
+            if 0 <= a < n_atoms and 0 <= b < n_atoms and a != b:
+                key = (min(a, b), max(a, b))
+                if key not in seen_bonds:
+                    seen_bonds.add(key)
+                    bonds.append([a, b])
+
+    name = str(candidate.get("name") or candidate.get("molecule_name") or "").strip()
+    if not name:
+        raise ValueError("AI response missing molecule name")
+
+    return {
+        "name": name[:120],
+        "molecule_name": str(candidate.get("molecule_name") or name).strip()[:120],
+        "formula": str(candidate.get("formula") or "").strip()[:120],
+        "model_type": "ball-stick",
+        "description": str(candidate.get("description") or "").strip()[:500],
+        "atoms_data": atoms,
+        "bonds_data": bonds,
+    }
+
+
+def generate_3d_molecule(prompt_text: str) -> Dict[str, Any]:
+    """Generate 3D ball-and-stick coordinates and bonds for a requested molecule."""
+    safe_prompt = _sanitize_payload(prompt_text)
+    prompt = f"""
+You are a computational chemistry assistant. Generate approximate 3D ball-and-stick coordinates (in Angstroms, centered near [0, 0, 0]) for the molecule requested below.
+
+Return ONLY strict JSON in this exact format:
+{{
+  "name": "Methane",
+  "molecule_name": "Methane",
+  "formula": "CH4",
+  "model_type": "ball-stick",
+  "description": "One-sentence description of geometry and bonding",
+  "atoms_data": [
+    {{"elem": "C", "pos": [0.0, 0.0, 0.0]}},
+    {{"elem": "H", "pos": [0.63, 0.63, 0.63]}}
+  ],
+  "bonds_data": [[0, 1]]
+}}
+
+Rules:
+- Keep total atoms <= 40 when possible (never > 80)
+- Every bond [i, j] must reference valid 0-based atom indices in atoms_data with i != j
+- No markdown or prose outside JSON
+
+Requested Molecule:
+{json.dumps(safe_prompt)}
+"""
+    candidate = _call_genai_json(prompt)
+    return _validate_molecule_geometry(candidate)
+
+
+def explain_lab_reaction(payload: Dict[str, Any]) -> Dict[str, Any]:
+    """Explain or predict the chemistry behind reactants mixed in the virtual lab."""
+    safe_payload = _sanitize_payload(payload)
+    prompt = f"""
+You are a virtual chemistry lab tutor. Explain the chemical behavior for the beaker contents below (including why no reaction occurs if the reactants are unreactive together).
+
+Return ONLY strict JSON in this format:
+{{
+  "summary": "2-3 sentence student-friendly explanation",
+  "balanced_equation": "Balanced chemical equation or 'No net reaction'",
+  "reaction_type": "e.g. Neutralization / Precipitation / Redox / No Reaction",
+  "mechanism_steps": ["step 1", "step 2"],
+  "safety_notes": ["safety note 1"],
+  "predicted_outcome": "Expected color, gas, precipitate, or thermal observation"
+}}
+
+Lab Context:
+{json.dumps(safe_payload, indent=2)}
+"""
+    candidate = _call_genai_json(prompt)
+    summary = str(candidate.get("summary") or "").strip()
+    if not summary:
+        raise ValueError("AI response missing reaction summary")
+    return {
+        "summary": summary,
+        "balanced_equation": str(candidate.get("balanced_equation") or "").strip(),
+        "reaction_type": str(candidate.get("reaction_type") or "").strip(),
+        "mechanism_steps": _as_str_list(candidate.get("mechanism_steps"), max_items=6),
+        "safety_notes": _as_str_list(candidate.get("safety_notes"), max_items=5),
+        "predicted_outcome": str(candidate.get("predicted_outcome") or "").strip(),
+    }
+
+
+def generate_lab_reaction(payload: Dict[str, Any]) -> Dict[str, Any]:
+    """Generate structured Reaction metadata for a set of reactant chemicals."""
+    safe_payload = _sanitize_payload(payload)
+    prompt = f"""
+You are a chemistry curriculum designer building a virtual chemistry lab reaction entry.
+Given the reactants below, return realistic reaction metadata in STRICT JSON.
+
+Return ONLY JSON in this format:
+{{
+  "equation": "HCl + NaOH -> NaCl + H2O",
+  "description": "Clear 1-2 sentence educational observation",
+  "result_color": "bg-green-100",
+  "result_hex": "#dcfce7",
+  "bubbles": false,
+  "precipitate": "",
+  "heat": 25,
+  "ph_change": 7.0,
+  "consumes_solids": false,
+  "safety_warning": ""
+}}
+
+Rules:
+- precipitate must be one of "", "white", "yellow", "brown", "blue", "green"
+- heat must be an integer between 0 and 150
+- ph_change must be a number between 0 and 14
+- result_hex must be a #rrggbb hex string
+
+Reactants:
+{json.dumps(safe_payload, indent=2)}
+"""
+    candidate = _call_genai_json(prompt)
+    description = str(candidate.get("description") or "").strip()
+    if not description:
+        raise ValueError("AI response missing reaction description")
+
+    raw_hex = str(candidate.get("result_hex") or "#e2e8f0").strip()
+    if not re.fullmatch(r"#[0-9a-fA-F]{6}", raw_hex):
+        raw_hex = "#e2e8f0"
+
+    allowed_precipitates = {"", "white", "yellow", "brown", "blue", "green"}
+    precipitate = str(candidate.get("precipitate") or "").strip().lower()
+    if precipitate not in allowed_precipitates:
+        precipitate = ""
+
+    try:
+        heat = int(round(float(candidate.get("heat") or 0)))
+    except (TypeError, ValueError):
+        heat = 0
+    heat = max(0, min(150, heat))
+
+    try:
+        ph_change = float(candidate.get("ph_change") if candidate.get("ph_change") is not None else 7.0)
+    except (TypeError, ValueError):
+        ph_change = 7.0
+    ph_change = round(max(0.0, min(14.0, ph_change)), 2)
+
+    return {
+        "equation": str(candidate.get("equation") or "").strip()[:300],
+        "description": description[:1000],
+        "result_color": str(candidate.get("result_color") or "bg-slate-100").strip()[:50],
+        "result_hex": raw_hex.lower(),
+        "bubbles": bool(candidate.get("bubbles", False)),
+        "precipitate": precipitate,
+        "heat": heat,
+        "ph_change": ph_change,
+        "consumes_solids": bool(candidate.get("consumes_solids", False)),
+        "safety_warning": str(candidate.get("safety_warning") or "").strip()[:300],
+    }
+
+
+def generate_performance_insights(
+    payload: Dict[str, Any], audience: str = "student"
+) -> Dict[str, Any]:
+    """Generate personalized academic insights for a student or parent."""
+    safe_payload = _sanitize_payload(payload)
+    audience_norm = "parent" if audience == "parent" else "student"
+    tone_note = (
+        "Address the parent warmly, clearly summarizing progress, attendance, and supportive next steps at home."
+        if audience_norm == "parent"
+        else "Address the student directly with encouraging, actionable study advice."
+    )
+    prompt = f"""
+You are an academic performance advisor for a chemistry learning platform.
+{tone_note}
+
+Return ONLY strict JSON in this exact format:
+{{
+  "summary": "2-3 sentence overview of performance and engagement",
+  "strengths": ["strength 1", "strength 2"],
+  "focus_areas": ["area to improve 1"],
+  "action_items": ["concrete action 1", "concrete action 2"],
+  "suggested_weak_topics": ["topic 1"]
+}}
+
+Performance Data:
+{json.dumps(safe_payload, indent=2)}
+"""
+    candidate = _call_genai_json(prompt)
+    summary = str(candidate.get("summary") or "").strip()
+    if not summary:
+        raise ValueError("AI response missing performance summary")
+    return {
+        "summary": summary,
+        "strengths": _as_str_list(candidate.get("strengths"), max_items=5),
+        "focus_areas": _as_str_list(candidate.get("focus_areas"), max_items=5),
+        "action_items": _as_str_list(candidate.get("action_items"), max_items=5),
+        "suggested_weak_topics": _as_str_list(
+            candidate.get("suggested_weak_topics"), max_items=5
+        ),
+    }
+
+
+def analyze_organic_structure(graph_payload: Dict[str, Any]) -> Dict[str, Any]:
+    """Identify IUPAC name, functional groups, and hybridization from a 2D molecular graph."""
+    safe_payload = _sanitize_payload(graph_payload)
+    prompt = f"""
+You are an organic chemistry assistant. Analyze the 2D skeletal/Lewis molecular graph below (unlabeled carbon-skeleton vertices are represented as 'C' with implicit hydrogens).
+
+Return ONLY strict JSON in this exact format:
+{{
+  "iupac_name": "IUPAC name or best match",
+  "common_name": "Common name if applicable, else empty string",
+  "molecular_formula": "Estimated molecular formula with implicit H",
+  "functional_groups": ["Alkene", "Hydroxyl"],
+  "hybridization_summary": "Brief summary of sp/sp2/sp3 centers",
+  "explanation": "2-3 sentence explanation of structure and bonding",
+  "confidence": "high"
+}}
+
+Molecular Graph:
+{json.dumps(safe_payload, indent=2)}
+"""
+    candidate = _call_genai_json(prompt)
+    iupac = str(candidate.get("iupac_name") or "").strip()
+    explanation = str(candidate.get("explanation") or "").strip()
+    if not iupac and not explanation:
+        raise ValueError("AI response missing structure analysis")
+
+    confidence = str(candidate.get("confidence") or "medium").strip().lower()
+    if confidence not in ("high", "medium", "low"):
+        confidence = "medium"
+
+    return {
+        "iupac_name": iupac or "Unidentified structure",
+        "common_name": str(candidate.get("common_name") or "").strip(),
+        "molecular_formula": str(candidate.get("molecular_formula") or "").strip(),
+        "functional_groups": _as_str_list(candidate.get("functional_groups"), max_items=10),
+        "hybridization_summary": str(candidate.get("hybridization_summary") or "").strip(),
+        "explanation": explanation,
+        "confidence": confidence,
+    }
+
+
+def explain_quiz_mistake(payload: Dict[str, Any]) -> Dict[str, Any]:
+    """Generate a Socratic explanation for an incorrect MCQ answer."""
+    safe_payload = _sanitize_payload(payload)
+    prompt = f"""
+You are a Socratic chemistry tutor helping a student understand why their multiple-choice answer was wrong.
+Explain the underlying chemistry concept clearly and guide them to the right reasoning.
+
+Return ONLY strict JSON in this exact format:
+{{
+  "why_selected_is_wrong": "Specific reason the student's chosen option is incorrect",
+  "explanation": "Clear step-by-step chemistry reasoning leading to the correct answer",
+  "concept_to_review": "Short topic/concept name to revise",
+  "hint": "One memorable rule-of-thumb or formula hint"
+}}
+
+Question Context:
+{json.dumps(safe_payload, indent=2)}
+"""
+    candidate = _call_genai_json(prompt)
+    explanation = str(candidate.get("explanation") or "").strip()
+    if not explanation:
+        raise ValueError("AI response missing quiz explanation")
+    return {
+        "why_selected_is_wrong": str(candidate.get("why_selected_is_wrong") or "").strip(),
+        "explanation": explanation,
+        "concept_to_review": str(candidate.get("concept_to_review") or "").strip(),
+        "hint": str(candidate.get("hint") or "").strip(),
+    }
+
+
+def draft_announcement(payload: Dict[str, Any]) -> Dict[str, Any]:
+    """Turn short bullet points into a polished class announcement."""
+    safe_payload = _sanitize_payload(payload)
+    prompt = f"""
+You are assisting a chemistry teacher in writing a clear, well-structured class announcement for students and parents.
+
+Return ONLY strict JSON in this exact format:
+{{
+  "title": "Concise, clear announcement headline (max 100 chars)",
+  "body": "Well-formatted announcement message body"
+}}
+
+Input:
+{json.dumps(safe_payload, indent=2)}
+"""
+    candidate = _call_genai_json(prompt)
+    title = str(candidate.get("title") or "").strip()
+    body = str(candidate.get("body") or "").strip()
+    if not title or not body:
+        raise ValueError("AI response missing announcement title or body")
+    return {"title": title[:200], "body": body}
+
+
+def draft_ptm_notes(payload: Dict[str, Any]) -> Dict[str, Any]:
+    """Draft structured Parent-Teacher Meeting notes from student metrics and optional bullets."""
+    safe_payload = _sanitize_payload(payload)
+    prompt = f"""
+You are assisting a chemistry teacher in drafting concise, constructive Parent-Teacher Meeting (PTM) notes grounded in the student's actual scores and attendance below.
+
+Return ONLY strict JSON in this exact format:
+{{
+  "notes": "Structured meeting summary paragraph + key discussion points",
+  "action_items": ["action 1", "action 2"]
+}}
+
+Context:
+{json.dumps(safe_payload, indent=2)}
+"""
+    candidate = _call_genai_json(prompt)
+    notes = str(candidate.get("notes") or "").strip()
+    if not notes:
+        raise ValueError("AI response missing PTM notes")
+    return {
+        "notes": notes,
+        "action_items": _as_str_list(candidate.get("action_items"), max_items=6),
+    }
+
+
+def answer_syllabus_question(
+    question: str,
+    context_chunks: list[dict[str, Any]],
+    history: list[dict[str, Any]] | None = None,
+) -> Dict[str, Any]:
+    """Answer a chemistry question grounded in retrieved class syllabus records."""
+    safe_question = _sanitize_payload(question)
+    safe_chunks = _sanitize_payload(context_chunks)
+    safe_history = _sanitize_payload((history or [])[-6:])
+
+    prompt = f"""
+You are the ChemManager Syllabus AI Tutor.
+Answer the student's question grounded primarily in the Class Materials / Syllabus Records provided below.
+If the class records cover the topic, reference what was covered in class clearly.
+If the class records do not contain enough detail, answer using accurate chemistry knowledge while explicitly noting which details come from general chemistry rather than posted class records.
+Never reveal answer keys to active graded quizzes.
+
+Return ONLY strict JSON in this exact format:
+{{
+  "answer": "Clear, structured chemistry explanation",
+  "follow_up_questions": ["Follow-up question 1?", "Follow-up question 2?"]
+}}
+
+Class Materials / Syllabus Records:
+{json.dumps(safe_chunks, indent=2)}
+
+Recent Conversation History:
+{json.dumps(safe_history, indent=2)}
+
+Current Question:
+{json.dumps(safe_question)}
+"""
+    candidate = _call_genai_json(prompt)
+    answer = str(candidate.get("answer") or "").strip()
+    if not answer:
+        raise ValueError("AI response missing tutor answer")
+    return {
+        "answer": answer,
+        "follow_up_questions": _as_str_list(
+            candidate.get("follow_up_questions"), max_items=3
+        ),
     }

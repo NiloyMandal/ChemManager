@@ -10,6 +10,7 @@ import {
   ChevronUp,
   Loader2,
   AlertCircle,
+  Sparkles,
 } from "lucide-react";
 
 type Doubt = {
@@ -32,7 +33,33 @@ export function DoubtsModule({
   const [replies, setReplies] = useState<Record<number, string>>({});
   const [loading, setLoading] = useState(true);
   const [savingId, setSavingId] = useState<number | null>(null);
+  const [draftingId, setDraftingId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const draftWithAi = async (id: number) => {
+    setDraftingId(id);
+    setError(null);
+    try {
+      const res = await fetch(`/api/backend/doubts/${id}/ai-draft`, {
+        method: "POST",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.message ?? "Failed to draft AI reply");
+      }
+      if (data.draft_reply) {
+        setReplies((prev) => ({ ...prev, [id]: String(data.draft_reply) }));
+        showToast("✨ AI draft populated — review before sending!");
+      }
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : "Failed to draft AI reply";
+      setError(msg);
+      showToast(`❌ ${msg}`);
+    } finally {
+      setDraftingId(null);
+    }
+  };
 
   const loadPendingDoubts = useCallback(async () => {
     setLoading(true);
@@ -251,15 +278,31 @@ export function DoubtsModule({
                           }
                           className="w-full px-4 py-3 border rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 resize-none"
                         />
-                        <button
-                          onClick={() => resolveDoubt(d.id)}
-                          disabled={!replies[d.id]?.trim() || savingId === d.id}
-                          className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-bold hover:bg-indigo-700 disabled:opacity-50">
-                          <Send className="w-4 h-4" />
-                          {savingId === d.id
-                            ? "Saving..."
-                            : "Reply & Mark Resolved"}
-                        </button>
+                        <div className="flex items-center gap-3 flex-wrap">
+                          <button
+                            type="button"
+                            onClick={() => draftWithAi(d.id)}
+                            disabled={draftingId === d.id || savingId === d.id}
+                            className="flex items-center gap-2 px-4 py-2 bg-violet-50 text-violet-700 border border-violet-200 rounded-lg text-sm font-bold hover:bg-violet-100 disabled:opacity-50">
+                            {draftingId === d.id ? (
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                            ) : (
+                              <Sparkles className="w-4 h-4" />
+                            )}
+                            {draftingId === d.id
+                              ? "Drafting..."
+                              : "Draft Reply with AI"}
+                          </button>
+                          <button
+                            onClick={() => resolveDoubt(d.id)}
+                            disabled={!replies[d.id]?.trim() || savingId === d.id}
+                            className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-bold hover:bg-indigo-700 disabled:opacity-50">
+                            <Send className="w-4 h-4" />
+                            {savingId === d.id
+                              ? "Saving..."
+                              : "Reply & Mark Resolved"}
+                          </button>
+                        </div>
                       </div>
                     )}
                   </div>

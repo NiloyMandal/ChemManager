@@ -1,8 +1,20 @@
+from flask import request
 from flask_restx import Namespace, Resource, fields
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 
 from extensions import db
-from models import User, Performance
+from models import (
+    Assignment,
+    AssignmentAttempt,
+    Attendance,
+    Doubt,
+    Experiment,
+    ExperimentAttempt,
+    Performance,
+    User,
+)
+from services.genai_service import generate_performance_insights
+from api._ai_helpers import run_ai_with_abort
 from schemas.performance_schema import PerformanceResponseSchema, PerformanceListSchema
 
 performance_ns = Namespace("performance", description="Performance APIs")
@@ -118,3 +130,127 @@ class ViewPerformanceAPI(Resource):
         # OTHER ROLES → Forbidden
         # =====================================================================
         performance_ns.abort(403, "Unauthorized")
+
+
+def _build_student_performance_context(student: User) -> dict:
+    """Gather student performance, recent attempts, doubts, and attendance for AI analysis."""
+    perf = db.session.get(Performance, student.id)
+    attempts = (
+        AssignmentAttempt.query.filter_by(student_id=student.id)
+        .order_by(AssignmentAttempt.attempted_at.desc())
+        .limit(10)
+        .all()
+    )
+    assignment_ids = {a.assignment_id for a in attempts}
+    assignment_titles = {}
+    if assignment_ids:
+        for a in Assignment.query.filter(Assignment.id.in_(assignment_ids)).all():
+            assignment_titles[a.id] = a.title
+
+    exp_attempts = (
+        ExperimentAttempt.query.filter_by(student_id=student.id)
+        .order_by(ExperimentAttempt.started_at.desc())
+        .limit(5)
+        .all()
+    )
+    exp_ids = {e.experiment_id for e in exp_attempts if e.experiment_id}
+    exp_titles = {}
+    if exp_ids:
+        for exp in Experiment.query.filter(Experiment.id.in_(exp_ids)).all():
+            exp_titles[exp.id] = exp.title
+
+    pending_doubts = Doubt.query.filter_by(student_id=student.id, status="pending").count()
+    att_total = Attendance.query.filter_by(student_id=student.id).count()
+    att_present = Attendance.query.filter_by(student_id=student.id, status="present").count()
+
+    return {
+        "student_name": student.name,
+        "assignment_average": round(perf.assignment_average or 0, 2) if perf else 0,
+        "experiment_average": round(perf.experiment_average or 0, 2) if perf else 0,
+        "overall_average": round(perf.overall_average or 0, 2) if perf else 0,
+        "recent_assignments": [
+            {
+                "title": assignment_titles.get(a.assignment_id, f"Assignment #{a.assignment_id}"),
+                "score": a.score,
+                "max_score": a.max_score,
+                "percentage": round(a.percentage or 0, 1),
+            }
+            for a in attempts
+        ],
+        "recent_experiments": [
+            {
+                "title": exp_titles.get(e.experiment_id, f"Experiment #{e.experiment_id}"),
+                "score": e.score,
+                "max_score": e.max_score,
+                "mode": e.mode,
+            }
+            for e in exp_attempts
+        ],
+        "pending_doubts_count": pending_doubts,
+        "attendance": {
+            "present": att_present,
+            "total": att_total,
+            "percentage": round((att_present / att_total) * 100, 1) if att_total else None,
+        },
+    }
+
+
+@performance_ns.route("/ai-insights")
+class AIPerformanceInsightsAPI(Resource):
+
+    @performance_ns.doc(security="Bearer")
+    @performance_ns.response(403, "Unauthorized")
+    @performance_ns.response(404, "Student not found")
+    @jwt_required()
+    def post(self):
+        """Generate natural-language performance insights for student or parent."""
+        role = get_jwt().get("role")
+        user_id = int(get_jwt_identity())
+
+        if role == "student":
+            student = db.session.get(User, user_id)
+            if not student:
+                performance_ns.abort(404, "Student not found")
+            context = _build_student_performance_context(student)
+            insights = run_ai_with_abort(
+                performance_ns, generate_performance_insights, context, "student"
+            )
+            return {
+                "student_id": student.id,
+                "student_name": student.name,
+                **insights,
+            }, 200
+
+        if role == "parent":
+            payload = request.get_json(silent=True) or {}
+            requested_id = payload.get("student_id")
+            children = User.query.filter_by(parent_id=user_id).all()
+            if not children:
+                return {
+                    "student_id": None,
+                    "student_name": None,
+                    "summary": "No linked student accounts were found for this parent profile yet.",
+                    "strengths": [],
+                    "focus_areas": [],
+                    "action_items": [],
+                    "suggested_weak_topics": [],
+                }, 200
+
+            if requested_id is not None:
+                student = next((c for c in children if c.id == int(requested_id)), None)
+                if not student:
+                    performance_ns.abort(403, "You can only view insights for your linked children")
+            else:
+                student = children[0]
+
+            context = _build_student_performance_context(student)
+            insights = run_ai_with_abort(
+                performance_ns, generate_performance_insights, context, "parent"
+            )
+            return {
+                "student_id": student.id,
+                "student_name": student.name,
+                **insights,
+            }, 200
+
+        performance_ns.abort(403, "Only students and parents can access AI insights")

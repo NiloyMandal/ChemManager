@@ -8,9 +8,12 @@ from sqlalchemy.orm import selectinload
 from datetime import datetime, timedelta, timezone
 
 from extensions import db
-from models import Meeting, User
+from models import Attendance, Meeting, Performance, User
 from celery_app.celery_tasks import send_meeting_notification_email
 from models.meeting import TutorAvailability
+from services.genai_service import draft_ptm_notes
+from services.guardrails import check_text_safety
+from api._ai_helpers import run_ai_with_abort
 from utils.datetime_utils import ensure_utc
 
 
@@ -489,4 +492,61 @@ class MeetingNotesAPI(Resource):
         db.session.commit()
 
         return {"message": "Notes updated", "notes": notes}, 200
+
+
+@meeting_ns.route("/<int:meeting_id>/ai-draft-notes")
+class AIMeetingNotesDraftAPI(Resource):
+
+    @meeting_ns.doc(security="Bearer")
+    @meeting_ns.response(403, "Only tutor allowed")
+    @meeting_ns.response(404, "Meeting not found")
+    @jwt_required()
+    def post(self, meeting_id):
+        """Teacher: draft PTM notes backed by participant/student performance & attendance."""
+        if get_jwt().get("role") != "teacher":
+            meeting_ns.abort(403, "Only tutor can draft meeting notes with AI")
+
+        meeting = db.session.get(Meeting, meeting_id)
+        if not meeting:
+            meeting_ns.abort(404, "Meeting not found")
+
+        payload = request.get_json(silent=True) or {}
+        bullets = str(payload.get("bullets") or "").strip()
+
+        participant = db.session.get(User, meeting.participant_id) if meeting.participant_id else None
+        students_to_summarize = []
+        if participant:
+            role_name = participant.role.name if participant.role else ""
+            if role_name == "parent":
+                students_to_summarize = User.query.filter_by(parent_id=participant.id).all()
+            else:
+                students_to_summarize = [participant]
+
+        student_metrics = []
+        for stu in students_to_summarize:
+            perf = db.session.get(Performance, stu.id)
+            att_total = Attendance.query.filter_by(student_id=stu.id).count()
+            att_present = Attendance.query.filter_by(student_id=stu.id, status="present").count()
+            student_metrics.append({
+                "student_name": stu.name,
+                "assignment_average": round(perf.assignment_average or 0, 1) if perf else 0,
+                "experiment_average": round(perf.experiment_average or 0, 1) if perf else 0,
+                "overall_average": round(perf.overall_average or 0, 1) if perf else 0,
+                "attendance_present": att_present,
+                "attendance_total": att_total,
+            })
+
+        context = {
+            "meeting_name": meeting.meeting_name or "Parent-Teacher Meeting",
+            "participant_name": participant.name if participant else "Participant",
+            "student_metrics": student_metrics,
+            "teacher_bullets": bullets,
+        }
+
+        def _generate():
+            if bullets:
+                check_text_safety(bullets)
+            return draft_ptm_notes(context)
+
+        return run_ai_with_abort(meeting_ns, _generate), 200
 

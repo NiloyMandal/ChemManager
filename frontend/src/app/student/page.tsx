@@ -1,7 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { PieChart, Video, Clock, CalendarDays } from "lucide-react";
+import {
+  PieChart,
+  Video,
+  Clock,
+  CalendarDays,
+  Beaker,
+  FlaskConical,
+  Hexagon,
+  Cuboid,
+  Sparkles,
+} from "lucide-react";
 import { motion } from "framer-motion";
 import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
@@ -163,6 +173,75 @@ export default function StudentDashboard() {
           feesOverdue={feesOverdue}
           loading={loading}
         />
+
+        {/* Quick-Launch Chemistry Studio Dock */}
+        <section className="mb-6" aria-label="Chemistry Studio Quick Launch">
+          <div className="flex items-center justify-between mb-2.5">
+            <h2 className="text-sm font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Chemistry Studio
+            </h2>
+            <span className="text-xs text-slate-400 hidden sm:inline">
+              Press <kbd className="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono text-[10px]">Ctrl+K</kbd> anytime to search elements &amp; 3D models
+            </span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+            {[
+              {
+                label: "Virtual Lab",
+                sub: "Titration & Flame Tests",
+                href: "/student/tools/chemistry-lab",
+                icon: <Beaker className="w-5 h-5 text-white" />,
+                grad: "from-cyan-500 to-blue-600",
+              },
+              {
+                label: "Periodic Table",
+                sub: "Bohr Orbits & Trends",
+                href: "/student/tools/periodic-table",
+                icon: <FlaskConical className="w-5 h-5 text-white" />,
+                grad: "from-emerald-500 to-teal-600",
+              },
+              {
+                label: "Organic Canvas",
+                sub: "SMILES, Valence & 3D",
+                href: "/student/tools/organic-canvas",
+                icon: <Hexagon className="w-5 h-5 text-white" />,
+                grad: "from-indigo-500 to-violet-600",
+              },
+              {
+                label: "3D Models",
+                sub: "VSEPR, ESP & Dipoles",
+                href: "/student/tools/molecule-viewer",
+                icon: <Cuboid className="w-5 h-5 text-white" />,
+                grad: "from-amber-500 to-orange-600",
+              },
+              {
+                label: "AI Tutor",
+                sub: "Syllabus Q&A Assistant",
+                href: "/student/ai-tutor",
+                icon: <Sparkles className="w-5 h-5 text-white" />,
+                grad: "from-fuchsia-500 to-pink-600",
+              },
+            ].map((tool) => (
+              <Link
+                key={tool.href}
+                href={tool.href}
+                className="group bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-3.5 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all flex items-center gap-3">
+                <div
+                  className={`w-10 h-10 rounded-xl bg-gradient-to-br ${tool.grad} flex items-center justify-center shrink-0 shadow-sm group-hover:scale-105 transition-transform`}>
+                  {tool.icon}
+                </div>
+                <div className="min-w-0">
+                  <p className="font-bold text-sm text-slate-800 dark:text-slate-100 truncate">
+                    {tool.label}
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                    {tool.sub}
+                  </p>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </section>
 
         {/* Upcoming Meeting Countdown */}
         {nextMeeting && (

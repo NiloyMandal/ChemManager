@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
+import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -12,10 +13,31 @@ import {
   ShieldAlert,
   Droplets,
   Loader2,
+  Sparkles,
+  X,
+  Flame,
+  FileDown,
+  Box,
+  TestTube2,
+  ShieldCheck,
+  RefreshCw,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import { cn } from "@/lib/ui";
 import Thermometer from "./lab/Thermometer";
 import PHMeter from "./lab/PHMeter";
+import TitrationLab from "./lab/TitrationLab";
+import MoleculePreviewModal from "./lab/MoleculePreviewModal";
+import { BeakerVesselSVG, ReagentBottleIcon } from "./lab/LabGlassware";
+import {
+  playPourSound,
+  playFizzSound,
+  playPopSound,
+} from "@/lib/chemistry/labAudio";
+import { MOLECULES } from "./molecularData";
+import type { APIMolecule } from "@/lib/chemistry/molecule3dEngine";
+import { saveStudio3DMolecule } from "@/lib/chemistry/molecule3dEngine";
 import {
   Chemical,
   ReactionResult,
@@ -24,22 +46,150 @@ import {
   calculatePH,
   getIndicatorReaction,
 } from "@/data/reaction-database";
+import {
+  type BeakerEntry,
+  calculateStoichiometry,
+  detectFlameTest,
+  runLitmusTest,
+  runSplintTest,
+  checkThermalEffect,
+  generateLabReportMarkdown,
+  formulaContainsElement,
+  findMatching3DMoleculeKey,
+} from "@/lib/chemistry/labEngine";
+
+type LabMode = "sandbox" | "titration";
+type BurnerSetting = "off" | "low" | "high";
 
 export default function ChemistryLab() {
+  const router = useRouter();
   const { status: sessionStatus } = useSession();
 
+  const [labMode, setLabMode] = useState<LabMode>("sandbox");
+  const [elementFilter, setElementFilter] = useState<string | null>(null);
+
   const [chemicals, setChemicals] = useState<Chemical[]>([]);
-  const [reactionDatabase, setReactionDatabase] = useState<Record<string, ReactionResult>>({});
+  const [reactionDatabase, setReactionDatabase] = useState<
+    Record<string, ReactionResult>
+  >({});
   const [loading, setLoading] = useState(true);
 
-  const [beakerContents, setBeakerContents] = useState<Chemical[]>([]);
+  const [beakerEntries, setBeakerEntries] = useState<BeakerEntry[]>([]);
+  const beakerContents = useMemo(
+    () => beakerEntries.map((e) => e.chemical),
+    [beakerEntries],
+  );
+
+  const [pourVolumeMl, setPourVolumeMl] = useState<number>(50);
+  const [pourMolarity, setPourMolarity] = useState<number>(0.5);
+
   const [reactionResult, setReactionResult] = useState<ReactionResult | null>(
     null,
   );
-  const [temperature, setTemperature] = useState(25); // Room temperature
-  const [phValue, setPHValue] = useState(7); // Neutral
+  const [temperature, setTemperature] = useState(25);
+  const [phValue, setPHValue] = useState(7);
   const [safetyWarning, setSafetyWarning] = useState<string | null>(null);
+  const [safetyScore, setSafetyScore] = useState(100);
   const [consumedSolids, setConsumedSolids] = useState<string[]>([]);
+
+  const [burner, setBurner] = useState<BurnerSetting>("off");
+  const [stirrerOn, setStirrerOn] = useState(false);
+  const [sfxEnabled, setSfxEnabled] = useState(false);
+  const [lastPourColor, setLastPourColor] = useState<string | undefined>(undefined);
+
+  const [qualTestResult, setQualTestResult] = useState<{
+    title: string;
+    detail: string;
+    hex?: string;
+  } | null>(null);
+  const [observationLog, setObservationLog] = useState<string[]>([]);
+
+  const [preview3DMolecule, setPreview3DMolecule] =
+    useState<APIMolecule | null>(null);
+  const [preview3DKey, setPreview3DKey] = useState<string | null>(null);
+
+  const [aiExplanation, setAiExplanation] = useState<{
+    summary: string;
+    balanced_equation?: string;
+    reaction_type?: string;
+    mechanism_steps?: string[];
+    safety_notes?: string[];
+    predicted_outcome?: string;
+  } | null>(null);
+  const [aiExplaining, setAiExplaining] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+
+  const [isPouring, setIsPouring] = useState(false);
+  const [ppe, setPpe] = useState({
+    goggles: false,
+    gloves: false,
+    apron: false,
+  });
+
+  const BEAKER_CAPACITY = 500;
+
+  // Read optional ?element= handoff from Periodic Table safely in client effect
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const el = params.get("element");
+    if (el) setElementFilter(el.trim());
+  }, []);
+
+  const filteredChemicals = useMemo(() => {
+    if (!elementFilter) return chemicals;
+    return chemicals.filter(
+      (c) =>
+        formulaContainsElement(c.formula, elementFilter) ||
+        c.id.toLowerCase() === elementFilter.toLowerCase(),
+    );
+  }, [chemicals, elementFilter]);
+
+  const stoichiometry = useMemo(
+    () => calculateStoichiometry(beakerEntries),
+    [beakerEntries],
+  );
+
+  const volume = stoichiometry.totalVolumeMl;
+
+  const thermalEffect = useMemo(
+    () => checkThermalEffect(beakerContents, temperature),
+    [beakerContents, temperature],
+  );
+
+  const handleExplainWithAi = async () => {
+    if (beakerContents.length === 0) return;
+    setAiExplaining(true);
+    setAiError(null);
+    try {
+      const reactants = Array.from(
+        new Set(beakerContents.map((c) => `${c.name} (${c.formula})`)),
+      );
+      const res = await fetch("/api/backend/simulation/ai-explain", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          reactants,
+          equation: reactionResult?.equation || "",
+          description: reactionResult?.description || "",
+          ph: phValue,
+          temperature,
+          safety_warning: reactionResult?.safetyWarning || "",
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.message ?? "Failed to explain reaction");
+      }
+      setAiExplanation(data);
+    } catch (err) {
+      setAiError(
+        err instanceof Error ? err.message : "Failed to explain reaction",
+      );
+    } finally {
+      setAiExplaining(false);
+    }
+  };
 
   // Fetch chemicals and reactions from backend
   useEffect(() => {
@@ -88,48 +238,37 @@ export default function ChemistryLab() {
       .finally(() => setLoading(false));
   }, [sessionStatus]);
 
-  // 🌟 NEW: Volume & Animation State
-  const [volume, setVolume] = useState(0);
-  const [isPouring, setIsPouring] = useState(false);
-
-  // 🌟 NEW: PPE State
-  const [ppe, setPpe] = useState({
-    goggles: false,
-    gloves: false,
-    apron: false,
-  });
-
-  const BEAKER_CAPACITY = 500; // ml
-
   const renderFormulaWithSubscripts = (formula: string) =>
     formula.split(/(\d+)/).map((chunk, index) =>
-      /^\d+$/.test(chunk)
-        ? <sub key={`${chunk}-${index}`}>{chunk}</sub>
-        : <span key={`${chunk}-${index}`}>{chunk}</span>,
+      /^\d+$/.test(chunk) ? (
+        <sub key={`${chunk}-${index}`}>{chunk}</sub>
+      ) : (
+        <span key={`${chunk}-${index}`}>{chunk}</span>
+      ),
     );
 
-  // Calculate current mixed color from beaker contents
   const currentColor = useMemo(() => {
+    if (thermalEffect.resultHex) return thermalEffect.resultHex;
     if (reactionResult?.resultHex) return reactionResult.resultHex;
     const hexColors = beakerContents.map((c) => c.hexColor);
     return mixColors(hexColors);
-  }, [beakerContents, reactionResult]);
+  }, [beakerContents, reactionResult, thermalEffect.resultHex]);
 
-  // Cooling down effect
+  // Thermal simulation loop for Bunsen burner + cooling
   useEffect(() => {
-    if (temperature > 25) {
-      const timer = setInterval(() => {
-        setTemperature((prev) => {
-          const next = Math.max(prev - 1, 25);
-          if (next <= 25) clearInterval(timer);
-          return next;
-        });
-      }, 500);
-      return () => clearInterval(timer);
-    }
-  }, [temperature]);
+    const targetTemp = burner === "high" ? 100 : burner === "low" ? 65 : 25;
+    if (temperature === targetTemp) return;
 
-  // Clear safety warning after 5 seconds
+    const timer = setInterval(() => {
+      setTemperature((prev) => {
+        if (prev < targetTemp) return Math.min(prev + 2, targetTemp);
+        if (prev > targetTemp) return Math.max(prev - 1, targetTemp);
+        return prev;
+      });
+    }, 450);
+    return () => clearInterval(timer);
+  }, [burner, temperature]);
+
   useEffect(() => {
     if (safetyWarning) {
       const timer = setTimeout(() => setSafetyWarning(null), 5000);
@@ -137,127 +276,208 @@ export default function ChemistryLab() {
     }
   }, [safetyWarning]);
 
-  const handleDrop = (e: React.DragEvent, chemical: Chemical) => {
-    e.preventDefault();
+  const appendLog = useCallback((entry: string) => {
+    setObservationLog((prev) => [entry, ...prev].slice(0, 12));
+  }, []);
 
-    // 🛑 Volume Check
-    if (volume >= BEAKER_CAPACITY) {
-      setSafetyWarning("Beaker is full! Empty it first.");
+  const checkReaction = useCallback(
+    (entries: BeakerEntry[]) => {
+      const contents = entries.map((e) => e.chemical);
+      const ids = contents.map((c) => c.id);
+      const reactionKey = getReactionKey(ids, reactionDatabase, chemicals);
+      const reaction = reactionDatabase[reactionKey];
+      const nextStoich = calculateStoichiometry(entries);
+
+      if (reaction) {
+        setReactionResult(reaction);
+        if (sfxEnabled && reaction.bubbles) playFizzSound();
+        appendLog(
+          `Reaction: ${reaction.equation ?? reaction.description}`,
+        );
+
+        if (reaction.heat) {
+          setTemperature((prev) => Math.min(prev + reaction.heat!, 100));
+        }
+
+        if (reaction.phChange !== undefined) {
+          setPHValue(reaction.phChange);
+        } else {
+          setPHValue(nextStoich.weightedPH);
+        }
+
+        if (reaction.consumesSolids) {
+          const solidIds = contents
+            .filter((c) => c.state === "solid")
+            .map((c) => c.id);
+          setTimeout(() => setConsumedSolids(solidIds), 2000);
+        }
+
+        if (reaction.safetyWarning && !ppe.goggles) {
+          setSafetyWarning(reaction.safetyWarning);
+          setSafetyScore((s) => Math.max(0, s - 25));
+        }
+      } else {
+        const indicatorResult = getIndicatorReaction(contents);
+        if (indicatorResult) {
+          setReactionResult(indicatorResult);
+          setPHValue(indicatorResult.phChange ?? nextStoich.weightedPH);
+          appendLog(indicatorResult.description);
+        } else {
+          setReactionResult({
+            description: "Mixed cleanly. No spontaneous reaction observed.",
+          });
+          setPHValue(
+            entries.length > 0 ? nextStoich.weightedPH : calculatePH(contents),
+          );
+        }
+      }
+    },
+    [reactionDatabase, chemicals, ppe.goggles, appendLog, sfxEnabled],
+  );
+
+  const addChemicalToBeaker = (chemical: Chemical) => {
+    if (volume + pourVolumeMl > BEAKER_CAPACITY) {
+      setSafetyWarning(
+        `Beaker would overflow (${volume + pourVolumeMl} / ${BEAKER_CAPACITY} mL). Empty beaker or lower pour volume.`,
+      );
       return;
     }
 
-    // Add 50ml or custom amount
-    const addAmount = 50;
-    setVolume((prev) => Math.min(prev + addAmount, BEAKER_CAPACITY));
-
-    // 🌟 Trigger Pouring Animation
     setIsPouring(true);
-    setTimeout(() => setIsPouring(false), 800);
+    setLastPourColor(chemical.hexColor);
+    setTimeout(() => setIsPouring(false), 750);
+    if (sfxEnabled) playPourSound();
 
-    // 🛑 Safety Checks
-    let warning = null;
+    let penalty = 0;
+    let warning: string | null = null;
 
-    // Alkali Metal + Water (Needs Goggles)
     if (
       (chemical.id === "k" || chemical.id === "na") &&
-      beakerContents.some((c) => c.id === "water")
+      beakerContents.some((c) => c.id === "water") &&
+      !ppe.goggles
     ) {
-      if (!ppe.goggles) {
-        warning =
-          "🔥 EYES INJURED! Alkali metals explode in water. Always wear goggles!";
-      }
+      warning =
+        "EYES AT RISK! Alkali metals react explosively in water. Wear safety goggles!";
+      penalty += 30;
     }
 
-    // Acid + No Gloves/Apron (General warning, though technically depends on concentration)
-    if (chemical.type === "acid" && (!ppe.gloves || !ppe.apron)) {
-      // Optional: stricter check
+    if (
+      (chemical.type === "acid" || chemical.type === "base") &&
+      (!ppe.gloves || !ppe.apron)
+    ) {
+      penalty += 15;
+      appendLog(
+        `Safety note: Added corrosive ${chemical.name} without full gloves & apron (-15% safety).`,
+      );
     }
 
-    if (warning) {
-      setSafetyWarning(warning);
-      // If severe injury, maybe reset or penalize? keeping it simple for now
+    if (penalty > 0) {
+      setSafetyScore((s) => Math.max(0, s - penalty));
     }
+    if (warning) setSafetyWarning(warning);
 
-    const newContents = [...beakerContents, chemical];
-    setBeakerContents(newContents);
-    checkReaction(newContents);
+    const newEntries: BeakerEntry[] = [
+      ...beakerEntries,
+      { chemical, volumeMl: pourVolumeMl, molarity: pourMolarity },
+    ];
+    setBeakerEntries(newEntries);
+    appendLog(
+      `Added ${pourVolumeMl} mL of ${pourMolarity} M ${chemical.name} (${chemical.formula}).`,
+    );
+    checkReaction(newEntries);
   };
 
-  const handleDragOver = (e: React.DragEvent) => {
+  const handleDrop = (e: React.DragEvent, chemical: Chemical) => {
     e.preventDefault();
-  };
-
-  const checkReaction = (contents: Chemical[]) => {
-    // Create lookup key from chemical IDs
-    const ids = contents.map((c) => c.id);
-    const reactionKey = getReactionKey(ids, reactionDatabase, chemicals);
-
-    // Check database for reaction
-    const reaction = reactionDatabase[reactionKey];
-
-    if (reaction) {
-      setReactionResult(reaction);
-
-      // Update temperature
-      if (reaction.heat) {
-        setTemperature((prev) => Math.min(prev + reaction.heat!, 100));
-      }
-
-      // Update pH
-      if (reaction.phChange !== undefined) {
-        setPHValue(reaction.phChange);
-      }
-
-      // Handle consumed solids
-      if (reaction.consumesSolids) {
-        const solidIds = contents
-          .filter((c) => c.state === "solid")
-          .map((c) => c.id);
-        setTimeout(() => setConsumedSolids(solidIds), 2000);
-      }
-
-      // Handle safety warning from reaction definition
-      if (reaction.safetyWarning) {
-        // Check if PPE protects against this specific warning?
-        // For now, just show it if it's a dangerous reaction not caught by handleDrop
-        if (!ppe.goggles) setSafetyWarning(reaction.safetyWarning);
-      }
-    } else {
-      // No specific reaction found — try dynamic indicator detection
-      const indicatorResult = getIndicatorReaction(contents);
-      if (indicatorResult) {
-        setReactionResult(indicatorResult);
-        if (indicatorResult.phChange !== undefined) {
-          setPHValue(indicatorResult.phChange);
-        }
-      } else {
-        // No reaction at all - just mix colors and calculate average pH
-        setReactionResult({
-          description: "No reaction observed. Chemicals are mixed.",
-        });
-        setPHValue(calculatePH(contents));
-      }
-    }
+    addChemicalToBeaker(chemical);
   };
 
   const clearBeaker = () => {
-    setBeakerContents([]);
+    setBeakerEntries([]);
     setReactionResult(null);
     setTemperature(25);
     setPHValue(7);
     setSafetyWarning(null);
     setConsumedSolids([]);
-    setVolume(0);
+    setBurner("off");
+    setStirrerOn(false);
+    setQualTestResult(null);
+    setObservationLog([]);
+    setSafetyScore(100);
+    setAiExplanation(null);
+    setAiError(null);
   };
 
-  // Get solids that are still visible (not consumed)
+  const handleRunFlameTest = () => {
+    const out = detectFlameTest(beakerContents);
+    setQualTestResult({
+      title: `Flame Test — ${out.label}`,
+      detail: out.detail,
+      hex: out.hex,
+    });
+    appendLog(`Flame Test: ${out.label} (${out.detail})`);
+  };
+
+  const handleRunLitmusTest = () => {
+    const out = runLitmusTest(phValue);
+    setQualTestResult({
+      title: `Litmus Paper Test (pH ${phValue.toFixed(1)})`,
+      detail: `${out.summary} (Red paper: ${out.redPaper}; Blue paper: ${out.bluePaper})`,
+    });
+    appendLog(`Litmus Test: ${out.summary}`);
+  };
+
+  const handleRunSplintTest = () => {
+    const out = runSplintTest(beakerContents, reactionResult);
+    setQualTestResult({
+      title: `Splint Gas Test — ${out.outcome}`,
+      detail: out.summary,
+    });
+    if (sfxEnabled && out.gas.includes("H")) playPopSound();
+    appendLog(`Splint Test: ${out.summary}`);
+  };
+
+  const handleExportReport = () => {
+    const md = generateLabReportMarkdown({
+      entries: beakerEntries,
+      equation: reactionResult?.equation,
+      description: reactionResult?.description,
+      temperature,
+      phValue,
+      safetyScore,
+      observations: observationLog,
+    });
+    const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "chemmanager-lab-report.md";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const open3DForChemical = (nameOrFormula: string) => {
+    const key = findMatching3DMoleculeKey(nameOrFormula);
+    if (!key || !MOLECULES[key]) return;
+    const mol = MOLECULES[key];
+    setPreview3DKey(key);
+    setPreview3DMolecule({
+      id: Date.now(),
+      name: mol.name,
+      formula: mol.formula,
+      description: mol.description,
+      atoms_data: mol.atoms,
+      bonds_data: mol.bonds,
+      torsion: mol.torsion,
+    });
+  };
+
   const visibleSolids = beakerContents.filter(
     (c) => c.state === "solid" && !consumedSolids.includes(c.id),
   );
 
   return (
-    <div className="flex flex-col lg:flex-row h-screen p-4 lg:p-6 gap-4 lg:gap-6 font-sans text-slate-900 relative overflow-hidden bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900">
-      {/* Loading Overlay */}
+    <div className="flex flex-col min-h-screen lg:h-screen p-3 lg:p-5 gap-3 font-sans text-slate-900 relative overflow-hidden bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900">
       {loading && (
         <div className="absolute inset-0 z-50 flex items-center justify-center bg-slate-900/80 backdrop-blur-sm">
           <div className="flex flex-col items-center gap-4">
@@ -268,384 +488,589 @@ export default function ChemistryLab() {
       )}
       {!loading && sessionStatus !== "authenticated" && (
         <div className="absolute inset-0 z-50 flex items-center justify-center bg-slate-900/80 backdrop-blur-sm">
-          <p className="text-slate-300 text-lg font-medium">Please sign in to access the lab.</p>
+          <p className="text-slate-300 text-lg font-medium">
+            Please sign in to access the lab.
+          </p>
         </div>
       )}
-      {/* === Decorative Background Layer === */}
-      <div className="absolute inset-0 pointer-events-none z-0">
-        {/* Hex grid pattern */}
-        <div
-          className="absolute inset-0 opacity-[0.07]"
-          style={{
-            backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='49' viewBox='0 0 28 49'%3E%3Cg fill-rule='evenodd'%3E%3Cg fill='%239C92AC' fill-opacity='0.6'%3E%3Cpath d='M13.99 9.25l13 7.5v15l-13 7.5L1 31.75v-15l12.99-7.5zM3 17.9v12.7l10.99 6.34 11-6.35V17.9l-11-6.34L3 17.9zM0 15l12.98-7.5V0h-2v6.35L0 12.69v2.3zm0 18.5L12.98 41v8h-2v-6.85L0 35.81v-2.3zM15 0v7.5L27.99 15H28v-2.31h-.01L17 6.35V0h-2zm0 49v-8l12.99-7.5H28v2.31h-.01L17 42.15V49h-2z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E")`,
-          }}
-        />
-        {/* Radial glow spots */}
-        <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-indigo-500/10 rounded-full blur-[120px]" />
-        <div className="absolute bottom-1/4 right-1/3 w-80 h-80 bg-purple-500/10 rounded-full blur-[100px]" />
-        <div className="absolute top-1/2 right-1/4 w-64 h-64 bg-cyan-500/8 rounded-full blur-[80px]" />
-      </div>
-      {/* Safety Warning Overlay with "Cracked Screen" Effect */}
-      <AnimatePresence>
-        {safetyWarning && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-red-900/40 backdrop-blur-[2px]"
-            onClick={() => setSafetyWarning(null)}>
-            {/* Cracked screen SVG overlay could go here */}
-            <div className="absolute inset-0 pointer-events-none opacity-50 bg-[url('https://www.transparenttextures.com/patterns/cracked-glass.png')]" />
 
-            <motion.div
-              className="bg-white p-8 rounded-3xl shadow-2xl max-w-md text-center border-4 border-red-500 relative z-10"
-              initial={{ scale: 0.8, rotate: -5 }}
-              animate={{
-                scale: 1,
-                rotate: 0,
-                transition: { type: "spring", bounce: 0.5 },
-              }}>
-              <div className="w-20 h-20 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4 animate-pulse">
-                <AlertTriangle className="w-10 h-10 text-red-600" />
-              </div>
-              <h2 className="text-3xl font-black text-red-700 mb-2 uppercase tracking-wide">
-                Accident!
-              </h2>
-              <p className="text-slate-800 text-lg font-medium">
-                {safetyWarning}
-              </p>
-              <button
-                onClick={() => setSafetyWarning(null)}
-                className="mt-8 px-8 py-3 bg-red-600 text-white rounded-xl font-bold hover:bg-red-700 shadow-lg hover:shadow-red-500/30 transition-all">
-                CALL NURSE
-              </button>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Sidebar: Chemical Shelf */}
-      <div className="lg:w-1/4 flex flex-col gap-4 relative z-10">
-        {/* 🛡️ PPE Toolbar */}
-        <div className="bg-white/10 backdrop-blur-sm rounded-2xl shadow-sm border border-white/10 p-4">
-          <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">
-            <span className="text-slate-300">Safety Gear (PPE)</span>
-          </h3>
-          <div className="flex justify-between gap-2">
-            {[
-              { id: "goggles", icon: Glasses, label: "Goggles" },
-              { id: "gloves", icon: Droplets, label: "Gloves" }, // Using Droplets as simplified icon for now
-              { id: "apron", icon: ShieldAlert, label: "Apron" },
-            ].map((item) => (
-              <button
-                key={item.id}
-                onClick={() =>
-                  setPpe((prev) => ({
-                    ...prev,
-                    [item.id]: !prev[item.id as keyof typeof ppe],
-                  }))
-                }
-                aria-label={`Toggle ${item.label} ${ppe[item.id as keyof typeof ppe] ? "off" : "on"}`}
-                className={cn(
-                  "flex-1 flex flex-col items-center gap-1 p-2 rounded-xl border-2 transition-all duration-200",
-                  ppe[item.id as keyof typeof ppe]
-                    ? "border-green-500 bg-green-500/20 text-green-400"
-                    : "border-white/10 bg-white/5 text-slate-400 hover:border-white/20",
-                )}>
-                <item.icon className="w-5 h-5" />
-                <span className="text-[0.6rem] font-bold uppercase">
-                  {item.label}
-                </span>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="bg-white/10 backdrop-blur-sm rounded-2xl shadow-xl p-4 lg:p-6 border border-white/10 overflow-y-auto flex-1">
-          <h2 className="text-lg lg:text-xl font-bold mb-4 flex items-center gap-2 text-slate-800">
-            <FlaskConical className="w-5 h-5 lg:w-6 lg:h-6 text-indigo-400" />
-            <span className="text-slate-100">Chemical Shelf</span>
-          </h2>
-
-          {/* Category Tabs */}
-          <div className="text-xs text-slate-500 font-medium uppercase tracking-wider mb-2">
-            <span className="text-slate-400">Drag to beaker →</span>
-          </div>
-
-          <div className="grid grid-cols-2 lg:grid-cols-1 gap-2 lg:gap-3">
-            {chemicals.map((chem) => (
-              <div
-                key={chem.id}
-                draggable
-                onDragStart={(e) => {
-                  e.dataTransfer.setData("chemical", JSON.stringify(chem));
-                  // Could add a "ghost" drag image here
-                }}
-                className={cn(
-                  "p-2 lg:p-3 rounded-xl cursor-grab active:cursor-grabbing hover:shadow-md transition-all border border-white/10 flex items-center gap-2 lg:gap-3 group",
-                  "bg-white/5 hover:bg-white/10",
-                  chem.id === "k" &&
-                    "border-red-500/30 bg-red-500/10 hover:bg-red-500/20", // Dangerous
-                )}>
-                <div
-                  className={cn(
-                    "min-w-[2.5rem] lg:min-w-[3rem] w-auto h-10 lg:h-12 rounded-lg shadow-sm flex items-center justify-center px-2 text-xs lg:text-sm font-bold text-slate-900/90 shrink-0",
-                    chem.state === "solid" ? "rounded-sm" : "",
-                  )}
-                  style={{ backgroundColor: chem.hexColor }}>
-                  {renderFormulaWithSubscripts(chem.formula)}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="font-bold text-sm lg:text-base text-slate-200 leading-tight">
-                    {chem.name}
-                  </p>
-                  <p className="text-[0.7rem] lg:text-sm text-slate-400 capitalize font-medium">
-                    {chem.type}
-                  </p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* Main Lab Area */}
-      <div className="flex-1 bg-slate-900/60 rounded-2xl shadow-2xl p-4 lg:p-8 border border-white/10 relative overflow-hidden flex flex-col items-center justify-center z-10">
-        {/* Inner radial glow */}
-        <div className="absolute inset-0 pointer-events-none">
-          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[600px] h-[300px] bg-indigo-500/10 rounded-full blur-[100px]" />
-          <div className="absolute bottom-0 left-1/3 w-[400px] h-[200px] bg-cyan-500/5 rounded-full blur-[80px]" />
-        </div>
-        <div className="flex justify-between items-start mb-4 lg:mb-0 z-20">
+      {/* Top Mode Bar */}
+      <div className="relative z-20 flex flex-wrap items-center justify-between gap-3 bg-white/10 backdrop-blur-md border border-white/15 rounded-2xl px-4 py-2.5 text-slate-100">
+        <div className="flex items-center gap-3">
+          <Beaker className="w-6 h-6 text-indigo-400" />
           <div>
-            <h1 className="text-xl lg:text-3xl font-bold text-white mb-1 flex items-center gap-2">
-              <Beaker className="w-6 h-6 lg:w-8 lg:h-8 text-indigo-400" />
+            <h1 className="text-base lg:text-lg font-bold leading-tight">
               Virtual Chemistry Lab
             </h1>
-            <p className="text-slate-400 text-sm">
-              Drag chemicals to experiment. Watch your volume!
+            <p className="text-[11px] text-slate-400">
+              Drag or click reagents · Titration · Thermal &amp; Qualitative Tests
             </p>
           </div>
-          <div className="flex items-center gap-3">
-            {/* Volume Indicator */}
-            <div className="flex flex-col items-end mr-4">
-              <span className="text-xs text-slate-400 font-bold uppercase tracking-wider">
-                Volume
-              </span>
-              <span
-                className={cn(
-                  "text-2xl font-mono font-bold",
-                  volume > 400 ? "text-orange-400" : "text-slate-200",
-                )}>
-                {volume}
-                <span className="text-sm text-slate-400 ml-1">ml</span>
-              </span>
-            </div>
+        </div>
 
+        <div className="flex items-center gap-2">
+          <div className="flex bg-slate-950/60 p-1 rounded-xl border border-white/10">
             <button
-              onClick={clearBeaker}
-              className="flex items-center gap-2 px-3 lg:px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition-colors font-medium text-sm">
-              <RotateCcw className="w-4 h-4" /> Reset
+              type="button"
+              onClick={() => setLabMode("sandbox")}
+              className={cn(
+                "px-3 py-1 rounded-lg text-xs font-bold transition-colors",
+                labMode === "sandbox"
+                  ? "bg-indigo-600 text-white"
+                  : "text-slate-400 hover:text-white",
+              )}>
+              Sandbox Bench
+            </button>
+            <button
+              type="button"
+              onClick={() => setLabMode("titration")}
+              className={cn(
+                "px-3 py-1 rounded-lg text-xs font-bold transition-colors",
+                labMode === "titration"
+                  ? "bg-indigo-600 text-white"
+                  : "text-slate-400 hover:text-white",
+              )}>
+              Titration Lab
             </button>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setSfxEnabled((v) => !v)}
+            className={cn(
+              "px-2.5 py-1 rounded-lg text-xs font-semibold border flex items-center gap-1 transition-colors",
+              sfxEnabled
+                ? "bg-sky-500/20 border-sky-400 text-sky-200"
+                : "bg-slate-950/50 border-white/10 text-slate-400 hover:text-white",
+            )}
+            title="Toggle synthesized lab sound effects">
+            {sfxEnabled ? (
+              <Volume2 className="w-3.5 h-3.5" />
+            ) : (
+              <VolumeX className="w-3.5 h-3.5" />
+            )}
+            SFX
+          </button>
+
+          <span
+            className={cn(
+              "px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 border",
+              safetyScore >= 85
+                ? "bg-emerald-500/20 border-emerald-500/40 text-emerald-300"
+                : "bg-amber-500/20 border-amber-500/40 text-amber-300",
+            )}>
+            <ShieldCheck className="w-3.5 h-3.5" /> Safety {safetyScore}%
+          </span>
         </div>
+      </div>
 
-        {/* Reaction Display */}
-        <AnimatePresence mode="wait">
-          {reactionResult && reactionResult.equation && (
-            <motion.div
-              initial={{ opacity: 0, scale: 0.9, y: -20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.9, y: 20 }}
-              className="absolute top-20 lg:top-24 left-4 right-4 lg:right-auto lg:left-1/2 lg:-translate-x-1/2 z-10 bg-white/95 backdrop-blur-md p-4 lg:p-6 rounded-2xl shadow-2xl max-w-lg w-auto text-center border border-slate-200">
-              <p className="text-base lg:text-xl font-bold text-indigo-700 mb-2 font-mono">
-                {reactionResult.equation}
-              </p>
-              <p className="text-slate-700 text-sm lg:text-base">
-                {reactionResult.description}
-              </p>
-              {reactionResult.heat && reactionResult.heat > 20 && (
-                <p className="text-orange-500 text-xs mt-2 font-bold flex items-center justify-center gap-1">
-                  🔥 Heat Released (+{reactionResult.heat}°C)
-                </p>
-              )}
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        {/* Lab Bench */}
-        <div className="flex-1 flex items-end justify-center gap-4 lg:gap-8 pb-4 lg:pb-12">
-          {/* pH Meter */}
-          <PHMeter phValue={phValue} className="hidden md:block mb-4" />
-
-          {/* The Beaker */}
-          <div
-            onDrop={(e) => {
-              try {
-                const chem = JSON.parse(e.dataTransfer.getData("chemical"));
-                if (chem && chem.id && chem.name) {
-                  handleDrop(e, chem);
-                }
-              } catch {
-                // Invalid chemical data – ignore drag
-              }
-            }}
-            onDragOver={handleDragOver}
-            className="relative w-48 h-72 lg:w-72 lg:h-96 border-4 border-slate-600/50 border-t-0 rounded-b-[2rem] lg:rounded-b-[3rem] bg-slate-800/30 flex items-end justify-center overflow-hidden z-0">
-            {/* Glass Reflections */}
-            <div className="absolute inset-0 bg-gradient-to-r from-white/40 via-transparent to-black/5 pointer-events-none z-20 rounded-b-[3rem]" />
-            <div className="absolute left-3 lg:left-4 top-10 bottom-10 w-1.5 lg:w-2 bg-white/50 blur-sm rounded-full z-20" />
-
-            {/* 💨 Smoke / Steam Effect (if hot) */}
-            {temperature > 80 && (
+      {/* Main Content */}
+      {labMode === "titration" ? (
+        <div className="relative z-10 flex-1 min-h-0">
+          <TitrationLab />
+        </div>
+      ) : (
+        <div className="flex flex-col lg:flex-row flex-1 gap-4 min-h-0 relative z-10">
+          {/* Safety Accident Modal */}
+          <AnimatePresence>
+            {safetyWarning && (
               <motion.div
                 initial={{ opacity: 0 }}
-                animate={{ opacity: 0.6 }}
-                className="absolute bottom-1/2 left-0 right-0 h-48 bg-gradient-to-t from-gray-200/50 to-transparent blur-xl z-20"
-              />
-            )}
-
-            {/* Liquid Fill */}
-            <motion.div
-              className={cn(
-                "w-full relative z-10 transition-colors duration-500",
-                isPouring && "animate-pulse",
-              )}
-              style={{ backgroundColor: currentColor }}
-              initial={{ height: "0%" }}
-              animate={{
-                height: `${(volume / BEAKER_CAPACITY) * 100}%`,
-                transition: { type: "spring", bounce: 0.2, duration: 0.4 },
-              }}>
-              {/* Ripple Effect Surface */}
-              <div
-                className={cn(
-                  "absolute top-0 left-0 right-0 h-2 bg-white/30 skew-x-12 origin-left",
-                  isPouring
-                    ? "opacity-100 scale-y-150 transition-transform"
-                    : "opacity-0",
-                )}
-              />
-
-              {/* Precipitate */}
-              {reactionResult?.precipitate && (
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="fixed inset-0 z-50 flex items-center justify-center bg-red-900/40 backdrop-blur-[2px]"
+                onClick={() => setSafetyWarning(null)}>
                 <motion.div
-                  className={cn(
-                    "absolute bottom-0 w-full h-12 blur-sm opacity-80",
-                    reactionResult.precipitate === "white" && "bg-white",
-                    reactionResult.precipitate === "yellow" && "bg-yellow-400",
-                    reactionResult.precipitate === "brown" && "bg-amber-600",
-                    reactionResult.precipitate === "blue" && "bg-cyan-300",
-                    reactionResult.precipitate === "green" && "bg-green-400",
-                  )}
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 0.8 }}
-                />
+                  className="bg-white p-8 rounded-3xl shadow-2xl max-w-md text-center border-4 border-red-500 relative z-10"
+                  initial={{ scale: 0.8, rotate: -5 }}
+                  animate={{
+                    scale: 1,
+                    rotate: 0,
+                    transition: { type: "spring", bounce: 0.5 },
+                  }}>
+                  <div className="w-20 h-20 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4 animate-pulse">
+                    <AlertTriangle className="w-10 h-10 text-red-600" />
+                  </div>
+                  <h2 className="text-3xl font-black text-red-700 mb-2 uppercase tracking-wide">
+                    Accident!
+                  </h2>
+                  <p className="text-slate-800 text-lg font-medium">
+                    {safetyWarning}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setSafetyWarning(null)}
+                    className="mt-8 px-8 py-3 bg-red-600 text-white rounded-xl font-bold hover:bg-red-700 shadow-lg transition-all">
+                    Acknowledge &amp; Continue
+                  </button>
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* Left Sidebar: PPE + Pour Controls + Chemical Shelf */}
+          <div className="lg:w-80 shrink-0 flex flex-col gap-3 min-h-0">
+            {/* PPE Toolbar */}
+            <div className="bg-white/10 backdrop-blur-sm rounded-2xl border border-white/10 p-3">
+              <h3 className="text-[11px] font-bold text-slate-300 uppercase tracking-wider mb-2">
+                Safety Gear (PPE)
+              </h3>
+              <div className="flex justify-between gap-2">
+                {[
+                  { id: "goggles", icon: Glasses, label: "Goggles" },
+                  { id: "gloves", icon: Droplets, label: "Gloves" },
+                  { id: "apron", icon: ShieldAlert, label: "Apron" },
+                ].map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() =>
+                      setPpe((prev) => ({
+                        ...prev,
+                        [item.id]: !prev[item.id as keyof typeof ppe],
+                      }))
+                    }
+                    aria-label={`Toggle ${item.label} ${ppe[item.id as keyof typeof ppe] ? "off" : "on"}`}
+                    className={cn(
+                      "flex-1 flex flex-col items-center gap-1 p-2 rounded-xl border-2 transition-all",
+                      ppe[item.id as keyof typeof ppe]
+                        ? "border-green-500 bg-green-500/20 text-green-300"
+                        : "border-white/10 bg-white/5 text-slate-400 hover:border-white/20",
+                    )}>
+                    <item.icon className="w-4 h-4" />
+                    <span className="text-[0.6rem] font-bold uppercase">
+                      {item.label}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Stoichiometry Pour Controls */}
+            <div className="bg-white/10 backdrop-blur-sm rounded-2xl border border-white/10 p-3 grid grid-cols-2 gap-2 text-xs text-slate-200">
+              <label className="block">
+                <span className="text-[10px] uppercase font-bold text-slate-400 block mb-1">
+                  Pour Volume
+                </span>
+                <select
+                  value={pourVolumeMl}
+                  onChange={(e) => setPourVolumeMl(Number(e.target.value))}
+                  className="w-full px-2 py-1.5 rounded-lg bg-slate-900/90 border border-white/15 text-slate-100">
+                  {[25, 50, 100].map((v) => (
+                    <option key={v} value={v}>
+                      {v} mL
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block">
+                <span className="text-[10px] uppercase font-bold text-slate-400 block mb-1">
+                  Concentration
+                </span>
+                <select
+                  value={pourMolarity}
+                  onChange={(e) => setPourMolarity(Number(e.target.value))}
+                  className="w-full px-2 py-1.5 rounded-lg bg-slate-900/90 border border-white/15 text-slate-100">
+                  {[0.1, 0.5, 1.0].map((m) => (
+                    <option key={m} value={m}>
+                      {m} M
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            {/* Chemical Shelf */}
+            <div className="bg-white/10 backdrop-blur-sm rounded-2xl shadow-xl p-3.5 border border-white/10 overflow-y-auto flex-1">
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <h2 className="text-sm lg:text-base font-bold flex items-center gap-2 text-slate-100">
+                  <FlaskConical className="w-4 h-4 text-indigo-400" />
+                  Chemical Shelf
+                </h2>
+                <span className="text-[10px] text-slate-400">
+                  Drag or click
+                </span>
+              </div>
+
+              {elementFilter && (
+                <div className="mb-2.5 px-2.5 py-1.5 rounded-lg bg-indigo-500/20 border border-indigo-400/40 text-indigo-200 text-xs flex items-center justify-between">
+                  <span>Showing chemicals with {elementFilter}</span>
+                  <button
+                    type="button"
+                    onClick={() => setElementFilter(null)}
+                    className="p-0.5 rounded hover:bg-white/10">
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               )}
 
-              {/* Floating Solids */}
-              <AnimatePresence>
-                {visibleSolids.map((solid, i) => {
-                  const rotate = ((i * 47) % 45) - 22;
+              <div className="grid grid-cols-2 lg:grid-cols-1 gap-2">
+                {filteredChemicals.map((chem) => {
+                  const has3D =
+                    findMatching3DMoleculeKey(chem.name) ||
+                    findMatching3DMoleculeKey(chem.formula);
                   return (
-                    <motion.div
-                      key={`solid-${solid.id}-${i}`}
-                      initial={{ y: -100, opacity: 0, rotate: 0 }}
-                      animate={{
-                        y: 120 + i * 10,
-                        opacity: 1,
-                        rotate: rotate,
+                    <div
+                      key={chem.id}
+                      draggable
+                      onClick={() => addChemicalToBeaker(chem)}
+                      onDragStart={(e) => {
+                        e.dataTransfer.setData("chemical", JSON.stringify(chem));
                       }}
-                      exit={{ scale: 0, opacity: 0 }}
-                      transition={{ type: "spring", damping: 15 }}
-                      className="absolute w-4 h-3 lg:w-6 lg:h-4 rounded-sm border border-black/20 shadow-sm z-30"
-                      style={{
-                        left: `${15 + ((i * 20) % 60)}%`,
-                        backgroundColor: solid.hexColor,
-                      }}
-                    />
+                      className={cn(
+                        "p-2 rounded-xl cursor-pointer hover:shadow-md transition-all border border-white/10 flex items-center gap-2.5 group",
+                        "bg-white/5 hover:bg-white/10",
+                        chem.id === "k" &&
+                          "border-red-500/30 bg-red-500/10 hover:bg-red-500/20",
+                      )}>
+                      <ReagentBottleIcon
+                        type={chem.type}
+                        hexColor={chem.hexColor}
+                        state={chem.state}
+                      />
+                      <div className="flex-1 min-w-0">
+                        <p className="font-bold text-xs lg:text-sm text-slate-200 truncate">
+                          {chem.name}
+                        </p>
+                        <p className="text-[11px] text-slate-400">
+                          <span className="font-mono font-semibold text-slate-300 mr-1.5">
+                            {renderFormulaWithSubscripts(chem.formula)}
+                          </span>
+                          <span className="capitalize">{chem.type}</span>
+                        </p>
+                      </div>
+                      {has3D && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            open3DForChemical(chem.name || chem.formula);
+                          }}
+                          title="Inspect 3D Molecule"
+                          className="p-1.5 rounded-lg bg-slate-800/80 hover:bg-blue-600 text-slate-300 hover:text-white shrink-0">
+                          <Box className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
                   );
                 })}
-              </AnimatePresence>
-
-              {/* Bubbles Animation */}
-              {(reactionResult?.bubbles || isPouring) && (
-                <>
-                  {[...Array(15)].map((_, i) => {
-                    const randomX1 = ((i * 23) % 150) - 75;
-                    const randomX2 = ((i * 37) % 80) - 40;
-                    const duration = 0.5 + ((i * 11) % 50) / 100;
-                    const delay = ((i * 19) % 80) / 100;
-                    const left = (i * 43) % 100;
-
-                    return (
-                      <motion.div
-                        key={`bubble-${i}`}
-                        className="absolute bottom-0 w-2 h-2 lg:w-3 lg:h-3 bg-white/60 rounded-full border border-white"
-                        initial={{
-                          opacity: 0,
-                          y: 0,
-                          x: randomX1,
-                        }}
-                        animate={{
-                          opacity: [0, 1, 0],
-                          y: [-10, -500], // Float up higher
-                          x: randomX2,
-                        }}
-                        transition={{
-                          repeat: Infinity,
-                          duration: duration,
-                          delay: delay,
-                          ease: "linear",
-                        }}
-                        style={{ left: `${left}%` }}
-                      />
-                    );
-                  })}
-                </>
-              )}
-            </motion.div>
-
-            {/* Beaker Markings */}
-            <div className="absolute right-0 top-8 lg:top-12 bottom-8 lg:bottom-12 w-10 lg:w-12 flex flex-col justify-between items-end pr-2 lg:pr-3 pointer-events-none text-slate-500 text-[0.5rem] lg:text-xs font-bold font-mono z-20">
-              <span className="border-b border-slate-500 w-full text-right pr-1">
-                500
-              </span>
-              <span className="border-b border-slate-500 w-1/2" />
-              <span className="border-b border-slate-500 w-full text-right pr-1">
-                300
-              </span>
-              <span className="border-b border-slate-500 w-1/2" />
-              <span className="border-b border-slate-500 w-full text-right pr-1">
-                100
-              </span>
+              </div>
             </div>
           </div>
 
-          {/* Thermometer */}
-          <Thermometer temperature={temperature} className="mb-4" />
-        </div>
+          {/* Center Main Lab Area */}
+          <div className="flex-1 bg-slate-900/65 rounded-2xl shadow-2xl p-4 lg:p-5 border border-white/10 relative overflow-y-auto flex flex-col justify-between gap-4">
+            {/* Top Action Row */}
+            <div className="flex flex-wrap justify-between items-center gap-3 z-20">
+              <div className="flex items-center gap-4">
+                <div>
+                  <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">
+                    Volume
+                  </span>
+                  <span
+                    className={cn(
+                      "text-xl font-mono font-bold",
+                      volume > 400 ? "text-orange-400" : "text-slate-100",
+                    )}>
+                    {volume} <span className="text-xs text-slate-400">mL</span>
+                  </span>
+                </div>
 
-        {/* Dropped Items List */}
-        <div className="flex gap-2 flex-wrap justify-center max-w-2xl mx-auto">
-          <AnimatePresence>
-            {beakerContents.map((chem, idx) => (
-              <motion.div
-                key={`${chem.id}-${idx}`}
-                initial={{ scale: 0, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                exit={{ scale: 0, opacity: 0 }}
-                className="px-2 lg:px-3 py-1 bg-white/10 backdrop-blur-sm rounded-full text-[0.65rem] lg:text-xs text-slate-300 border border-white/10 shadow-sm flex items-center gap-1 lg:gap-2">
-                <span
-                  className="w-2 h-2 rounded-full"
-                  style={{ backgroundColor: chem.hexColor }}
-                />
-                {chem.name}
-              </motion.div>
-            ))}
-          </AnimatePresence>
+                {/* Bunsen Burner */}
+                <div className="flex items-center gap-1 bg-slate-950/70 border border-white/10 rounded-xl p-1 text-xs">
+                  <Flame
+                    className={cn(
+                      "w-4 h-4 ml-1",
+                      burner === "off"
+                        ? "text-slate-500"
+                        : burner === "low"
+                          ? "text-sky-400"
+                          : "text-orange-400",
+                    )}
+                  />
+                  {(["off", "low", "high"] as BurnerSetting[]).map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => setBurner(mode)}
+                      className={cn(
+                        "px-2 py-1 rounded-lg font-semibold capitalize",
+                        burner === mode
+                          ? "bg-orange-600 text-white"
+                          : "text-slate-400 hover:text-white",
+                      )}>
+                      {mode}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Magnetic Stirrer */}
+                <button
+                  type="button"
+                  onClick={() => setStirrerOn((s) => !s)}
+                  className={cn(
+                    "px-2.5 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5",
+                    stirrerOn
+                      ? "bg-cyan-500/20 border-cyan-400 text-cyan-200"
+                      : "bg-slate-950/70 border-white/10 text-slate-400 hover:text-white",
+                  )}>
+                  <RefreshCw
+                    className={cn("w-3.5 h-3.5", stirrerOn && "animate-spin")}
+                  />
+                  Stirrer
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleExplainWithAi}
+                  disabled={beakerContents.length === 0 || aiExplaining}
+                  className="flex items-center gap-1.5 px-3 py-1.5 bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-white rounded-lg text-xs font-semibold">
+                  {aiExplaining ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Sparkles className="w-3.5 h-3.5" />
+                  )}
+                  {aiExplaining ? "Analyzing..." : "Explain with AI"}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleExportReport}
+                  disabled={beakerEntries.length === 0}
+                  className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white rounded-lg text-xs font-semibold">
+                  <FileDown className="w-3.5 h-3.5" /> Report
+                </button>
+
+                <button
+                  type="button"
+                  onClick={clearBeaker}
+                  className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg text-xs font-semibold">
+                  <RotateCcw className="w-3.5 h-3.5" /> Reset
+                </button>
+              </div>
+            </div>
+
+            {/* Qualitative Test Strip + Outcome Banner */}
+            <div className="flex flex-wrap items-center justify-between gap-2 z-20">
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={handleRunFlameTest}
+                  className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 text-xs font-semibold flex items-center gap-1.5">
+                  <Flame className="w-3.5 h-3.5" /> Flame Test
+                </button>
+                <button
+                  type="button"
+                  onClick={handleRunLitmusTest}
+                  className="px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/40 text-rose-200 text-xs font-semibold flex items-center gap-1.5">
+                  <TestTube2 className="w-3.5 h-3.5" /> Litmus Paper
+                </button>
+                <button
+                  type="button"
+                  onClick={handleRunSplintTest}
+                  className="px-2.5 py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200 text-xs font-semibold flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5" /> Splint Test
+                </button>
+              </div>
+
+              {stoichiometry.limitingNote && (
+                <p className="text-[11px] text-cyan-200 bg-cyan-950/60 border border-cyan-500/30 px-2.5 py-1 rounded-lg">
+                  {stoichiometry.limitingNote}
+                </p>
+              )}
+            </div>
+
+            {qualTestResult && (
+              <div className="z-20 bg-slate-950/85 border border-amber-400/40 rounded-xl px-3.5 py-2.5 text-xs text-slate-200 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  {qualTestResult.hex && (
+                    <span
+                      className="w-4 h-4 rounded-full border border-white/40 shrink-0"
+                      style={{ backgroundColor: qualTestResult.hex }}
+                    />
+                  )}
+                  <div>
+                    <p className="font-bold text-amber-200">
+                      {qualTestResult.title}
+                    </p>
+                    <p className="text-slate-300">{qualTestResult.detail}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setQualTestResult(null)}
+                  className="p-1 text-slate-400 hover:text-white">
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
+            {/* AI Explanation Box */}
+            {(aiExplanation || aiError) && (
+              <div className="z-20 w-full bg-slate-950/90 border border-violet-500/40 rounded-2xl p-4 text-left text-slate-100 shadow-2xl">
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <span className="text-xs font-bold uppercase tracking-wider text-violet-300 flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5" /> AI Reaction Tutor
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAiExplanation(null);
+                      setAiError(null);
+                    }}
+                    aria-label="Close AI explanation"
+                    className="p-1 rounded hover:bg-white/10 text-slate-400">
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                {aiError ? (
+                  <p className="text-xs text-red-300">{aiError}</p>
+                ) : aiExplanation ? (
+                  <div className="space-y-2 text-xs lg:text-sm">
+                    {(aiExplanation.balanced_equation ||
+                      aiExplanation.reaction_type) && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        {aiExplanation.reaction_type && (
+                          <span className="px-2 py-0.5 rounded-full bg-violet-500/20 text-violet-200 text-xs font-bold">
+                            {aiExplanation.reaction_type}
+                          </span>
+                        )}
+                        {aiExplanation.balanced_equation && (
+                          <span className="font-mono text-indigo-200 font-semibold">
+                            {aiExplanation.balanced_equation}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                    <p className="text-slate-200 leading-relaxed">
+                      {aiExplanation.summary}
+                    </p>
+                    {aiExplanation.mechanism_steps &&
+                      aiExplanation.mechanism_steps.length > 0 && (
+                        <ul className="list-disc pl-5 text-slate-300 space-y-0.5">
+                          {aiExplanation.mechanism_steps.map((step, i) => (
+                            <li key={i}>{step}</li>
+                          ))}
+                        </ul>
+                      )}
+                  </div>
+                ) : null}
+              </div>
+            )}
+
+            {/* Reaction Banner */}
+            <AnimatePresence mode="wait">
+              {reactionResult && reactionResult.equation && (
+                <motion.div
+                  initial={{ opacity: 0, y: -10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0 }}
+                  className="bg-white/95 backdrop-blur-md p-3.5 rounded-xl shadow-lg border border-slate-200 text-center max-w-xl mx-auto w-full">
+                  <p className="text-sm lg:text-base font-bold text-indigo-700 font-mono">
+                    {reactionResult.equation}
+                  </p>
+                  <p className="text-slate-700 text-xs lg:text-sm mt-0.5">
+                    {reactionResult.description}
+                  </p>
+                  {thermalEffect.description && (
+                    <p className="text-orange-600 text-xs font-semibold mt-1">
+                      {thermalEffect.description}
+                    </p>
+                  )}
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            {/* Lab Bench Row */}
+            <div className="flex-1 flex items-end justify-center gap-4 lg:gap-8 py-2">
+              <PHMeter phValue={phValue} className="hidden md:block mb-4" />
+
+              <BeakerVesselSVG
+                volume={volume}
+                capacity={BEAKER_CAPACITY}
+                liquidColor={currentColor}
+                isPouring={isPouring}
+                pourColor={lastPourColor}
+                precipitate={reactionResult?.precipitate}
+                bubbles={Boolean(
+                  reactionResult?.bubbles ||
+                    isPouring ||
+                    thermalEffect.extraBubbles,
+                )}
+                visibleSolids={visibleSolids}
+                temperature={temperature}
+                burner={burner}
+                stirrerOn={stirrerOn}
+                isExothermic={Boolean(
+                  reactionResult?.heat && reactionResult.heat > 20,
+                )}
+                onDrop={(e) => {
+                  try {
+                    const chem = JSON.parse(e.dataTransfer.getData("chemical"));
+                    if (chem && chem.id && chem.name) {
+                      handleDrop(e, chem);
+                    }
+                  } catch {
+                    // Invalid drag payload
+                  }
+                }}
+                onDragOver={(e) => e.preventDefault()}
+              />
+
+              <Thermometer temperature={temperature} className="mb-6" />
+            </div>
+
+            {/* Beaker Contents Chips + 3D Bridge */}
+            <div className="flex gap-2 flex-wrap justify-center">
+              {stoichiometry.reagents.map((r) => {
+                const matched3D =
+                  findMatching3DMoleculeKey(r.name) ||
+                  findMatching3DMoleculeKey(r.formula);
+                return (
+                  <div
+                    key={r.id}
+                    className="px-2.5 py-1 bg-white/10 rounded-full text-xs text-slate-200 border border-white/15 flex items-center gap-1.5">
+                    <span>
+                      {r.name} ({r.volumeMl} mL · {r.moles.toFixed(3)} mol)
+                    </span>
+                    {matched3D && (
+                      <button
+                        type="button"
+                        onClick={() => open3DForChemical(r.name || r.formula)}
+                        className="text-blue-300 hover:text-white"
+                        title="Open 3D model">
+                        <Box className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         </div>
-      </div>
+      )}
+
+      {/* Phase 4 Lab -> 3D Modal */}
+      <MoleculePreviewModal
+        molecule={preview3DMolecule}
+        onClose={() => {
+          setPreview3DMolecule(null);
+          setPreview3DKey(null);
+        }}
+        onOpenFullStudio={() => {
+          if (preview3DMolecule) {
+            saveStudio3DMolecule(preview3DMolecule);
+            setPreview3DMolecule(null);
+            router.push(
+              preview3DKey
+                ? `/student/tools/molecule-viewer?molecule=${encodeURIComponent(preview3DKey)}`
+                : "/student/tools/molecule-viewer",
+            );
+          }
+        }}
+      />
     </div>
   );
 }

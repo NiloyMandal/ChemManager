@@ -53,6 +53,9 @@ const nextConfig = {
   // Strict mode for catching bugs early
   reactStrictMode: true,
 
+  // Allow isolated output dir when running alongside a dev server
+  ...(process.env.NEXT_DIST_DIR ? { distDir: process.env.NEXT_DIST_DIR } : {}),
+
   // Enable standalone output only when explicitly requested (e.g. Docker)
   ...(process.env.NEXT_STANDALONE === "true" ? { output: "standalone" } : {}),
 };

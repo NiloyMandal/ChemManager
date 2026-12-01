@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
+import { useRouter } from "next/navigation";
+import confetti from "canvas-confetti";
 import {
   Pencil,
   Eraser,
@@ -13,32 +15,55 @@ import {
   ZoomIn,
   ZoomOut,
   RotateCcw,
+  Sparkles,
+  Loader2,
+  X,
+  Image as ImageIcon,
+  GitBranch,
+  Copy,
+  Check,
+  AlertTriangle,
+  Box,
+  Target,
+  Zap,
+  ArrowRight,
+  ChevronRight,
 } from "lucide-react";
 import { cn } from "@/lib/ui";
+import {
+  analyzeOrganicGraph,
+  generateRingBonds,
+  generateFunctionalGroupStamp,
+  generateZigZagChain,
+  ORGANIC_CHALLENGES,
+  verifyOrganicChallenge,
+  type CanvasPoint,
+  type CanvasBondKind,
+  type CanvasBond,
+  type CanvasAtomLabel,
+  type FormalCharge,
+  type MechanismArrow,
+  type MechanismArrowKind,
+  type RingTemplateKind,
+  type FunctionalGroupKind,
+} from "@/lib/chemistry/organicEngine";
+import {
+  convert2DCanvasTo3DMolecule,
+  saveStudio3DMolecule,
+  type APIMolecule,
+} from "@/lib/chemistry/molecule3dEngine";
+import MoleculePreviewModal from "@/components/lab/MoleculePreviewModal";
 
-// ─── Types ────────────────────────────────────────────────────────────────────
-
-interface Point {
-  x: number;
-  y: number;
-}
-
-type BondKind = "single" | "double" | "triple" | "wedge" | "dash";
-
-interface Bond {
-  start: Point;
-  end: Point;
-  type: BondKind;
-}
-
-interface AtomLabel {
-  position: Point;
-  label: string;
-}
+type Point = CanvasPoint;
+type BondKind = CanvasBondKind;
+type Bond = CanvasBond;
+type AtomLabel = CanvasAtomLabel;
 
 interface CanvasState {
   bonds: Bond[];
   atomLabels: AtomLabel[];
+  charges: FormalCharge[];
+  arrows: MechanismArrow[];
 }
 
 interface ViewBox {
@@ -48,23 +73,31 @@ interface ViewBox {
   height: number;
 }
 
-// ─── Constants ────────────────────────────────────────────────────────────────
+type ToolKind =
+  | "bond"
+  | "chain"
+  | "template"
+  | "label"
+  | "charge"
+  | "arrow"
+  | "eraser";
 
 const BOND_LENGTH = 50;
 const SNAP_THRESHOLD = 15;
 const ATOM_LABELS = ["C", "H", "O", "N", "S", "P", "Cl", "Br", "F", "I"];
+const CHARGE_SYMBOLS: Array<FormalCharge["symbol"]> = ["+", "-", "•", ":"];
 
 const ATOM_COLORS: Record<string, string> = {
-  C: "#374151", // gray-700
-  H: "#9ca3af", // gray-400
-  O: "#dc2626", // red-600
-  N: "#2563eb", // blue-600
-  S: "#ca8a04", // yellow-600
-  P: "#ea580c", // orange-600
-  Cl: "#16a34a", // green-600
-  Br: "#92400e", // amber-800
-  F: "#059669", // emerald-600
-  I: "#7c3aed", // violet-600
+  C: "#374151",
+  H: "#9ca3af",
+  O: "#dc2626",
+  N: "#2563eb",
+  S: "#ca8a04",
+  P: "#ea580c",
+  Cl: "#16a34a",
+  Br: "#92400e",
+  F: "#059669",
+  I: "#7c3aed",
 };
 
 const ATOM_BG_COLORS: Record<string, string> = {
@@ -84,9 +117,6 @@ const DEFAULT_VIEWBOX: ViewBox = { x: 0, y: 0, width: 800, height: 600 };
 const MIN_ZOOM = 200;
 const MAX_ZOOM = 3000;
 
-// ─── Utility Functions ───────────────────────────────────────────────────────
-
-/** Point-to-line-segment distance for accurate eraser */
 function pointToSegmentDist(p: Point, a: Point, b: Point): number {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
@@ -97,7 +127,6 @@ function pointToSegmentDist(p: Point, a: Point, b: Point): number {
   return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
 }
 
-/** Find the nearest existing vertex in a list of bonds */
 function findNearestVertex(
   pos: Point,
   bonds: Bond[],
@@ -117,29 +146,149 @@ function findNearestVertex(
   return nearest;
 }
 
-// ─── Component ───────────────────────────────────────────────────────────────
+const SKELETAL_VALENCE: Record<string, number> = {
+  C: 4,
+  O: 2,
+  N: 3,
+  S: 2,
+  P: 3,
+  F: 1,
+  Cl: 1,
+  Br: 1,
+  I: 1,
+  H: 1,
+};
+
+const SUBSCRIPT_CH: Record<number, string> = {
+  2: "₂",
+  3: "₃",
+  4: "₄",
+};
+
+function formatSkeletalLabel(
+  pos: Point,
+  label: string,
+  bonds: Bond[],
+): string {
+  const maxV = SKELETAL_VALENCE[label];
+  if (!maxV || label === "C" || label === "H") return label;
+  let orderSum = 0;
+  let neighborSumX = 0;
+  let neighborCount = 0;
+
+  for (const b of bonds) {
+    const order = b.type === "double" ? 2 : b.type === "triple" ? 3 : 1;
+    if (Math.hypot(b.start.x - pos.x, b.start.y - pos.y) <= SNAP_THRESHOLD) {
+      orderSum += order;
+      neighborSumX += b.end.x;
+      neighborCount += 1;
+    } else if (Math.hypot(b.end.x - pos.x, b.end.y - pos.y) <= SNAP_THRESHOLD) {
+      orderSum += order;
+      neighborSumX += b.start.x;
+      neighborCount += 1;
+    }
+  }
+
+  const hCount = Math.max(0, maxV - orderSum);
+  if (hCount === 0) return label;
+  const hPart = hCount === 1 ? "H" : `H${SUBSCRIPT_CH[hCount] ?? hCount}`;
+  const avgNeighborX = neighborCount > 0 ? neighborSumX / neighborCount : pos.x - 1;
+  // Flip left when neighbors extend to the right so bond never crosses the 'H'
+  return avgNeighborX > pos.x + 2 ? `${hPart}${label}` : `${label}${hPart}`;
+}
+
+function detectAromaticCircles(bonds: Bond[]): {
+  circles: Array<{ cx: number; cy: number; r: number }>;
+  ringBondIndices: Set<number>;
+} {
+  if (bonds.length < 6) return { circles: [], ringBondIndices: new Set() };
+  const pts: Point[] = [];
+  const getV = (p: Point): number => {
+    for (let i = 0; i < pts.length; i++) {
+      if (Math.hypot(pts[i].x - p.x, pts[i].y - p.y) <= SNAP_THRESHOLD) return i;
+    }
+    pts.push(p);
+    return pts.length - 1;
+  };
+  const adj: Array<Array<{ to: number; bondIdx: number; isDouble: boolean }>> = [];
+  bonds.forEach((b, idx) => {
+    const u = getV(b.start);
+    const v = getV(b.end);
+    while (adj.length < pts.length) adj.push([]);
+    if (u === v) return;
+    const isDouble = b.type === "double";
+    adj[u].push({ to: v, bondIdx: idx, isDouble });
+    adj[v].push({ to: u, bondIdx: idx, isDouble });
+  });
+
+  const circles: Array<{ cx: number; cy: number; r: number }> = [];
+  const ringBondIndices = new Set<number>();
+  const seenCycles = new Set<string>();
+
+  for (let start = 0; start < pts.length; start++) {
+    const dfs = (cur: number, path: number[], edgeList: Array<{ idx: number; dbl: boolean }>) => {
+      if (path.length === 6) {
+        const closing = adj[cur].find((e) => e.to === start);
+        if (!closing) return;
+        const allEdges = [...edgeList, { idx: closing.bondIdx, dbl: closing.isDouble }];
+        const doubles = allEdges.filter((e) => e.dbl).length;
+        if (doubles < 2) return;
+        const sig = path.slice().sort((a, b) => a - b).join("-");
+        if (seenCycles.has(sig)) return;
+        seenCycles.add(sig);
+        const cx = path.reduce((s, id) => s + pts[id].x, 0) / 6;
+        const cy = path.reduce((s, id) => s + pts[id].y, 0) / 6;
+        const avgDist =
+          path.reduce((s, id) => s + Math.hypot(pts[id].x - cx, pts[id].y - cy), 0) / 6;
+        circles.push({ cx, cy, r: Math.max(18, avgDist * 0.62) });
+        allEdges.forEach((e) => ringBondIndices.add(e.idx));
+        return;
+      }
+      for (const edge of adj[cur]) {
+        if (edge.to <= start || path.includes(edge.to)) continue;
+        dfs(edge.to, [...path, edge.to], [
+          ...edgeList,
+          { idx: edge.bondIdx, dbl: edge.isDouble },
+        ]);
+      }
+    };
+    dfs(start, [start], []);
+  }
+
+  return { circles, ringBondIndices };
+}
+
+const EMPTY_STATE: CanvasState = {
+  bonds: [],
+  atomLabels: [],
+  charges: [],
+  arrows: [],
+};
 
 export default function OrganicCanvas() {
+  const router = useRouter();
   const svgRef = useRef<SVGSVGElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // Canvas state with history
-  const [state, setState] = useState<CanvasState>({
-    bonds: [],
-    atomLabels: [],
-  });
+  const [state, setState] = useState<CanvasState>(EMPTY_STATE);
   const [history, setHistory] = useState<CanvasState[]>([]);
   const [future, setFuture] = useState<CanvasState[]>([]);
 
   const [currentStart, setCurrentStart] = useState<Point | null>(null);
   const [mousePos, setMousePos] = useState<Point>({ x: 0, y: 0 });
 
-  // Tool state
-  const [tool, setTool] = useState<"bond" | "eraser" | "label" | "benzene">(
-    "bond",
-  );
+  // Tool & sub-tool state
+  const [tool, setTool] = useState<ToolKind>("bond");
   const [bondType, setBondType] = useState<BondKind>("single");
-  const [selectedLabel, setSelectedLabel] = useState("C");
+  const [selectedLabel, setSelectedLabel] = useState("O");
+  const [selectedCharge, setSelectedCharge] =
+    useState<FormalCharge["symbol"]>("+");
+  const [selectedArrowKind, setSelectedArrowKind] =
+    useState<MechanismArrowKind>("curved_full");
+  const [selectedTemplate, setSelectedTemplate] = useState<
+    | { kind: "ring"; value: RingTemplateKind }
+    | { kind: "group"; value: FunctionalGroupKind }
+  >({ kind: "ring", value: "benzene" });
 
   // View transform
   const [viewBox, setViewBox] = useState<ViewBox>(DEFAULT_VIEWBOX);
@@ -151,15 +300,57 @@ export default function OrganicCanvas() {
     vy: number;
   } | null>(null);
 
-  const zoomPercent = Math.round((DEFAULT_VIEWBOX.width / viewBox.width) * 100);
+  // Practice challenge state
+  const [challengeOpen, setChallengeOpen] = useState(false);
+  const [challengeIdx, setChallengeIdx] = useState(0);
+  const [challengeResult, setChallengeResult] = useState<{
+    passed: boolean;
+    feedback: string;
+  } | null>(null);
 
-  // ── Helpers ──────────────────────────────────────────────────────────────
+  // Clipboard & 3D modal state
+  const [copiedSmiles, setCopiedSmiles] = useState(false);
+  const [preview3DMolecule, setPreview3DMolecule] =
+    useState<APIMolecule | null>(null);
+  const [visualStyle, setVisualStyle] = useState<"color" | "skeletal">("color");
+  const [aromaticCircle, setAromaticCircle] = useState(false);
+  const [surfaceTheme, setSurfaceTheme] = useState<
+    "dots" | "grid" | "clean" | "blueprint"
+  >("dots");
+
+  // AI structure analysis state
+  const [aiAnalysis, setAiAnalysis] = useState<{
+    iupac_name: string;
+    common_name?: string;
+    molecular_formula?: string;
+    functional_groups?: string[];
+    hybridization_summary?: string;
+    explanation?: string;
+    confidence?: string;
+  } | null>(null);
+  const [aiAnalyzing, setAiAnalyzing] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+
+  // Live zero-latency chemistry analysis
+  const graphAnalysis = useMemo(
+    () =>
+      analyzeOrganicGraph(state.bonds, state.atomLabels, state.charges, SNAP_THRESHOLD),
+    [state.bonds, state.atomLabels, state.charges],
+  );
+
+  const zoomPercent = Math.round((DEFAULT_VIEWBOX.width / viewBox.width) * 100);
+  const hasAnyContent =
+    state.bonds.length > 0 ||
+    state.atomLabels.length > 0 ||
+    state.charges.length > 0 ||
+    state.arrows.length > 0;
 
   const pushState = useCallback(
     (newState: CanvasState) => {
       setHistory((prev) => [...prev.slice(-49), state]);
       setFuture([]);
       setState(newState);
+      setChallengeResult(null);
     },
     [state],
   );
@@ -183,13 +374,77 @@ export default function OrganicCanvas() {
   }, [future, state]);
 
   const clear = useCallback(() => {
-    if (state.bonds.length === 0 && state.atomLabels.length === 0) return;
-    pushState({ bonds: [], atomLabels: [] });
+    if (!hasAnyContent) return;
+    pushState(EMPTY_STATE);
     setCurrentStart(null);
-  }, [state, pushState]);
+  }, [hasAnyContent, pushState]);
 
-  // ── SVG Coordinate Conversion ───────────────────────────────────────────
+  const handleAnalyzeWithAi = useCallback(async () => {
+    if (state.bonds.length === 0 && state.atomLabels.length === 0) return;
+    setAiAnalyzing(true);
+    setAiError(null);
+    try {
+      const res = await fetch("/api/backend/ai/analyze-structure", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          bonds: state.bonds,
+          atom_labels: state.atomLabels,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.message ?? "Failed to analyze structure");
+      }
+      setAiAnalysis(data);
+    } catch (err) {
+      setAiError(
+        err instanceof Error ? err.message : "Failed to analyze structure",
+      );
+    } finally {
+      setAiAnalyzing(false);
+    }
+  }, [state.bonds, state.atomLabels]);
 
+  const handleOpenIn3DModal = () => {
+    if (!hasAnyContent) return;
+    const title = aiAnalysis?.iupac_name || graphAnalysis.formula || "Canvas Structure";
+    const mol3d = convert2DCanvasTo3DMolecule(state.bonds, state.atomLabels, title);
+    setPreview3DMolecule(mol3d);
+  };
+
+  const handleSendToFull3DStudio = () => {
+    if (!preview3DMolecule) return;
+    saveStudio3DMolecule(preview3DMolecule);
+    setPreview3DMolecule(null);
+    router.push("/student/tools/molecule-viewer");
+  };
+
+  const handleCopySmiles = async () => {
+    if (!graphAnalysis.smiles) return;
+    try {
+      await navigator.clipboard.writeText(graphAnalysis.smiles);
+      setCopiedSmiles(true);
+      setTimeout(() => setCopiedSmiles(false), 1800);
+    } catch {
+      // Clipboard API unavailable in non-HTTPS test contexts
+    }
+  };
+
+  const handleCheckChallenge = () => {
+    const ch = ORGANIC_CHALLENGES[challengeIdx];
+    const outcome = verifyOrganicChallenge(ch, graphAnalysis);
+    setChallengeResult(outcome);
+    if (outcome.passed) {
+      try {
+        confetti({ particleCount: 70, spread: 65, origin: { y: 0.65 } });
+      } catch {
+        // Ignore confetti failures in jsdom
+      }
+    }
+  };
+
+  // SVG Coordinate Conversion
   const getSvgCoordinates = useCallback((clientX: number, clientY: number) => {
     if (!svgRef.current) return { x: 0, y: 0 };
     const CTM = svgRef.current.getScreenCTM();
@@ -200,12 +455,8 @@ export default function OrganicCanvas() {
     };
   }, []);
 
-  // ── Synchronous Derived Values (no useEffect lag) ──────────────────────
-
   const getSnapPos = useCallback(
     (mouse: Point, start: Point): Point => {
-      // 1. Prioritize connecting to existing atoms!
-      // If the mouse is near an existing vertex, snap directly to it.
       const nearestToMouse = findNearestVertex(
         mouse,
         state.bonds,
@@ -217,13 +468,10 @@ export default function OrganicCanvas() {
       ) {
         return nearestToMouse;
       }
-
-      // 2. Otherwise, fall back to drawing a new fixed-length, 30-degree snapped bond.
       const dx = mouse.x - start.x;
       const dy = mouse.y - start.y;
       const angle = Math.atan2(dy, dx);
       const snapAngle = Math.round(angle / (Math.PI / 6)) * (Math.PI / 6);
-
       return {
         x: start.x + Math.cos(snapAngle) * BOND_LENGTH,
         y: start.y + Math.sin(snapAngle) * BOND_LENGTH,
@@ -232,53 +480,92 @@ export default function OrganicCanvas() {
     [state.bonds],
   );
 
-  // Derived: current snap position for bond preview
   const snappedPos = useMemo(() => {
-    if (!currentStart) return null;
+    if (!currentStart || tool !== "bond") return null;
     return getSnapPos(mousePos, currentStart);
-  }, [mousePos, currentStart, getSnapPos]);
+  }, [mousePos, currentStart, tool, getSnapPos]);
 
-  // Derived: hovered bond/label indices for eraser highlighting
-  const { hoveredBondIdx, hoveredLabelIdx } = useMemo(() => {
-    if (tool !== "eraser") return { hoveredBondIdx: -1, hoveredLabelIdx: -1 };
+  const chainPreview = useMemo(() => {
+    if (!currentStart || tool !== "chain") return null;
+    return generateZigZagChain(currentStart, mousePos, BOND_LENGTH);
+  }, [currentStart, tool, mousePos]);
 
-    let closestBond = -1;
-    let closestBondDist = SNAP_THRESHOLD;
-    state.bonds.forEach((bond, idx) => {
-      const d = pointToSegmentDist(mousePos, bond.start, bond.end);
-      if (d < closestBondDist) {
-        closestBondDist = d;
-        closestBond = idx;
+  const { hoveredBondIdx, hoveredLabelIdx, hoveredChargeIdx, hoveredArrowIdx } =
+    useMemo(() => {
+      if (tool !== "eraser") {
+        return {
+          hoveredBondIdx: -1,
+          hoveredLabelIdx: -1,
+          hoveredChargeIdx: -1,
+          hoveredArrowIdx: -1,
+        };
       }
-    });
+      let closestBond = -1;
+      let closestBondDist = SNAP_THRESHOLD;
+      state.bonds.forEach((bond, idx) => {
+        const d = pointToSegmentDist(mousePos, bond.start, bond.end);
+        if (d < closestBondDist) {
+          closestBondDist = d;
+          closestBond = idx;
+        }
+      });
 
-    let closestLabel = -1;
-    let closestLabelDist = SNAP_THRESHOLD;
-    state.atomLabels.forEach((label, idx) => {
-      const d = Math.hypot(
-        label.position.x - mousePos.x,
-        label.position.y - mousePos.y,
-      );
-      if (d < closestLabelDist) {
-        closestLabelDist = d;
-        closestLabel = idx;
-      }
-    });
+      let closestLabel = -1;
+      let closestLabelDist = SNAP_THRESHOLD;
+      state.atomLabels.forEach((label, idx) => {
+        const d = Math.hypot(
+          label.position.x - mousePos.x,
+          label.position.y - mousePos.y,
+        );
+        if (d < closestLabelDist) {
+          closestLabelDist = d;
+          closestLabel = idx;
+        }
+      });
 
-    return { hoveredBondIdx: closestBond, hoveredLabelIdx: closestLabel };
-  }, [mousePos, tool, state.bonds, state.atomLabels]);
+      let closestCharge = -1;
+      let closestChargeDist = SNAP_THRESHOLD;
+      state.charges.forEach((ch, idx) => {
+        const d = Math.hypot(
+          ch.position.x - mousePos.x,
+          ch.position.y - mousePos.y,
+        );
+        if (d < closestChargeDist) {
+          closestChargeDist = d;
+          closestCharge = idx;
+        }
+      });
 
-  // Derived: nearest vertex indicator (when not drawing)
+      let closestArrow = -1;
+      let closestArrowDist = SNAP_THRESHOLD;
+      state.arrows.forEach((ar, idx) => {
+        const d = pointToSegmentDist(mousePos, ar.start, ar.end);
+        if (d < closestArrowDist) {
+          closestArrowDist = d;
+          closestArrow = idx;
+        }
+      });
+
+      return {
+        hoveredBondIdx: closestBond,
+        hoveredLabelIdx: closestLabel,
+        hoveredChargeIdx: closestCharge,
+        hoveredArrowIdx: closestArrow,
+      };
+    }, [mousePos, tool, state.bonds, state.atomLabels, state.charges, state.arrows]);
+
   const nearestVertex = useMemo(() => {
-    if (tool !== "bond" || currentStart) return null;
+    if (
+      (tool !== "bond" && tool !== "chain" && tool !== "template") ||
+      currentStart
+    )
+      return null;
     return findNearestVertex(mousePos, state.bonds, SNAP_THRESHOLD);
   }, [mousePos, tool, currentStart, state.bonds]);
 
-  // ── Keyboard Shortcuts ──────────────────────────────────────────────────
-
+  // Keyboard shortcuts
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      // Don't capture when typing in inputs, textareas, or contenteditable
       const el = e.target as HTMLElement;
       if (
         el.tagName === "INPUT" ||
@@ -311,7 +598,6 @@ export default function OrganicCanvas() {
         return;
       }
 
-      // Number keys for bond types
       if (!e.ctrlKey && !e.metaKey) {
         const bondMap: Record<string, BondKind> = {
           "1": "single",
@@ -330,78 +616,59 @@ export default function OrganicCanvas() {
     return () => window.removeEventListener("keydown", handler);
   }, [undo, redo, clear]);
 
-  // ── Event Handlers ──────────────────────────────────────────────────────
-
+  // Pointer handlers
   const handlePointerDown = (e: React.PointerEvent) => {
-    // Prevent default touch behaviors (like scrolling) to ensure pointer events work smoothly
-    // but ONLY for touch devices so we don't break expected mouse behavior
-    if (e.pointerType === "touch") {
-      // e.preventDefault() here can break focus, so we rely on touch-action: none in CSS
-    }
-
-    // Middle mouse or Alt+Left for pan
     if (e.button === 1 || (e.button === 0 && e.altKey)) {
       e.preventDefault();
       setIsPanning(true);
       setPanStart({ x: e.clientX, y: e.clientY, vx: viewBox.x, vy: viewBox.y });
       return;
     }
+    if (e.button !== 0) return;
 
-    if (e.button !== 0) return; // Only process left clicks for tools
-
-    // Explicitly grab pointer capture so we keep receiving events even if the pointer leaves the SVG
-    (e.target as Element).setPointerCapture(e.pointerId);
+    const targetEl = e.target as Element;
+    if (typeof targetEl.setPointerCapture === "function") {
+      try {
+        targetEl.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore in jsdom
+      }
+    }
 
     const coords = getSvgCoordinates(e.clientX, e.clientY);
 
-    if (tool === "eraser") {
-      return; // handle eraser on pointerUp
-    }
-
-    if (tool === "label") {
-      return; // handle label on pointerUp
-    }
-
-    if (tool === "bond") {
+    if (tool === "bond" || tool === "chain") {
       if (!currentStart) {
         const vertex = findNearestVertex(coords, state.bonds, SNAP_THRESHOLD);
         setCurrentStart(vertex ?? coords);
       }
-    }
-
-    if (tool === "benzene") {
-      return; // handle benzene on pointerUp
+    } else if (tool === "arrow") {
+      if (!currentStart) {
+        setCurrentStart(coords);
+      }
     }
   };
 
   const handlePointerUp = (e: React.PointerEvent) => {
-    (e.target as Element).releasePointerCapture(e.pointerId);
+    const targetEl = e.target as Element;
+    if (typeof targetEl.releasePointerCapture === "function") {
+      try {
+        targetEl.releasePointerCapture(e.pointerId);
+      } catch {
+        // Ignore
+      }
+    }
 
-    // 1. If we were panning, just release the pan — do NOT draw
     if (e.button === 1 || isPanning) {
       setIsPanning(false);
       setPanStart(null);
       return;
     }
-
-    // 2. Only left-click triggers drawing
     if (e.button !== 0) return;
 
-    // 3. Original drawing logic
     const coords = getSvgCoordinates(e.clientX, e.clientY);
 
     if (tool === "eraser") {
-      // Compute hovered targets inline for frame-perfect accuracy
-      let eraseBondIdx = -1;
-      let eraseBondDist = SNAP_THRESHOLD;
-      state.bonds.forEach((bond, idx) => {
-        const d = pointToSegmentDist(coords, bond.start, bond.end);
-        if (d < eraseBondDist) {
-          eraseBondDist = d;
-          eraseBondIdx = idx;
-        }
-      });
-
       let eraseLabelIdx = -1;
       let eraseLabelDist = SNAP_THRESHOLD;
       state.atomLabels.forEach((label, idx) => {
@@ -415,19 +682,56 @@ export default function OrganicCanvas() {
         }
       });
 
-      let newBonds = state.bonds;
-      let newLabels = state.atomLabels;
-      let changed = false;
+      let eraseChargeIdx = -1;
+      let eraseChargeDist = SNAP_THRESHOLD;
+      state.charges.forEach((ch, idx) => {
+        const d = Math.hypot(ch.position.x - coords.x, ch.position.y - coords.y);
+        if (d < eraseChargeDist) {
+          eraseChargeDist = d;
+          eraseChargeIdx = idx;
+        }
+      });
 
-      if (eraseLabelIdx >= 0) {
-        newLabels = state.atomLabels.filter((_, i) => i !== eraseLabelIdx);
-        changed = true;
+      let eraseArrowIdx = -1;
+      let eraseArrowDist = SNAP_THRESHOLD;
+      state.arrows.forEach((ar, idx) => {
+        const d = pointToSegmentDist(coords, ar.start, ar.end);
+        if (d < eraseArrowDist) {
+          eraseArrowDist = d;
+          eraseArrowIdx = idx;
+        }
+      });
+
+      let eraseBondIdx = -1;
+      let eraseBondDist = SNAP_THRESHOLD;
+      state.bonds.forEach((bond, idx) => {
+        const d = pointToSegmentDist(coords, bond.start, bond.end);
+        if (d < eraseBondDist) {
+          eraseBondDist = d;
+          eraseBondIdx = idx;
+        }
+      });
+
+      if (eraseChargeIdx >= 0) {
+        pushState({
+          ...state,
+          charges: state.charges.filter((_, i) => i !== eraseChargeIdx),
+        });
+      } else if (eraseLabelIdx >= 0) {
+        pushState({
+          ...state,
+          atomLabels: state.atomLabels.filter((_, i) => i !== eraseLabelIdx),
+        });
+      } else if (eraseArrowIdx >= 0) {
+        pushState({
+          ...state,
+          arrows: state.arrows.filter((_, i) => i !== eraseArrowIdx),
+        });
       } else if (eraseBondIdx >= 0) {
-        newBonds = state.bonds.filter((_, i) => i !== eraseBondIdx);
-        changed = true;
-      }
-      if (changed) {
-        pushState({ bonds: newBonds, atomLabels: newLabels });
+        pushState({
+          ...state,
+          bonds: state.bonds.filter((_, i) => i !== eraseBondIdx),
+        });
       }
       return;
     }
@@ -435,17 +739,26 @@ export default function OrganicCanvas() {
     if (tool === "label") {
       const vertex = findNearestVertex(coords, state.bonds, SNAP_THRESHOLD);
       const pos = vertex ?? coords;
+      const filtered = state.atomLabels.filter(
+        (l) => Math.hypot(l.position.x - pos.x, l.position.y - pos.y) > 8,
+      );
       pushState({
         ...state,
-        atomLabels: [
-          ...state.atomLabels,
-          { position: pos, label: selectedLabel },
-        ],
+        atomLabels: [...filtered, { position: pos, label: selectedLabel }],
       });
       return;
     }
 
-    // Bond tool — compute snap inline for frame-perfect accuracy
+    if (tool === "charge") {
+      const vertex = findNearestVertex(coords, state.bonds, SNAP_THRESHOLD);
+      const pos = vertex ?? coords;
+      pushState({
+        ...state,
+        charges: [...state.charges, { position: pos, symbol: selectedCharge }],
+      });
+      return;
+    }
+
     if (tool === "bond" && currentStart) {
       const snap = getSnapPos(coords, currentStart);
       pushState({
@@ -455,38 +768,64 @@ export default function OrganicCanvas() {
           { start: currentStart, end: snap, type: bondType },
         ],
       });
-      setCurrentStart(null); // Simple drawing: reset start on mouse up
+      setCurrentStart(null);
       return;
     }
 
-    if (tool === "benzene") {
-      let centerPos = coords;
-      const radius = 50;
-
-      const vertex = findNearestVertex(coords, state.bonds, SNAP_THRESHOLD);
-      if (vertex) {
-        // Assume vertex is the top point of the hexagon (angle = -PI/2)
-        // So centerPos.y = vertex.y + radius
-        centerPos = { x: vertex.x, y: vertex.y + radius };
-      }
-
-      const vertices: Point[] = Array.from({ length: 6 }).map((_, i) => {
-        const angle = (i / 6) * Math.PI * 2 - Math.PI / 2;
-        return {
-          x: centerPos.x + Math.cos(angle) * radius,
-          y: centerPos.y + Math.sin(angle) * radius,
-        };
+    if (tool === "chain" && currentStart) {
+      const { bonds: newBonds } = generateZigZagChain(
+        currentStart,
+        coords,
+        BOND_LENGTH,
+      );
+      pushState({
+        ...state,
+        bonds: [...state.bonds, ...newBonds],
       });
-
-      const newBonds: Bond[] = vertices.map((pt, i) => ({
-        start: pt,
-        end: vertices[(i + 1) % 6],
-        type: i % 2 === 0 ? "double" : "single",
-      }));
-
-      pushState({ ...state, bonds: [...state.bonds, ...newBonds] });
-      setTool("bond"); // auto-switch back to bond tool
+      setCurrentStart(null);
       return;
+    }
+
+    if (tool === "arrow" && currentStart) {
+      if (Math.hypot(coords.x - currentStart.x, coords.y - currentStart.y) > 8) {
+        pushState({
+          ...state,
+          arrows: [
+            ...state.arrows,
+            { start: currentStart, end: coords, kind: selectedArrowKind },
+          ],
+        });
+      }
+      setCurrentStart(null);
+      return;
+    }
+
+    if (tool === "template") {
+      const vertex = findNearestVertex(coords, state.bonds, SNAP_THRESHOLD);
+      if (selectedTemplate.kind === "ring") {
+        const newBonds = generateRingBonds(
+          selectedTemplate.value,
+          coords,
+          BOND_LENGTH,
+          vertex,
+        );
+        pushState({ ...state, bonds: [...state.bonds, ...newBonds] });
+      } else {
+        const anchor = vertex ?? coords;
+        const { bonds: newBonds, atomLabels: newLabels } =
+          generateFunctionalGroupStamp(
+            selectedTemplate.value,
+            anchor,
+            -Math.PI / 6,
+            BOND_LENGTH,
+          );
+        pushState({
+          ...state,
+          bonds: [...state.bonds, ...newBonds],
+          atomLabels: [...state.atomLabels, ...newLabels],
+        });
+      }
+      setTool("bond");
     }
   };
 
@@ -494,7 +833,6 @@ export default function OrganicCanvas() {
     const coords = getSvgCoordinates(e.clientX, e.clientY);
     setMousePos(coords);
 
-    // Panning
     if (isPanning && panStart) {
       const dx =
         (e.clientX - panStart.x) *
@@ -525,12 +863,10 @@ export default function OrganicCanvas() {
     e.preventDefault();
     const svg = svgRef.current;
     if (!svg) return;
-
     const CTM = svg.getScreenCTM();
     if (!CTM) return;
     const cursorX = (e.clientX - CTM.e) / CTM.a;
     const cursorY = (e.clientY - CTM.f) / CTM.d;
-
     const factor = e.deltaY > 0 ? 1.1 : 0.9;
 
     setViewBox((prev) => {
@@ -548,7 +884,6 @@ export default function OrganicCanvas() {
         height: newH,
       };
     });
-    // }
   }, []);
 
   useEffect(() => {
@@ -557,8 +892,6 @@ export default function OrganicCanvas() {
     container.addEventListener("wheel", handleWheel, { passive: false });
     return () => container.removeEventListener("wheel", handleWheel);
   }, [handleWheel]);
-
-  // ── Actions ─────────────────────────────────────────────────────────────
 
   const resetView = () => setViewBox(DEFAULT_VIEWBOX);
 
@@ -580,18 +913,22 @@ export default function OrganicCanvas() {
     }));
   };
 
-  const exportSvg = () => {
-    if (!svgRef.current) return;
+  const buildCleanExportSvg = (): {
+    svgString: string;
+    width: number;
+    height: number;
+  } | null => {
+    if (!svgRef.current) return null;
     const clone = svgRef.current.cloneNode(true) as SVGSVGElement;
     clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
 
-    // 1. Remove preview elements AND the background grid
     clone.querySelectorAll("[data-preview]").forEach((el) => el.remove());
     clone.querySelector("rect[fill='url(#dotGrid)']")?.remove();
-    clone.querySelector("defs")?.remove();
+    clone.querySelector("rect[fill='url(#lineGrid)']")?.remove();
+    clone.querySelector("#dotGrid")?.remove();
+    clone.querySelector("#lineGrid")?.remove();
 
-    // 2. Compute bounding box around all content so nothing gets cropped
-    const padding = 20;
+    const padding = 28;
     let minX = Infinity,
       minY = Infinity,
       maxX = -Infinity,
@@ -611,8 +948,21 @@ export default function OrganicCanvas() {
       maxX = Math.max(maxX, label.position.x);
       maxY = Math.max(maxY, label.position.y);
     }
+    for (const ar of state.arrows) {
+      for (const pt of [ar.start, ar.end]) {
+        minX = Math.min(minX, pt.x);
+        minY = Math.min(minY, pt.y);
+        maxX = Math.max(maxX, pt.x);
+        maxY = Math.max(maxY, pt.y);
+      }
+    }
+    for (const ch of state.charges) {
+      minX = Math.min(minX, ch.position.x);
+      minY = Math.min(minY, ch.position.y);
+      maxX = Math.max(maxX, ch.position.x);
+      maxY = Math.max(maxY, ch.position.y);
+    }
 
-    // Fall back to current viewBox if canvas is empty
     if (!isFinite(minX)) {
       minX = viewBox.x;
       minY = viewBox.y;
@@ -620,20 +970,34 @@ export default function OrganicCanvas() {
       maxY = viewBox.y + viewBox.height;
     }
 
-    const exportVB = `${minX - padding} ${minY - padding} ${maxX - minX + padding * 2} ${maxY - minY + padding * 2}`;
-    clone.setAttribute("viewBox", exportVB);
+    const vbWidth = Math.max(120, maxX - minX + padding * 2);
+    const vbHeight = Math.max(120, maxY - minY + padding * 2);
+    clone.setAttribute(
+      "viewBox",
+      `${minX - padding} ${minY - padding} ${vbWidth} ${vbHeight}`,
+    );
 
-    // 3. Add white background
     const bg = document.createElementNS("http://www.w3.org/2000/svg", "rect");
     bg.setAttribute("x", String(minX - padding));
     bg.setAttribute("y", String(minY - padding));
-    bg.setAttribute("width", String(maxX - minX + padding * 2));
-    bg.setAttribute("height", String(maxY - minY + padding * 2));
+    bg.setAttribute("width", String(vbWidth));
+    bg.setAttribute("height", String(vbHeight));
     bg.setAttribute("fill", "white");
     clone.insertBefore(bg, clone.firstChild);
 
-    const svgData = new XMLSerializer().serializeToString(clone);
-    const blob = new Blob([svgData], { type: "image/svg+xml;charset=utf-8" });
+    return {
+      svgString: new XMLSerializer().serializeToString(clone),
+      width: Math.round(vbWidth),
+      height: Math.round(vbHeight),
+    };
+  };
+
+  const exportSvg = () => {
+    const exported = buildCleanExportSvg();
+    if (!exported) return;
+    const blob = new Blob([exported.svgString], {
+      type: "image/svg+xml;charset=utf-8",
+    });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -642,12 +1006,95 @@ export default function OrganicCanvas() {
     URL.revokeObjectURL(url);
   };
 
-  // ── Bond Rendering ──────────────────────────────────────────────────────
+  const exportPng = () => {
+    const exported = buildCleanExportSvg();
+    if (!exported) return;
+    const svgBlob = new Blob([exported.svgString], {
+      type: "image/svg+xml;charset=utf-8",
+    });
+    const svgUrl = URL.createObjectURL(svgBlob);
+    const img = new window.Image();
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = exported.width * 2;
+      canvas.height = exported.height * 2;
+      const ctx = canvas.getContext("2d");
+      if (ctx) {
+        ctx.scale(2, 2);
+        ctx.drawImage(img, 0, 0, exported.width, exported.height);
+        canvas.toBlob((pngBlob) => {
+          if (!pngBlob) return;
+          const pngUrl = URL.createObjectURL(pngBlob);
+          const a = document.createElement("a");
+          a.href = pngUrl;
+          a.download = "structure.png";
+          a.click();
+          URL.revokeObjectURL(pngUrl);
+        }, "image/png");
+      }
+      URL.revokeObjectURL(svgUrl);
+    };
+    img.src = svgUrl;
+  };
 
+  const isDarkSurface = surfaceTheme === "blueprint";
+  const defaultBondStroke = isDarkSurface ? "#e2e8f0" : "#1e293b";
+
+  const aromaticInfo = useMemo(
+    () =>
+      aromaticCircle
+        ? detectAromaticCircles(state.bonds)
+        : { circles: [], ringBondIndices: new Set<number>() },
+    [aromaticCircle, state.bonds],
+  );
+
+  // Bond angle protractor when extending an existing vertex
+  const protractorInfo = useMemo(() => {
+    if (tool !== "bond" || !currentStart || !snappedPos) return null;
+    const neighborBond = state.bonds.find(
+      (b) =>
+        Math.hypot(b.start.x - currentStart.x, b.start.y - currentStart.y) <=
+          SNAP_THRESHOLD ||
+        Math.hypot(b.end.x - currentStart.x, b.end.y - currentStart.y) <=
+          SNAP_THRESHOLD,
+    );
+    if (!neighborBond) return null;
+    const other =
+      Math.hypot(
+        neighborBond.start.x - currentStart.x,
+        neighborBond.start.y - currentStart.y,
+      ) <= SNAP_THRESHOLD
+        ? neighborBond.end
+        : neighborBond.start;
+
+    const a1 = Math.atan2(other.y - currentStart.y, other.x - currentStart.x);
+    const a2 = Math.atan2(
+      snappedPos.y - currentStart.y,
+      snappedPos.x - currentStart.x,
+    );
+    let diff = Math.abs(((a2 - a1) * 180) / Math.PI);
+    if (diff > 180) diff = 360 - diff;
+    const deg = Math.round(diff);
+
+    const r = 24;
+    return {
+      cx: currentStart.x,
+      cy: currentStart.y,
+      p1x: currentStart.x + Math.cos(a1) * r,
+      p1y: currentStart.y + Math.sin(a1) * r,
+      p2x: currentStart.x + Math.cos(a2) * r,
+      p2y: currentStart.y + Math.sin(a2) * r,
+      labelX: currentStart.x + Math.cos((a1 + a2) / 2) * (r + 14),
+      labelY: currentStart.y + Math.sin((a1 + a2) / 2) * (r + 14),
+      deg,
+    };
+  }, [tool, currentStart, snappedPos, state.bonds]);
+
+  // Bond Rendering
   const renderBond = (
     bond: Bond,
     id: string | number,
-    idx: number, // used for checking eraser hover logic
+    idx: number,
     isPreview = false,
   ) => {
     const dx = bond.end.x - bond.start.x;
@@ -656,12 +1103,17 @@ export default function OrganicCanvas() {
     const nx = -dy / len;
     const ny = dx / len;
 
+    const effectiveType =
+      aromaticCircle && aromaticInfo.ringBondIndices.has(idx) && bond.type === "double"
+        ? "single"
+        : bond.type;
+
     const isHovered = tool === "eraser" && hoveredBondIdx === idx && !isPreview;
     const strokeColor = isHovered
       ? "#ef4444"
       : isPreview
         ? "#94a3b8"
-        : "#1e293b";
+        : defaultBondStroke;
     const strokeOpacity = isPreview ? 0.5 : isHovered ? 0.8 : 1;
     const dashArray = isPreview ? "6,4" : undefined;
 
@@ -672,7 +1124,7 @@ export default function OrganicCanvas() {
       strokeDasharray: dashArray,
     };
 
-    if (bond.type === "single") {
+    if (effectiveType === "single") {
       return (
         <line
           key={id}
@@ -686,7 +1138,7 @@ export default function OrganicCanvas() {
       );
     }
 
-    if (bond.type === "double") {
+    if (effectiveType === "double") {
       const offset = 2.5;
       return (
         <g key={id}>
@@ -710,7 +1162,7 @@ export default function OrganicCanvas() {
       );
     }
 
-    if (bond.type === "triple") {
+    if (effectiveType === "triple") {
       const offset = 3.5;
       return (
         <g key={id}>
@@ -742,7 +1194,7 @@ export default function OrganicCanvas() {
       );
     }
 
-    if (bond.type === "wedge") {
+    if (effectiveType === "wedge") {
       const w = 6;
       const points = [
         `${bond.start.x},${bond.start.y}`,
@@ -753,14 +1205,14 @@ export default function OrganicCanvas() {
         <polygon
           key={id}
           points={points}
-          fill={isHovered ? "#ef4444" : isPreview ? "#94a3b8" : "#1e293b"}
+          fill={isHovered ? "#ef4444" : isPreview ? "#94a3b8" : defaultBondStroke}
           fillOpacity={isPreview ? 0.4 : isHovered ? 0.7 : 1}
           stroke="none"
         />
       );
     }
 
-    if (bond.type === "dash") {
+    if (effectiveType === "dash") {
       const segments = 7;
       const lines = [];
       for (let i = 0; i <= segments; i++) {
@@ -786,26 +1238,118 @@ export default function OrganicCanvas() {
     return null;
   };
 
-  // ── Render ───────────────────────────────────────────────────────────────
+  const renderMechanismArrow = (
+    ar: MechanismArrow,
+    id: string | number,
+    idx: number,
+    isPreview = false,
+  ) => {
+    const isHovered = tool === "eraser" && hoveredArrowIdx === idx && !isPreview;
+    const color = isHovered
+      ? "#ef4444"
+      : ar.kind.startsWith("curved")
+        ? "#7c3aed"
+        : "#0f172a";
+    const opacity = isPreview ? 0.5 : 1;
+
+    const dx = ar.end.x - ar.start.x;
+    const dy = ar.end.y - ar.start.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len;
+    const ny = dx / len;
+
+    if (ar.kind === "curved_full" || ar.kind === "curved_half") {
+      const mx = (ar.start.x + ar.end.x) / 2 + nx * Math.min(48, len * 0.4);
+      const my = (ar.start.y + ar.end.y) / 2 + ny * Math.min(48, len * 0.4);
+      return (
+        <path
+          key={id}
+          d={`M ${ar.start.x} ${ar.start.y} Q ${mx} ${my} ${ar.end.x} ${ar.end.y}`}
+          fill="none"
+          stroke={color}
+          strokeOpacity={opacity}
+          strokeWidth="2"
+          strokeDasharray={ar.kind === "curved_half" ? "4,3" : undefined}
+          markerEnd="url(#arrowHeadViolet)"
+        />
+      );
+    }
+
+    if (ar.kind === "equilibrium") {
+      const off = 3.5;
+      return (
+        <g key={id} stroke={color} strokeOpacity={opacity} strokeWidth="2">
+          <line
+            x1={ar.start.x + nx * off}
+            y1={ar.start.y + ny * off}
+            x2={ar.end.x + nx * off}
+            y2={ar.end.y + ny * off}
+            markerEnd="url(#arrowHeadDark)"
+          />
+          <line
+            x1={ar.end.x - nx * off}
+            y1={ar.end.y - ny * off}
+            x2={ar.start.x - nx * off}
+            y2={ar.start.y - ny * off}
+            markerEnd="url(#arrowHeadDark)"
+          />
+        </g>
+      );
+    }
+
+    if (ar.kind === "resonance") {
+      return (
+        <line
+          key={id}
+          x1={ar.start.x}
+          y1={ar.start.y}
+          x2={ar.end.x}
+          y2={ar.end.y}
+          stroke={color}
+          strokeOpacity={opacity}
+          strokeWidth="2"
+          markerStart="url(#arrowHeadDark)"
+          markerEnd="url(#arrowHeadDark)"
+        />
+      );
+    }
+
+    return (
+      <line
+        key={id}
+        x1={ar.start.x}
+        y1={ar.start.y}
+        x2={ar.end.x}
+        y2={ar.end.y}
+        stroke={color}
+        strokeOpacity={opacity}
+        strokeWidth="2.2"
+        markerEnd="url(#arrowHeadDark)"
+      />
+    );
+  };
+
+  const activeChallenge = ORGANIC_CHALLENGES[challengeIdx];
 
   return (
     <div className="flex flex-col h-full bg-slate-50 border border-slate-200 rounded-2xl shadow-xl overflow-hidden select-none">
-      {/* ═══ Toolbar ═══ */}
-      <div className="bg-white border-b border-slate-200 px-4 py-3 flex gap-3 items-center flex-wrap">
-        <h2 className="text-lg font-bold text-slate-800 flex items-center gap-2 mr-2">
+      {/* Toolbar */}
+      <div className="bg-white border-b border-slate-200 px-3 py-2.5 flex gap-2.5 items-center flex-wrap">
+        <h2 className="text-base font-bold text-slate-800 flex items-center gap-1.5 mr-1">
           <Hexagon className="w-5 h-5 text-blue-500" />
           Structure Editor
         </h2>
 
-        {/* Tool Buttons */}
-        <div className="flex gap-0.5 border-r border-slate-200 pr-3">
+        {/* Primary Tool Buttons */}
+        <div className="flex gap-0.5 border-r border-slate-200 pr-2.5">
           <button
+            type="button"
             onClick={() => {
               setTool("bond");
               setCurrentStart(null);
             }}
             className={cn(
-              "p-2 rounded-lg transition-all duration-150 border-2",
+              "p-2 rounded-lg transition-all border-2",
               tool === "bond"
                 ? "bg-blue-50 border-blue-300 text-blue-600 shadow-sm"
                 : "border-transparent hover:bg-slate-100 text-slate-500",
@@ -814,12 +1358,28 @@ export default function OrganicCanvas() {
             <Pencil className="w-4 h-4" />
           </button>
           <button
+            type="button"
+            onClick={() => {
+              setTool("chain");
+              setCurrentStart(null);
+            }}
+            className={cn(
+              "p-2 rounded-lg transition-all border-2",
+              tool === "chain"
+                ? "bg-sky-50 border-sky-300 text-sky-600 shadow-sm"
+                : "border-transparent hover:bg-slate-100 text-slate-500",
+            )}
+            title="Zig-Zag Carbon Chain Tool">
+            <GitBranch className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
             onClick={() => {
               setTool("label");
               setCurrentStart(null);
             }}
             className={cn(
-              "p-2 rounded-lg transition-all duration-150 border-2",
+              "p-2 rounded-lg transition-all border-2",
               tool === "label"
                 ? "bg-emerald-50 border-emerald-300 text-emerald-600 shadow-sm"
                 : "border-transparent hover:bg-slate-100 text-slate-500",
@@ -828,12 +1388,58 @@ export default function OrganicCanvas() {
             <Type className="w-4 h-4" />
           </button>
           <button
+            type="button"
+            onClick={() => {
+              setTool("template");
+              setCurrentStart(null);
+            }}
+            className={cn(
+              "p-2 rounded-lg transition-all border-2",
+              tool === "template"
+                ? "bg-indigo-50 border-indigo-300 text-indigo-600 shadow-sm"
+                : "border-transparent hover:bg-slate-100 text-slate-500",
+            )}
+            title="Rings & Functional Group Stamps">
+            <Hexagon className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setTool("charge");
+              setCurrentStart(null);
+            }}
+            className={cn(
+              "p-2 rounded-lg transition-all border-2",
+              tool === "charge"
+                ? "bg-amber-50 border-amber-300 text-amber-600 shadow-sm"
+                : "border-transparent hover:bg-slate-100 text-slate-500",
+            )}
+            title="Formal Charge & Lone Pair Tool">
+            <Zap className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setTool("arrow");
+              setCurrentStart(null);
+            }}
+            className={cn(
+              "p-2 rounded-lg transition-all border-2",
+              tool === "arrow"
+                ? "bg-purple-50 border-purple-300 text-purple-600 shadow-sm"
+                : "border-transparent hover:bg-slate-100 text-slate-500",
+            )}
+            title="Reaction & Mechanism Arrows">
+            <ArrowRight className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
             onClick={() => {
               setTool("eraser");
               setCurrentStart(null);
             }}
             className={cn(
-              "p-2 rounded-lg transition-all duration-150 border-2",
+              "p-2 rounded-lg transition-all border-2",
               tool === "eraser"
                 ? "bg-red-50 border-red-300 text-red-500 shadow-sm"
                 : "border-transparent hover:bg-slate-100 text-slate-500",
@@ -843,9 +1449,9 @@ export default function OrganicCanvas() {
           </button>
         </div>
 
-        {/* Bond Type Selector */}
+        {/* Sub-tool Selector */}
         {tool === "bond" && (
-          <div className="flex gap-0.5 border-r border-slate-200 pr-3">
+          <div className="flex gap-0.5 border-r border-slate-200 pr-2.5">
             {[
               { type: "single" as BondKind, label: "—", key: "1" },
               { type: "double" as BondKind, label: "=", key: "2" },
@@ -855,12 +1461,13 @@ export default function OrganicCanvas() {
             ].map(({ type, label, key }) => (
               <button
                 key={type}
+                type="button"
                 onClick={() => setBondType(type)}
                 className={cn(
-                  "px-2.5 py-1 rounded-md text-xs font-semibold transition-all duration-150",
+                  "px-2 py-1 rounded-md text-xs font-semibold transition-all",
                   bondType === type
                     ? "bg-slate-800 text-white shadow-sm"
-                    : "bg-slate-100 text-slate-500 hover:bg-slate-200 hover:text-slate-700",
+                    : "bg-slate-100 text-slate-500 hover:bg-slate-200",
                 )}
                 title={`${type} bond (${key})`}>
                 {label}
@@ -869,15 +1476,15 @@ export default function OrganicCanvas() {
           </div>
         )}
 
-        {/* Label Selector */}
         {tool === "label" && (
-          <div className="flex gap-0.5 border-r border-slate-200 pr-3 overflow-x-auto">
+          <div className="flex gap-0.5 border-r border-slate-200 pr-2.5 overflow-x-auto">
             {ATOM_LABELS.map((label) => (
               <button
                 key={label}
+                type="button"
                 onClick={() => setSelectedLabel(label)}
                 className={cn(
-                  "px-2 py-1 rounded-md text-xs font-bold transition-all duration-150",
+                  "px-2 py-1 rounded-md text-xs font-bold transition-all",
                   selectedLabel === label
                     ? "text-white shadow-sm"
                     : "bg-slate-100 text-slate-500 hover:bg-slate-200",
@@ -893,27 +1500,129 @@ export default function OrganicCanvas() {
           </div>
         )}
 
-        {/* Structure Templates */}
-        <div className="flex gap-1 border-r border-slate-200 pr-3">
+        {tool === "template" && (
+          <div className="flex flex-wrap gap-1 border-r border-slate-200 pr-2.5">
+            {(
+              [
+                { kind: "benzene", label: "Benzene" },
+                { kind: "cyclohexane", label: "C6 Ring" },
+                { kind: "cyclopentane", label: "C5 Ring" },
+                { kind: "cyclopropane", label: "C3 Ring" },
+                { kind: "chair", label: "Chair" },
+                { kind: "naphthalene", label: "Naphthalene" },
+              ] as const
+            ).map((r) => (
+              <button
+                key={r.kind}
+                type="button"
+                onClick={() =>
+                  setSelectedTemplate({ kind: "ring", value: r.kind })
+                }
+                className={cn(
+                  "px-2 py-1 rounded-md text-xs font-medium",
+                  selectedTemplate.kind === "ring" &&
+                    selectedTemplate.value === r.kind
+                    ? "bg-indigo-600 text-white"
+                    : "bg-slate-100 text-slate-600 hover:bg-slate-200",
+                )}>
+                {r.label}
+              </button>
+            ))}
+            {(
+              [
+                { kind: "OH", label: "-OH" },
+                { kind: "COOH", label: "-COOH" },
+                { kind: "CHO", label: "-CHO" },
+                { kind: "NH2", label: "-NH₂" },
+                { kind: "NO2", label: "-NO₂" },
+                { kind: "CN", label: "-CN" },
+                { kind: "OCH3", label: "-OCH₃" },
+              ] as const
+            ).map((fg) => (
+              <button
+                key={fg.kind}
+                type="button"
+                onClick={() =>
+                  setSelectedTemplate({ kind: "group", value: fg.kind })
+                }
+                className={cn(
+                  "px-2 py-1 rounded-md text-xs font-semibold",
+                  selectedTemplate.kind === "group" &&
+                    selectedTemplate.value === fg.kind
+                    ? "bg-emerald-600 text-white"
+                    : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100",
+                )}>
+                {fg.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {tool === "charge" && (
+          <div className="flex gap-1 border-r border-slate-200 pr-2.5">
+            {CHARGE_SYMBOLS.map((sym) => (
+              <button
+                key={sym}
+                type="button"
+                onClick={() => setSelectedCharge(sym)}
+                className={cn(
+                  "px-2.5 py-1 rounded-md text-xs font-extrabold",
+                  selectedCharge === sym
+                    ? "bg-amber-500 text-white"
+                    : "bg-slate-100 text-slate-600 hover:bg-slate-200",
+                )}>
+                {sym}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {tool === "arrow" && (
+          <div className="flex gap-1 border-r border-slate-200 pr-2.5">
+            {(
+              [
+                { kind: "curved_full", label: "Curved 2e⁻" },
+                { kind: "curved_half", label: "Fishhook 1e⁻" },
+                { kind: "reaction", label: "Reaction →" },
+                { kind: "equilibrium", label: "Equil ⇌" },
+                { kind: "resonance", label: "Res ↔" },
+              ] as const
+            ).map((ar) => (
+              <button
+                key={ar.kind}
+                type="button"
+                onClick={() => setSelectedArrowKind(ar.kind)}
+                className={cn(
+                  "px-2 py-1 rounded-md text-xs font-medium",
+                  selectedArrowKind === ar.kind
+                    ? "bg-purple-600 text-white"
+                    : "bg-slate-100 text-slate-600 hover:bg-slate-200",
+                )}>
+                {ar.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Quick Benzene button for immediate 1-click access */}
+        {tool !== "template" && (
           <button
+            type="button"
             onClick={() => {
-              setTool("benzene");
+              setSelectedTemplate({ kind: "ring", value: "benzene" });
+              setTool("template");
               setCurrentStart(null);
             }}
-            className={cn(
-              "px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1 transition-all duration-150 border-2",
-              tool === "benzene"
-                ? "bg-indigo-50 border-indigo-300 text-indigo-600 shadow-sm"
-                : "bg-transparent border-transparent text-indigo-600 hover:bg-indigo-50",
-            )}
-            title="Benzene Tool">
-            <Hexagon className="w-3.5 h-3.5" /> Benzene
+            className="px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1 border border-indigo-200 text-indigo-600 hover:bg-indigo-50"
+            title="Stamp Rings & Functional Groups">
+            <Hexagon className="w-3.5 h-3.5" /> Stamps
           </button>
-        </div>
+        )}
 
         {/* History */}
         <div className="flex gap-0.5">
           <button
+            type="button"
             onClick={undo}
             disabled={history.length === 0}
             className={cn(
@@ -926,6 +1635,7 @@ export default function OrganicCanvas() {
             <Undo className="w-4 h-4" />
           </button>
           <button
+            type="button"
             onClick={redo}
             disabled={future.length === 0}
             className={cn(
@@ -938,6 +1648,7 @@ export default function OrganicCanvas() {
             <Redo className="w-4 h-4" />
           </button>
           <button
+            type="button"
             onClick={clear}
             className="p-2 rounded-lg hover:bg-red-50 text-red-400 hover:text-red-600 transition-colors"
             title="Clear All (Delete)">
@@ -945,39 +1656,310 @@ export default function OrganicCanvas() {
           </button>
         </div>
 
-        {/* Zoom Controls */}
-        <div className="ml-auto flex items-center gap-1">
+        {/* Right Actions */}
+        <div className="ml-auto flex flex-wrap items-center gap-1.5">
           <button
+            type="button"
+            onClick={() =>
+              setVisualStyle((s) => (s === "color" ? "skeletal" : "color"))
+            }
+            className={cn(
+              "px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors",
+              visualStyle === "skeletal"
+                ? "bg-slate-900 text-white border-slate-900"
+                : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50",
+            )}
+            title="Toggle Textbook Skeletal vs. Color Badges">
+            {visualStyle === "skeletal" ? "Style: Skeletal" : "Style: Color"}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setAromaticCircle((v) => !v)}
+            className={cn(
+              "px-2 py-1.5 rounded-lg text-xs font-semibold border transition-colors",
+              aromaticCircle
+                ? "bg-indigo-600 text-white border-indigo-600"
+                : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50",
+            )}
+            title="Render Aromatic Ring Circle">
+            Aromatic ○
+          </button>
+
+          <select
+            aria-label="Canvas theme"
+            value={surfaceTheme}
+            onChange={(e) =>
+              setSurfaceTheme(
+                e.target.value as "dots" | "grid" | "clean" | "blueprint",
+              )
+            }
+            className="px-2 py-1.5 rounded-lg text-xs font-medium bg-white border border-slate-200 text-slate-700">
+            <option value="dots">Dots</option>
+            <option value="grid">Graph Grid</option>
+            <option value="clean">Clean White</option>
+            <option value="blueprint">Blueprint</option>
+          </select>
+
+          <button
+            type="button"
+            onClick={() => {
+              setChallengeOpen((v) => !v);
+              setChallengeResult(null);
+            }}
+            className={cn(
+              "flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors",
+              challengeOpen
+                ? "bg-amber-500 text-white border-amber-500"
+                : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50",
+            )}>
+            <Target className="w-3.5 h-3.5" /> Practice
+          </button>
+
+          <button
+            type="button"
             onClick={zoomIn}
-            className="p-1.5 rounded-md hover:bg-slate-100 text-slate-500 transition-colors"
+            className="p-1.5 rounded-md hover:bg-slate-100 text-slate-500"
             title="Zoom In">
             <ZoomIn className="w-4 h-4" />
           </button>
-          <span className="text-xs font-mono text-slate-400 w-10 text-center tabular-nums">
+          <span className="text-xs font-mono text-slate-400 w-9 text-center tabular-nums">
             {zoomPercent}%
           </span>
           <button
+            type="button"
             onClick={zoomOut}
-            className="p-1.5 rounded-md hover:bg-slate-100 text-slate-500 transition-colors"
+            className="p-1.5 rounded-md hover:bg-slate-100 text-slate-500"
             title="Zoom Out">
             <ZoomOut className="w-4 h-4" />
           </button>
           <button
+            type="button"
             onClick={resetView}
-            className="p-1.5 rounded-md hover:bg-slate-100 text-slate-500 transition-colors"
+            className="p-1.5 rounded-md hover:bg-slate-100 text-slate-500"
             title="Reset View">
             <RotateCcw className="w-4 h-4" />
           </button>
-          <div className="w-px h-5 bg-slate-200 mx-1" />
+
+          <div className="w-px h-5 bg-slate-200 mx-0.5" />
+
           <button
+            type="button"
+            onClick={handleOpenIn3DModal}
+            disabled={!hasAnyContent}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:opacity-50 text-xs font-medium shadow-sm transition-colors">
+            <Box className="w-3.5 h-3.5" /> View in 3D
+          </button>
+
+          <button
+            type="button"
+            onClick={handleAnalyzeWithAi}
+            disabled={
+              (state.bonds.length === 0 && state.atomLabels.length === 0) ||
+              aiAnalyzing
+            }
+            className="flex items-center gap-1.5 px-2.5 py-1.5 bg-violet-600 text-white rounded-lg hover:bg-violet-700 disabled:opacity-50 text-xs font-medium shadow-sm transition-colors">
+            {aiAnalyzing ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Sparkles className="w-3.5 h-3.5" />
+            )}
+            {aiAnalyzing ? "Analyzing..." : "Analyze with AI"}
+          </button>
+
+          <button
+            type="button"
             onClick={exportSvg}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-xs font-medium shadow-sm transition-colors">
-            <Save className="w-3.5 h-3.5" /> Export SVG
+            className="flex items-center gap-1 px-2.5 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-xs font-medium shadow-sm transition-colors">
+            <Save className="w-3.5 h-3.5" /> SVG
+          </button>
+
+          <button
+            type="button"
+            onClick={exportPng}
+            className="flex items-center gap-1 px-2.5 py-1.5 bg-slate-700 text-white rounded-lg hover:bg-slate-800 text-xs font-medium shadow-sm transition-colors">
+            <ImageIcon className="w-3.5 h-3.5" /> PNG
           </button>
         </div>
       </div>
 
-      {/* ═══ Canvas Area ═══ */}
+      {/* Live Chemistry Telemetry Status Bar */}
+      <div className="bg-slate-100 border-b border-slate-200 px-4 py-1.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div className="flex flex-wrap items-center gap-4">
+          <span>
+            <strong className="text-slate-500">Formula:</strong>{" "}
+            <span className="font-mono font-bold text-slate-900">
+              {graphAnalysis.formulaDisplay}
+            </span>
+          </span>
+          <span>
+            <strong className="text-slate-500">Molar Mass:</strong>{" "}
+            <span className="font-mono font-semibold text-slate-800">
+              {graphAnalysis.molarMass.toFixed(2)} g/mol
+            </span>
+          </span>
+          <span>
+            <strong className="text-slate-500">IHD:</strong>{" "}
+            <span className="font-mono font-semibold text-slate-800">
+              {graphAnalysis.ihd}
+            </span>
+          </span>
+          <span>
+            <strong className="text-slate-500">Rings:</strong>{" "}
+            <span className="font-mono font-semibold text-slate-800">
+              {graphAnalysis.ringCount}
+            </span>
+          </span>
+          {graphAnalysis.smiles && (
+            <div className="flex items-center gap-1.5">
+              <strong className="text-slate-500">SMILES:</strong>
+              <code className="px-1.5 py-0.5 rounded bg-white border border-slate-200 font-mono text-[11px] text-indigo-700">
+                {graphAnalysis.smiles}
+              </code>
+              <button
+                type="button"
+                onClick={handleCopySmiles}
+                title="Copy SMILES"
+                className="p-1 rounded hover:bg-slate-200 text-slate-500">
+                {copiedSmiles ? (
+                  <Check className="w-3 h-3 text-emerald-600" />
+                ) : (
+                  <Copy className="w-3 h-3" />
+                )}
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div>
+          {graphAnalysis.valenceErrors.length === 0 ? (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold">
+              <Check className="w-3 h-3" /> Valence OK
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-100 text-red-800 font-semibold">
+              <AlertTriangle className="w-3 h-3" />
+              {graphAnalysis.valenceErrors[0].message}
+              {graphAnalysis.valenceErrors.length > 1
+                ? ` (+${graphAnalysis.valenceErrors.length - 1} more)`
+                : ""}
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Draw-the-Molecule Practice Banner */}
+      {challengeOpen && (
+        <div className="bg-amber-50 border-b border-amber-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="space-y-0.5">
+            <p className="font-bold text-amber-900">
+              Practice Target ({challengeIdx + 1}/{ORGANIC_CHALLENGES.length}): Draw{" "}
+              <span className="underline">{activeChallenge.name}</span>
+            </p>
+            <p className="text-amber-800">{activeChallenge.hint}</p>
+            {challengeResult && (
+              <p
+                className={cn(
+                  "font-semibold pt-0.5",
+                  challengeResult.passed ? "text-emerald-700" : "text-red-700",
+                )}>
+                {challengeResult.feedback}
+              </p>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleCheckChallenge}
+              className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-bold">
+              Check Drawing
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setChallengeIdx((i) => (i + 1) % ORGANIC_CHALLENGES.length);
+                setChallengeResult(null);
+              }}
+              className="px-2.5 py-1.5 rounded-lg bg-white border border-amber-300 text-amber-900 font-semibold hover:bg-amber-100 flex items-center gap-1">
+              Next <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* AI Structure Analysis Drawer */}
+      {(aiAnalysis || aiError) && (
+        <div className="bg-violet-50 border-b border-violet-200 px-4 py-3 text-sm">
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-1.5 flex-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wide text-violet-700">
+                  <Sparkles className="w-3.5 h-3.5" /> AI Structure Analysis
+                </span>
+                {aiAnalysis?.molecular_formula && (
+                  <span className="px-2 py-0.5 rounded bg-white border border-violet-200 font-mono text-xs font-bold text-slate-800">
+                    {aiAnalysis.molecular_formula}
+                  </span>
+                )}
+                {aiAnalysis?.confidence && (
+                  <span className="px-2 py-0.5 rounded-full bg-violet-100 text-violet-800 text-[11px] font-semibold capitalize">
+                    {aiAnalysis.confidence} confidence
+                  </span>
+                )}
+              </div>
+              {aiError ? (
+                <p className="text-xs text-red-700">{aiError}</p>
+              ) : aiAnalysis ? (
+                <>
+                  <p className="font-bold text-slate-800">
+                    {aiAnalysis.iupac_name}
+                    {aiAnalysis.common_name &&
+                    aiAnalysis.common_name.toLowerCase() !==
+                      aiAnalysis.iupac_name.toLowerCase()
+                      ? ` (${aiAnalysis.common_name})`
+                      : ""}
+                  </p>
+                  {aiAnalysis.functional_groups &&
+                    aiAnalysis.functional_groups.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {aiAnalysis.functional_groups.map((fg) => (
+                          <span
+                            key={fg}
+                            className="px-2 py-0.5 rounded-full bg-white border border-violet-200 text-violet-800 text-xs font-medium">
+                            {fg}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  {aiAnalysis.hybridization_summary && (
+                    <p className="text-xs text-slate-600">
+                      <span className="font-semibold">Hybridization:</span>{" "}
+                      {aiAnalysis.hybridization_summary}
+                    </p>
+                  )}
+                  {aiAnalysis.explanation && (
+                    <p className="text-xs text-slate-700 leading-relaxed">
+                      {aiAnalysis.explanation}
+                    </p>
+                  )}
+                </>
+              ) : null}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setAiAnalysis(null);
+                setAiError(null);
+              }}
+              aria-label="Close AI analysis"
+              className="p-1 text-slate-400 hover:text-slate-600 rounded">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Canvas Area */}
       <div
         ref={containerRef}
         className={cn(
@@ -986,11 +1968,18 @@ export default function OrganicCanvas() {
             ? "cursor-grabbing"
             : tool === "eraser"
               ? "cursor-pointer"
-              : tool === "label"
+              : tool === "label" || tool === "charge"
                 ? "cursor-cell"
                 : "cursor-crosshair",
         )}
-        style={{ background: "#f8fafc", touchAction: "none" }}>
+        style={{
+          background: isDarkSurface
+            ? "#0f172a"
+            : surfaceTheme === "clean"
+              ? "#ffffff"
+              : "#f8fafc",
+          touchAction: "none",
+        }}>
         <svg
           ref={svgRef}
           className="w-full h-full block"
@@ -1000,7 +1989,6 @@ export default function OrganicCanvas() {
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerCancel}
           onContextMenu={handleRightClick}>
-          {/* Dot Grid Pattern */}
           <defs>
             <pattern
               id="dotGrid"
@@ -1013,23 +2001,80 @@ export default function OrganicCanvas() {
                 cx="10"
                 cy="10"
                 r="0.8"
-                fill="#cbd5e1"
-                fillOpacity="0.5"
+                fill={isDarkSurface ? "#38bdf8" : "#cbd5e1"}
+                fillOpacity={isDarkSurface ? "0.25" : "0.55"}
               />
             </pattern>
+            <pattern
+              id="lineGrid"
+              x="0"
+              y="0"
+              width="25"
+              height="25"
+              patternUnits="userSpaceOnUse">
+              <path
+                d="M 25 0 L 0 0 0 25"
+                fill="none"
+                stroke={isDarkSurface ? "#1e3a8a" : "#e2e8f0"}
+                strokeWidth="0.8"
+              />
+            </pattern>
+            <marker
+              id="arrowHeadDark"
+              markerWidth="8"
+              markerHeight="8"
+              refX="6"
+              refY="3"
+              orient="auto">
+              <path d="M0,0 L0,6 L7,3 z" fill="#0f172a" />
+            </marker>
+            <marker
+              id="arrowHeadViolet"
+              markerWidth="8"
+              markerHeight="8"
+              refX="6"
+              refY="3"
+              orient="auto">
+              <path d="M0,0 L0,6 L7,3 z" fill="#7c3aed" />
+            </marker>
           </defs>
-          <rect
-            x={viewBox.x - 2000}
-            y={viewBox.y - 2000}
-            width={max(viewBox.width + 4000, 10000)}
-            height={max(viewBox.height + 4000, 10000)}
-            fill="url(#dotGrid)"
-          />
+          {surfaceTheme !== "clean" && (
+            <rect
+              x={viewBox.x - 2000}
+              y={viewBox.y - 2000}
+              width={Math.max(viewBox.width + 4000, 10000)}
+              height={Math.max(viewBox.height + 4000, 10000)}
+              fill={
+                surfaceTheme === "grid" || surfaceTheme === "blueprint"
+                  ? "url(#lineGrid)"
+                  : "url(#dotGrid)"
+              }
+            />
+          )}
 
           {/* Bonds */}
           {state.bonds.map((bond, idx) => renderBond(bond, idx, idx))}
 
-          {/* Preview Bond */}
+          {/* Aromatic Ring Circles */}
+          {aromaticCircle &&
+            aromaticInfo.circles.map((c, idx) => (
+              <circle
+                key={`arom-ring-${idx}`}
+                cx={c.cx}
+                cy={c.cy}
+                r={c.r}
+                fill="none"
+                stroke={defaultBondStroke}
+                strokeWidth="2"
+              />
+            ))}
+
+          {/* Mechanism & Reaction Arrows */}
+          {state.arrows.map((ar, idx) =>
+            renderMechanismArrow(ar, `arrow-${idx}`, idx),
+          )}
+
+          {/* Bond Preview + Angle Protractor */}
           {tool === "bond" && currentStart && snappedPos && (
             <g data-preview>
               {renderBond(
@@ -1038,46 +2083,81 @@ export default function OrganicCanvas() {
                 -1,
                 true,
               )}
+              {protractorInfo && (
+                <>
+                  <circle
+                    cx={protractorInfo.cx}
+                    cy={protractorInfo.cy}
+                    r="24"
+                    fill="none"
+                    stroke="#3b82f6"
+                    strokeOpacity="0.35"
+                    strokeDasharray="3,3"
+                  />
+                  <text
+                    x={protractorInfo.labelX}
+                    y={protractorInfo.labelY}
+                    textAnchor="middle"
+                    fill="#2563eb"
+                    className="text-[11px] font-mono font-bold">
+                    {protractorInfo.deg}°
+                  </text>
+                </>
+              )}
             </g>
           )}
 
-          {/* Benzene Preview */}
-          {tool === "benzene" && (
+          {/* Zig-Zag Chain Preview */}
+          {tool === "chain" && chainPreview && (
             <g data-preview>
-              {(() => {
-                let centerPos = mousePos;
-                const radius = 50;
-                if (nearestVertex) {
-                  centerPos = {
-                    x: nearestVertex.x,
-                    y: nearestVertex.y + radius,
-                  };
-                }
-                const vertices = Array.from({ length: 6 }).map((_, i) => {
-                  const angle = (i / 6) * Math.PI * 2 - Math.PI / 2;
-                  return {
-                    x: centerPos.x + Math.cos(angle) * radius,
-                    y: centerPos.y + Math.sin(angle) * radius,
-                  };
-                });
-                return vertices.map((pt, i) =>
-                  renderBond(
-                    {
-                      start: pt,
-                      end: vertices[(i + 1) % 6],
-                      type: i % 2 === 0 ? "double" : "single",
-                    },
-                    `benzene-preview-${i}`,
-                    -1,
-                    true,
-                  ),
-                );
-              })()}
+              {chainPreview.bonds.map((b, i) =>
+                renderBond(b, `chain-prev-${i}`, -1, true),
+              )}
+              <text
+                x={mousePos.x + 12}
+                y={mousePos.y - 10}
+                fill="#0284c7"
+                className="text-xs font-bold font-mono">
+                C{chainPreview.carbonCount}
+              </text>
+            </g>
+          )}
+
+          {/* Arrow Preview */}
+          {tool === "arrow" && currentStart && (
+            <g data-preview>
+              {renderMechanismArrow(
+                { start: currentStart, end: mousePos, kind: selectedArrowKind },
+                "arrow-preview",
+                -1,
+                true,
+              )}
+            </g>
+          )}
+
+          {/* Ring & Functional Group Preview */}
+          {tool === "template" && (
+            <g data-preview>
+              {selectedTemplate.kind === "ring"
+                ? generateRingBonds(
+                    selectedTemplate.value,
+                    mousePos,
+                    BOND_LENGTH,
+                    nearestVertex,
+                  ).map((b, i) => renderBond(b, `tpl-prev-${i}`, -1, true))
+                : generateFunctionalGroupStamp(
+                    selectedTemplate.value,
+                    nearestVertex ?? mousePos,
+                    -Math.PI / 6,
+                    BOND_LENGTH,
+                  ).bonds.map((b, i) =>
+                    renderBond(b, `fg-prev-${i}`, -1, true),
+                  )}
             </g>
           )}
 
           {/* Nearest Vertex Indicator */}
-          {nearestVertex && !currentStart && tool === "bond" && (
+          {nearestVertex && !currentStart && (
             <circle
               data-preview
               cx={nearestVertex.x}
@@ -1090,19 +2170,58 @@ export default function OrganicCanvas() {
             />
           )}
 
+          {/* Live Over-Valence Warning Rings */}
+          {graphAnalysis.valenceErrors.map((err) => (
+            <g key={`val-err-${err.vertexId}`} data-preview>
+              <circle
+                cx={err.x}
+                cy={err.y}
+                r="16"
+                fill="none"
+                stroke="#dc2626"
+                strokeWidth="2"
+                strokeDasharray="4,3"
+              />
+              <text
+                x={err.x + 14}
+                y={err.y - 12}
+                fill="#dc2626"
+                className="text-[11px] font-extrabold">
+                !
+              </text>
+            </g>
+          ))}
+
           {/* Atom Labels */}
           {state.atomLabels.map((atom, idx) => {
             const color = ATOM_COLORS[atom.label] ?? "#374151";
             const bgColor = ATOM_BG_COLORS[atom.label] ?? "#f3f4f6";
             const isHovered = tool === "eraser" && hoveredLabelIdx === idx;
+            const displayText =
+              visualStyle === "skeletal"
+                ? formatSkeletalLabel(atom.position, atom.label, state.bonds)
+                : atom.label;
+            const haloFill = isHovered
+              ? "#fee2e2"
+              : visualStyle === "skeletal"
+                ? isDarkSurface
+                  ? "#0f172a"
+                  : "#ffffff"
+                : bgColor;
             return (
               <g key={`label-${idx}`}>
                 <circle
                   cx={atom.position.x}
                   cy={atom.position.y}
-                  r="13"
-                  fill={isHovered ? "#fee2e2" : bgColor}
-                  stroke={isHovered ? "#ef4444" : color}
+                  r={visualStyle === "skeletal" ? "11" : "13"}
+                  fill={haloFill}
+                  stroke={
+                    isHovered
+                      ? "#ef4444"
+                      : visualStyle === "skeletal"
+                        ? "none"
+                        : color
+                  }
                   strokeWidth="1.5"
                   strokeOpacity={isHovered ? 0.8 : 0.4}
                 />
@@ -1110,19 +2229,54 @@ export default function OrganicCanvas() {
                   x={atom.position.x}
                   y={atom.position.y + 4.5}
                   textAnchor="middle"
-                  fill={color}
-                  className="text-xs font-bold font-sans select-none pointer-events-none">
-                  {atom.label}
+                  fill={
+                    visualStyle === "skeletal" && isDarkSurface
+                      ? "#f8fafc"
+                      : color
+                  }
+                  className={cn(
+                    "font-bold font-sans select-none pointer-events-none",
+                    visualStyle === "skeletal" ? "text-sm" : "text-xs",
+                  )}>
+                  {displayText}
+                </text>
+              </g>
+            );
+          })}
+
+          {/* Formal Charges & Lone Pairs */}
+          {state.charges.map((ch, idx) => {
+            const isHovered = tool === "eraser" && hoveredChargeIdx === idx;
+            return (
+              <g key={`charge-${idx}`}>
+                <circle
+                  cx={ch.position.x + 12}
+                  cy={ch.position.y - 12}
+                  r="9"
+                  fill={isHovered ? "#fee2e2" : "#fef3c7"}
+                  stroke={isHovered ? "#ef4444" : "#d97706"}
+                  strokeWidth="1.2"
+                />
+                <text
+                  x={ch.position.x + 12}
+                  y={ch.position.y - 8}
+                  textAnchor="middle"
+                  fill="#92400e"
+                  className="text-xs font-black select-none pointer-events-none">
+                  {ch.symbol}
                 </text>
               </g>
             );
           })}
         </svg>
       </div>
+
+      {/* Phase 4 Canvas -> 3D Bridge Modal */}
+      <MoleculePreviewModal
+        molecule={preview3DMolecule}
+        onClose={() => setPreview3DMolecule(null)}
+        onOpenFullStudio={handleSendToFull3DStudio}
+      />
     </div>
   );
-}
-
-function max(a: number, b: number) {
-  return Math.max(a, b);
 }

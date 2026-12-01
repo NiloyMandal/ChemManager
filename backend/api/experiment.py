@@ -7,6 +7,9 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from extensions import db
 from models import Experiment, ExperimentAttempt, Chemical, Reaction, Performance
+from services.genai_service import explain_lab_reaction, generate_lab_reaction
+from services.guardrails import check_text_safety
+from api._ai_helpers import run_ai_with_abort
 from schemas.experiment_schema import (
     CreateExperimentSchema,
     StartExperimentSchema,
@@ -664,6 +667,103 @@ class DeleteReactionAPI(Resource):
         db.session.commit()
 
         return {"message": "Reaction deleted"}, 200
+
+
+# =====================================================
+# AI Virtual Lab Reaction Tutor & Reaction Generator
+# =====================================================
+
+ai_explain_model = simulation_ns.model("AILabExplain", {
+    "reactants": fields.List(fields.String, required=True, description="Reactant names or formulas"),
+    "equation": fields.String(description="Observed equation if any"),
+    "description": fields.String(description="Observed lab description if any"),
+    "ph": fields.Float,
+    "temperature": fields.Float,
+    "safety_warning": fields.String,
+})
+
+ai_generate_reaction_model = simulation_ns.model("AILabGenerateReaction", {
+    "reactant_slugs": fields.List(fields.String, required=True, description="At least 2 reactant slugs"),
+})
+
+
+@simulation_ns.route("/ai-explain")
+class AILabExplainAPI(Resource):
+
+    @simulation_ns.doc(security="Bearer")
+    @simulation_ns.expect(ai_explain_model)
+    @simulation_ns.response(400, "Invalid reactants")
+    @simulation_ns.response(403, "Unauthorized")
+    @jwt_required()
+    def post(self):
+        """Explain or predict the chemical reaction for beaker contents."""
+        if get_jwt().get("role") not in ("student", "teacher"):
+            simulation_ns.abort(403, "Unauthorized")
+
+        payload = request.get_json(silent=True) or {}
+        reactants = payload.get("reactants")
+        if not isinstance(reactants, list) or not (1 <= len(reactants) <= 8):
+            simulation_ns.abort(400, "Provide between 1 and 8 reactants")
+
+        cleaned_reactants = [str(r).strip() for r in reactants if str(r).strip()]
+        if not cleaned_reactants:
+            simulation_ns.abort(400, "Provide valid reactant names")
+
+        context = {
+            "reactants": cleaned_reactants,
+            "equation": str(payload.get("equation") or "").strip(),
+            "description": str(payload.get("description") or "").strip(),
+            "ph": payload.get("ph"),
+            "temperature": payload.get("temperature"),
+            "safety_warning": str(payload.get("safety_warning") or "").strip(),
+        }
+
+        def _generate():
+            check_text_safety(" ".join(cleaned_reactants + [context["equation"], context["description"]]))
+            return explain_lab_reaction(context)
+
+        return run_ai_with_abort(simulation_ns, _generate), 200
+
+
+@simulation_ns.route("/reactions/ai-generate")
+class AIGenerateReactionAPI(Resource):
+
+    @simulation_ns.doc(security="Bearer")
+    @simulation_ns.expect(ai_generate_reaction_model)
+    @simulation_ns.response(400, "Invalid reactants")
+    @simulation_ns.response(403, "Only teacher allowed")
+    @jwt_required()
+    def post(self):
+        """Teacher: generate reaction metadata from selected chemical slugs."""
+        if get_jwt().get("role") != "teacher":
+            simulation_ns.abort(403, "Only teacher allowed")
+
+        payload = request.get_json(silent=True) or {}
+        raw_slugs = payload.get("reactant_slugs")
+        if not isinstance(raw_slugs, list) or len(raw_slugs) < 2 or len(raw_slugs) > 6:
+            simulation_ns.abort(400, "Select between 2 and 6 reactant slugs")
+
+        slugs = [str(s).strip().lower() for s in raw_slugs if str(s).strip()]
+        if len(slugs) < 2:
+            simulation_ns.abort(400, "Select at least 2 valid reactant slugs")
+
+        chemicals = Chemical.query.filter(Chemical.slug.in_(slugs)).all()
+        chem_by_slug = {c.slug: c for c in chemicals}
+        reactant_details = [
+            {
+                "slug": s,
+                "name": chem_by_slug[s].name if s in chem_by_slug else s,
+                "formula": chem_by_slug[s].formula if s in chem_by_slug else "",
+                "type": chem_by_slug[s].chemical_type if s in chem_by_slug else "",
+            }
+            for s in slugs
+        ]
+
+        def _generate():
+            check_text_safety(" ".join(slugs))
+            return generate_lab_reaction({"reactants": reactant_details})
+
+        return run_ai_with_abort(simulation_ns, _generate), 200
 
 
 

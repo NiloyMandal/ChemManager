@@ -7,6 +7,9 @@ from marshmallow import ValidationError as MarshmallowValidationError
 from extensions import db
 from models import Doubt
 from celery_app.celery_tasks import send_doubt_reply_email
+from services.genai_service import generate_doubt_draft_reply, generate_doubt_hint
+from services.guardrails import check_text_safety
+from api._ai_helpers import run_ai_with_abort
 from schemas.doubt_schema import (
     DoubtCreateSchema,
     DoubtReplySchema,
@@ -202,4 +205,62 @@ class ViewMyDoubtsAPI(Resource):
         return {
             "my_doubts": doubts
         }, 200
+
+
+# =====================================================
+#   AI Doubt Hint & Teacher Draft Reply
+# =====================================================
+
+@doubt_ns.route("/<int:doubt_id>/ai-hint")
+class AIDoubtHintAPI(Resource):
+
+    @doubt_ns.doc(security="Bearer")
+    @doubt_ns.response(403, "Forbidden")
+    @doubt_ns.response(404, "Doubt not found")
+    @jwt_required()
+    def post(self, doubt_id):
+        """Generate a preliminary AI hint for a doubt without changing its status."""
+        role = get_jwt().get("role")
+        user_id = int(get_jwt_identity())
+
+        if role not in ("student", "teacher"):
+            doubt_ns.abort(403, "Forbidden")
+
+        doubt = db.session.get(Doubt, doubt_id)
+        if not doubt:
+            doubt_ns.abort(404, "Doubt not found")
+
+        if role == "student" and doubt.student_id != user_id:
+            doubt_ns.abort(403, "You can only request AI hints for your own doubts")
+
+        def _generate():
+            check_text_safety(doubt.question_text)
+            return generate_doubt_hint(doubt.question_text)
+
+        return run_ai_with_abort(doubt_ns, _generate), 200
+
+
+@doubt_ns.route("/<int:doubt_id>/ai-draft")
+class AIDoubtDraftAPI(Resource):
+
+    @doubt_ns.doc(security="Bearer")
+    @doubt_ns.response(403, "Only tutor allowed")
+    @doubt_ns.response(404, "Doubt not found")
+    @jwt_required()
+    def post(self, doubt_id):
+        """Teacher: generate an editable AI draft reply for a student's doubt."""
+        if get_jwt().get("role") != "teacher":
+            doubt_ns.abort(403, "Only tutor allowed")
+
+        doubt = db.session.get(Doubt, doubt_id)
+        if not doubt:
+            doubt_ns.abort(404, "Doubt not found")
+
+        student_name = doubt.student.name if doubt.student else "Student"
+
+        def _generate():
+            check_text_safety(doubt.question_text)
+            return generate_doubt_draft_reply(doubt.question_text, student_name)
+
+        return run_ai_with_abort(doubt_ns, _generate), 200
 

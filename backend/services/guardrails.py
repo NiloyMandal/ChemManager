@@ -169,6 +169,29 @@ _HARMFUL_TOKENS: set[str] = {
 # ---------------------------------------------------------------------------
 
 
+def check_text_safety(text: str) -> None:
+    """Raise GuardrailError(400) if *text* contains harmful or offensive content."""
+    combined = (text or "").lower()
+
+    for phrase in _HARMFUL_PHRASES:
+        if phrase in combined:
+            logger.warning("Content safety guardrail triggered: phrase match")
+            raise GuardrailError(
+                "Input contains inappropriate content. "
+                "Please use appropriate academic language.",
+                status_code=400,
+            )
+
+    for token in _HARMFUL_TOKENS:
+        if token in combined:
+            logger.warning("Content safety guardrail triggered: token match")
+            raise GuardrailError(
+                "Input contains inappropriate content. "
+                "Please use appropriate academic language.",
+                status_code=400,
+            )
+
+
 def check_content_safety(data: dict[str, Any]) -> None:
     """Raise GuardrailError(400) if inputs contain harmful/offensive content.
 

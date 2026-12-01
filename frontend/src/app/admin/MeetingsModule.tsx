@@ -13,6 +13,7 @@ import {
   MessageSquare,
   Filter,
   CalendarClock,
+  Sparkles,
 } from "lucide-react";
 import { Modal } from "@/components/admin/Modals";
 import { userPickedDatetimeToIST } from "@/lib/dateUtils";
@@ -69,6 +70,30 @@ export function MeetingsModule({
   // Notes
   const [notesId, setNotesId] = useState<number | null>(null);
   const [notesText, setNotesText] = useState("");
+  const [draftingNotes, setDraftingNotes] = useState(false);
+
+  const handleDraftNotesWithAi = async () => {
+    if (!notesId) return;
+    setDraftingNotes(true);
+    try {
+      const res = await fetch(`/api/backend/meetings/${notesId}/ai-draft-notes`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bullets: notesText }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.message ?? "Failed to draft notes");
+      const actions = Array.isArray(data.action_items) && data.action_items.length > 0
+        ? `\n\nAction Items:\n- ${data.action_items.join("\n- ")}`
+        : "";
+      setNotesText(`${data.notes || ""}${actions}`.trim());
+      showToast("✨ PTM notes drafted with AI");
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to draft PTM notes");
+    } finally {
+      setDraftingNotes(false);
+    }
+  };
 
   // Participant options for the dropdown
   const [participantOptions, setParticipantOptions] = useState<
@@ -761,9 +786,19 @@ export function MeetingsModule({
         title="Meeting Notes">
         <form onSubmit={handleSaveNotes} className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
-              Notes / Summary
-            </label>
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <label className="block text-sm font-medium text-slate-700">
+                Notes / Summary
+              </label>
+              <button
+                type="button"
+                onClick={handleDraftNotesWithAi}
+                disabled={draftingNotes || saving}
+                className="px-2.5 py-1 bg-violet-50 text-violet-700 border border-violet-200 rounded-lg text-xs font-bold hover:bg-violet-100 disabled:opacity-60 flex items-center gap-1">
+                {draftingNotes ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3" />}
+                {draftingNotes ? "Drafting..." : "Draft PTM Notes with AI"}
+              </button>
+            </div>
             <textarea
               rows={5}
               value={notesText}

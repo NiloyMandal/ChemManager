@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import dynamic from "next/dynamic";
-import { Plus, Trash2, FlaskConical, Atom, Loader2, Beaker, Pencil } from "lucide-react";
+import { Plus, Trash2, FlaskConical, Atom, Loader2, Beaker, Pencil, Sparkles } from "lucide-react";
 
 const ChemistryLab = dynamic(() => import("@/components/ChemistryLab"), {
   ssr: false,
@@ -114,6 +114,45 @@ export function LabModule({ showToast }: { showToast: (m: string) => void }) {
   const [showRxnForm, setShowRxnForm] = useState(false);
   const [rxnForm, setRxnForm] = useState({ ...emptyReaction });
   const [editingReactionId, setEditingReactionId] = useState<number | null>(null);
+  const [aiGeneratingRxn, setAiGeneratingRxn] = useState(false);
+
+  const generateReactionWithAi = async () => {
+    if (rxnForm.reactant_slugs.length < 2) {
+      showToast("Select at least 2 reactants first");
+      return;
+    }
+    setAiGeneratingRxn(true);
+    try {
+      const res = await fetch("/api/backend/simulation/reactions/ai-generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reactant_slugs: rxnForm.reactant_slugs }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data.message || "Failed to generate reaction with AI");
+        return;
+      }
+      setRxnForm((prev) => ({
+        ...prev,
+        equation: String(data.equation ?? prev.equation),
+        description: String(data.description ?? prev.description),
+        result_color: String(data.result_color ?? prev.result_color),
+        result_hex: String(data.result_hex ?? prev.result_hex),
+        bubbles: Boolean(data.bubbles ?? prev.bubbles),
+        precipitate: String(data.precipitate ?? ""),
+        heat: Number(data.heat ?? 0),
+        ph_change: Number(data.ph_change ?? 7),
+        consumes_solids: Boolean(data.consumes_solids ?? false),
+        safety_warning: String(data.safety_warning ?? ""),
+      }));
+      showToast("✨ AI populated reaction properties — review before saving!");
+    } catch {
+      showToast("Error generating reaction with AI");
+    } finally {
+      setAiGeneratingRxn(false);
+    }
+  };
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -812,7 +851,15 @@ export function LabModule({ showToast }: { showToast: (m: string) => void }) {
                   />
                 </div>
               </div>
-              <div className="flex gap-2">
+              <div className="flex gap-2 flex-wrap">
+                <button
+                  type="button"
+                  onClick={generateReactionWithAi}
+                  disabled={rxnForm.reactant_slugs.length < 2 || aiGeneratingRxn}
+                  className="px-4 py-2 bg-violet-50 text-violet-700 border border-violet-200 rounded-lg text-sm font-medium hover:bg-violet-100 disabled:opacity-50 flex items-center gap-1.5">
+                  {aiGeneratingRxn ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+                  {aiGeneratingRxn ? "Generating..." : "Generate with AI"}
+                </button>
                 <button onClick={saveReaction} className="px-4 py-2 bg-green-600 text-white rounded-lg text-sm font-medium hover:bg-green-700">
                   {editingReactionId !== null ? "Update Reaction" : "Save Reaction"}
                 </button>

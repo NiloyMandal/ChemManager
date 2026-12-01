@@ -22,7 +22,10 @@ import {
   CheckCheck,
   Check,
   CreditCard,
+  Search,
 } from "lucide-react";
+import CommandPalette from "@/components/CommandPalette";
+import { ThemeToggleButton } from "@/components/providers/ThemeProvider";
 
 const READ_IDS_KEY = "chemmastery_read_announcements";
 import { motion, AnimatePresence } from "framer-motion";
@@ -87,6 +90,11 @@ const LEARNING_MODULES = [
     href: "/student/study-planner",
   },
   {
+    icon: <Sparkles className="w-4 h-4" />,
+    label: "AI Tutor",
+    href: "/student/ai-tutor",
+  },
+  {
     icon: <CreditCard className="w-4 h-4" />,
     label: "Fees",
     href: "/student/fees",
@@ -100,6 +108,7 @@ export default function StudentNavbar({ userName }: { userName: string }) {
   const [learningOpen, setLearningOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [bellOpen, setBellOpen] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [readIds, setReadIds] = useState<Set<number>>(new Set());
   const bellRef = useRef<HTMLDivElement>(null);
@@ -246,7 +255,8 @@ export default function StudentNavbar({ userName }: { userName: string }) {
                     pathname.startsWith("/student/experiments") ||
                     pathname.startsWith("/student/forum") ||
                     pathname.startsWith("/student/meetings") ||
-                    pathname.startsWith("/student/study-planner")
+                    pathname.startsWith("/student/study-planner") ||
+                    pathname.startsWith("/student/ai-tutor")
                       ? "bg-indigo-500/10 text-indigo-400"
                       : "text-slate-300 hover:bg-slate-800 hover:text-white"
                   }`}>
@@ -280,8 +290,22 @@ export default function StudentNavbar({ userName }: { userName: string }) {
             </div>
           </div>
 
-          {/* Right Section (Profile & Mobile Toggle) */}
-          <div className="flex items-center gap-4">
+          {/* Right Section (Search, Theme, Profile & Mobile Toggle) */}
+          <div className="flex items-center gap-2 sm:gap-3">
+            <button
+              type="button"
+              onClick={() => setCommandOpen(true)}
+              className="hidden sm:flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-xs transition-colors"
+              title="Open Quick Search (Ctrl+K)">
+              <Search className="w-3.5 h-3.5 text-indigo-400" />
+              <span>Quick Jump</span>
+              <kbd className="px-1.5 py-0.5 rounded bg-slate-900 text-[10px] font-mono text-slate-400 border border-slate-700">
+                ⌘K
+              </kbd>
+            </button>
+
+            <ThemeToggleButton />
+
             {/* Notification Bell */}
             <div className="relative" ref={bellRef}>
               <button
@@ -484,6 +508,7 @@ export default function StudentNavbar({ userName }: { userName: string }) {
           </motion.div>
         )}
       </AnimatePresence>
+      <CommandPalette open={commandOpen} onOpenChange={setCommandOpen} />
     </nav>
   );
 }

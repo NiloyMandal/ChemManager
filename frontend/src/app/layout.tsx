@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
 import { SessionProvider } from "@/components/providers/SessionProvider";
+import { ThemeProvider } from "@/components/providers/ThemeProvider";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { auth } from "@/auth";
 
@@ -32,10 +33,12 @@ export default async function RootLayout({
     <html lang="en" suppressHydrationWarning>
       <body
         suppressHydrationWarning
-        className={`${geistSans.variable} ${geistMono.variable} antialiased bg-white min-h-screen`}>
-        <SessionProvider session={session}>
-          <ErrorBoundary>{children}</ErrorBoundary>
-        </SessionProvider>
+        className={`${geistSans.variable} ${geistMono.variable} font-sans antialiased bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 min-h-screen transition-colors`}>
+        <ThemeProvider>
+          <SessionProvider session={session}>
+            <ErrorBoundary>{children}</ErrorBoundary>
+          </SessionProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

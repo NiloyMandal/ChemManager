@@ -1,7 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertCircle, Beaker, CheckCircle2, Loader2, PlayCircle, Send, Atom, X, Flame, Droplets, AlertTriangle, ClipboardList } from "lucide-react";
+import PHMeter from "@/components/lab/PHMeter";
+import Thermometer from "@/components/lab/Thermometer";
+import { mixColors } from "@/data/reaction-database";
 
 type Experiment = {
   id: number;
@@ -75,6 +78,29 @@ export default function StudentExperimentsPage() {
 
   // Attempt history
   const [myAttempts, setMyAttempts] = useState<AttemptRecord[]>([]);
+  const [attemptLogs, setAttemptLogs] = useState<string[]>([]);
+
+  const previewColor = useMemo(() => {
+    if (mixResult?.result?.result_hex) return mixResult.result.result_hex;
+    if (selectedChemicals.length === 0) return "#e2e8f0";
+    return mixColors(selectedChemicals.map((c) => c.hex_color || "#dbeafe"));
+  }, [mixResult, selectedChemicals]);
+
+  const previewPH = useMemo(() => {
+    if (mixResult?.result?.ph_change != null) {
+      return Math.max(0, Math.min(14, mixResult.result.ph_change));
+    }
+    if (selectedChemicals.length === 0) return 7;
+    return (
+      selectedChemicals.reduce((sum, c) => sum + (c.ph_value ?? 7), 0) /
+      selectedChemicals.length
+    );
+  }, [mixResult, selectedChemicals]);
+
+  const previewTemp = useMemo(() => {
+    const delta = mixResult?.result?.heat ?? 0;
+    return Math.max(0, Math.min(100, Math.round(25 + delta)));
+  }, [mixResult]);
 
   const loadChemicals = useCallback(async () => {
     setChemLoading(true);
@@ -205,6 +231,14 @@ export default function StudentExperimentsPage() {
       }
 
       setMixResult(data as MixResultData);
+      setAttemptLogs((prev) => [
+        `Mixed: ${selectedChemicals.map((c) => c.formula).join(" + ") || chemicalIds} → ${
+          (data as MixResultData)?.result?.equation ||
+          (data as MixResultData)?.result?.description ||
+          "Mixed cleanly"
+        }`,
+        ...prev,
+      ]);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to mix chemicals");
     } finally {
@@ -237,6 +271,7 @@ export default function StudentExperimentsPage() {
       setChemicalIds("");
       setSelectedChemicals([]);
       setMixResult(null);
+      setAttemptLogs([]);
       fetchMyAttempts();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to submit attempt");
@@ -276,6 +311,64 @@ export default function StudentExperimentsPage() {
               </p>
             </div>
 
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+              <div className="lg:col-span-5 bg-slate-900 rounded-2xl p-4 text-slate-100 space-y-3 border border-slate-800">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-bold uppercase tracking-wider text-indigo-300">
+                    Visual Bench Preview
+                  </span>
+                  <span className="font-mono text-slate-400">
+                    {selectedChemicals.length * 50} mL
+                  </span>
+                </div>
+
+                <div className="flex items-end justify-center gap-4 py-2">
+                  <PHMeter phValue={previewPH} />
+                  <div className="relative w-32 h-44 border-4 border-slate-600/70 border-t-0 rounded-b-3xl bg-slate-800/40 flex items-end overflow-hidden">
+                    <div
+                      className="w-full transition-all duration-500 relative"
+                      style={{
+                        backgroundColor: previewColor,
+                        height: `${Math.min(90, selectedChemicals.length * 22)}%`,
+                      }}>
+                      {mixResult?.result?.precipitate && (
+                        <div
+                          className="absolute bottom-0 w-full h-5 opacity-80"
+                          style={{
+                            backgroundColor:
+                              mixResult.result.precipitate === "white"
+                                ? "#ffffff"
+                                : mixResult.result.precipitate,
+                          }}
+                        />
+                      )}
+                      {mixResult?.result?.bubbles && (
+                        <div className="absolute inset-x-0 bottom-2 flex justify-around opacity-80">
+                          <span className="w-2 h-2 rounded-full bg-white animate-bounce" />
+                          <span className="w-2.5 h-2.5 rounded-full bg-white animate-bounce" />
+                          <span className="w-2 h-2 rounded-full bg-white animate-bounce" />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <Thermometer temperature={previewTemp} />
+                </div>
+
+                {attemptLogs.length > 0 && (
+                  <div className="bg-slate-950/70 rounded-xl p-2.5 border border-slate-800 text-[11px] space-y-1 max-h-28 overflow-y-auto">
+                    <p className="font-bold text-slate-400 uppercase text-[10px]">
+                      Step Log
+                    </p>
+                    {attemptLogs.map((log, i) => (
+                      <p key={i} className="text-slate-300">
+                        • {log}
+                      </p>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="lg:col-span-7">
             <form onSubmit={mixChemicals} className="space-y-4">
               {/* Selected chemicals chips */}
               {selectedChemicals.length > 0 && (
@@ -356,6 +449,8 @@ export default function StudentExperimentsPage() {
                 {submitting ? "Mixing..." : `Mix ${selectedChemicals.length > 0 ? `(${selectedChemicals.length})` : "Chemicals"}`}
               </button>
             </form>
+              </div>
+            </div>
 
             {/* Rich mix result display */}
             {mixResult?.result && (

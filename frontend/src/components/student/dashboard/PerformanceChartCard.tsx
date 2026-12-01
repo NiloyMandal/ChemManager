@@ -15,6 +15,58 @@ interface PerformanceData {
   overall_average: number;
 }
 
+function RadialGauge({
+  label,
+  value,
+  strokeColor,
+}: {
+  label: string;
+  value: number;
+  strokeColor: string;
+}) {
+  const clamped = Math.max(0, Math.min(100, value));
+  const r = 24;
+  const c = 2 * Math.PI * r;
+  const offset = c - (clamped / 100) * c;
+
+  return (
+    <div className="flex flex-col items-center">
+      <div className="relative w-16 h-16 flex items-center justify-center">
+        <svg className="w-16 h-16 -rotate-90" viewBox="0 0 60 60" aria-hidden="true">
+          <circle
+            cx="30"
+            cy="30"
+            r={r}
+            fill="none"
+            stroke="currentColor"
+            className="text-slate-100 dark:text-slate-700"
+            strokeWidth="6"
+          />
+          <motion.circle
+            cx="30"
+            cy="30"
+            r={r}
+            fill="none"
+            stroke={strokeColor}
+            strokeWidth="6"
+            strokeLinecap="round"
+            strokeDasharray={c}
+            initial={{ strokeDashoffset: c }}
+            animate={{ strokeDashoffset: offset }}
+            transition={{ duration: 0.9, ease: "easeOut" }}
+          />
+        </svg>
+        <span className="absolute text-xs font-mono font-extrabold text-slate-800 dark:text-slate-100 tabular-nums">
+          {Math.round(clamped)}%
+        </span>
+      </div>
+      <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-1">
+        {label}
+      </span>
+    </div>
+  );
+}
+
 function ProgressBar({
   label,
   value,
@@ -123,6 +175,23 @@ export default function PerformanceChartCard({
         </div>
       ) : (
         <div className="flex-1 space-y-4">
+          <div className="grid grid-cols-3 gap-2 pb-3 border-b border-slate-100 dark:border-slate-700">
+            <RadialGauge
+              label="Assignments"
+              value={data.assignment_average ?? 0}
+              strokeColor="#6366f1"
+            />
+            <RadialGauge
+              label="Experiments"
+              value={data.experiment_average ?? 0}
+              strokeColor="#10b981"
+            />
+            <RadialGauge
+              label="Overall"
+              value={data.overall_average ?? 0}
+              strokeColor="#3b82f6"
+            />
+          </div>
           <ProgressBar
             label="Assignments"
             value={data.assignment_average ?? 0}

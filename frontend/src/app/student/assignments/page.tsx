@@ -17,6 +17,7 @@ import {
   Trophy,
   ArrowLeft,
   AlertCircle,
+  Sparkles,
 } from "lucide-react";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
@@ -28,16 +29,23 @@ type AssignmentSummary = {
   allow_multiple_attempts?: boolean;
   attempted?: boolean;
 };
-type Option = { id: number; option_text: string };
-type Question = { id: number; text: string; options: Option[] };
+type Option = { id: number; option_text: string; is_correct?: boolean };
+type Question = { id: number; text: string; marks?: number; options: Option[] };
 type Assignment = AssignmentSummary & {
   questions: Question[];
   has_attempted?: boolean;
   previous_score?: number;
   previous_max_score?: number;
   previous_percentage?: number;
+  isPractice?: boolean;
 };
 type AttemptResult = { correct: boolean; score: number };
+type MistakeExplanation = {
+  why_selected_is_wrong: string;
+  explanation: string;
+  concept_to_review: string;
+  hint: string;
+};
 
 const LEVELS = [1, 2, 3, 4, 5];
 const LEVEL_LABELS: Record<number, string> = {
@@ -70,6 +78,9 @@ function QuizView({
   const [totalScore, setTotalScore] = useState(0);
   const answered = useRef(0);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [mistakeAi, setMistakeAi] = useState<MistakeExplanation | null>(null);
+  const [mistakeLoading, setMistakeLoading] = useState(false);
+  const [mistakeError, setMistakeError] = useState<string | null>(null);
   const collectedAnswers = useRef<
     { question_id: number; selected_option_id: number }[]
   >([]);
@@ -79,6 +90,17 @@ function QuizView({
 
   const handleSubmit = async () => {
     if (selectedOption === null) return;
+    setMistakeAi(null);
+    setMistakeError(null);
+    if (assignment.isPractice) {
+      const chosen = question.options.find((o) => o.id === selectedOption);
+      const isCorrect = Boolean(chosen?.is_correct);
+      const pts = isCorrect ? (question.marks ?? 1) : 0;
+      setResult({ correct: isCorrect, score: pts });
+      answered.current += 1;
+      setTotalScore((s) => s + pts);
+      return;
+    }
     setSubmitting(true);
     try {
       const res = await fetch("/api/backend/assignments/attempt", {
@@ -112,8 +134,54 @@ function QuizView({
     }
   };
 
+  const handleExplainMistake = async () => {
+    if (selectedOption === null) return;
+    setMistakeLoading(true);
+    setMistakeError(null);
+    try {
+      const chosen = question.options.find((o) => o.id === selectedOption);
+      const correctOpt = question.options.find((o) => o.is_correct);
+      const bodyPayload = assignment.isPractice
+        ? {
+            question_text: question.text,
+            selected_option_text: chosen?.option_text || "",
+            correct_option_text: correctOpt?.option_text || "",
+            options: question.options.map((o) => o.option_text),
+          }
+        : {
+            question_id: question.id,
+            selected_option_id: selectedOption,
+          };
+
+      const res = await fetch("/api/backend/assignments/ai-explain-mistake", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(bodyPayload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.message ?? "Failed to explain mistake");
+      }
+      setMistakeAi(data);
+    } catch (err) {
+      setMistakeError(
+        err instanceof Error ? err.message : "Failed to explain mistake",
+      );
+    } finally {
+      setMistakeLoading(false);
+    }
+  };
+
   const handleNext = async () => {
     if (isLast) {
+      if (assignment.isPractice) {
+        const maxPts = assignment.questions.reduce(
+          (sum, q) => sum + (q.marks ?? 1),
+          0,
+        );
+        onDone(totalScore, maxPts || answered.current);
+        return;
+      }
       // Submit the full attempt to persist to DB
       try {
         const submitRes = await fetch("/api/backend/assignments/submit", {
@@ -142,6 +210,8 @@ function QuizView({
       setQIndex((i) => i + 1);
       setSelectedOption(null);
       setResult(null);
+      setMistakeAi(null);
+      setMistakeError(null);
     }
   };
 
@@ -213,17 +283,64 @@ function QuizView({
 
       {/* Feedback */}
       {result && (
-        <div
-          className={`flex items-center gap-3 p-4 rounded-2xl ${result.correct ? "bg-green-50 border border-green-200" : "bg-red-50 border border-red-200"}`}>
-          {result.correct ? (
-            <CheckCircle2 className="w-5 h-5 text-green-600 shrink-0" />
-          ) : (
-            <XCircle className="w-5 h-5 text-red-600 shrink-0" />
+        <div className="space-y-3">
+          <div
+            className={`flex items-center justify-between gap-3 flex-wrap p-4 rounded-2xl ${result.correct ? "bg-green-50 border border-green-200" : "bg-red-50 border border-red-200"}`}>
+            <div className="flex items-center gap-3">
+              {result.correct ? (
+                <CheckCircle2 className="w-5 h-5 text-green-600 shrink-0" />
+              ) : (
+                <XCircle className="w-5 h-5 text-red-600 shrink-0" />
+              )}
+              <p
+                className={`font-bold ${result.correct ? "text-green-700" : "text-red-700"}`}>
+                {result.correct ? `Correct! +${result.score} marks` : "Incorrect. Keep going!"}
+              </p>
+            </div>
+            {!result.correct && (
+              <button
+                type="button"
+                onClick={handleExplainMistake}
+                disabled={mistakeLoading}
+                className="px-3 py-1.5 bg-violet-600 text-white rounded-lg text-xs font-bold hover:bg-violet-700 disabled:opacity-60 flex items-center gap-1.5">
+                {mistakeLoading ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="w-3.5 h-3.5" />
+                )}
+                {mistakeLoading ? "Explaining..." : "Explain My Mistake (AI)"}
+              </button>
+            )}
+          </div>
+          {mistakeError && (
+            <p className="text-xs text-red-600 px-1">{mistakeError}</p>
           )}
-          <p
-            className={`font-bold ${result.correct ? "text-green-700" : "text-red-700"}`}>
-            {result.correct ? `Correct! +${result.score} marks` : "Incorrect. Keep going!"}
-          </p>
+          {mistakeAi && (
+            <div className="bg-violet-50 border border-violet-200 rounded-2xl p-4 space-y-2 text-sm text-violet-950">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="text-xs font-bold uppercase tracking-wide text-violet-700 flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5" /> Socratic AI Tutor
+                </span>
+                {mistakeAi.concept_to_review && (
+                  <span className="px-2 py-0.5 rounded-full bg-white border border-violet-200 text-xs font-semibold text-violet-800">
+                    Review: {mistakeAi.concept_to_review}
+                  </span>
+                )}
+              </div>
+              {mistakeAi.why_selected_is_wrong && (
+                <p className="text-xs text-red-800 bg-white/80 rounded-lg p-2.5 border border-violet-100">
+                  <span className="font-semibold">Why your option is wrong:</span>{" "}
+                  {mistakeAi.why_selected_is_wrong}
+                </p>
+              )}
+              <p className="text-xs leading-relaxed">{mistakeAi.explanation}</p>
+              {mistakeAi.hint && (
+                <p className="text-xs text-violet-800 font-medium">
+                  Tip: {mistakeAi.hint}
+                </p>
+              )}
+            </div>
+          )}
         </div>
       )}
 
@@ -269,6 +386,59 @@ export default function AssignmentsPage() {
     score: number;
     total: number;
   } | null>(null);
+  const [practiceTopic, setPracticeTopic] = useState("");
+  const [practiceDifficulty, setPracticeDifficulty] = useState(2);
+  const [practiceLoading, setPracticeLoading] = useState(false);
+  const [practiceError, setPracticeError] = useState<string | null>(null);
+
+  const startAdaptivePractice = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPracticeLoading(true);
+    setPracticeError(null);
+    try {
+      const res = await fetch("/api/backend/assignments/ai-practice", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          topic: practiceTopic.trim(),
+          difficulty: practiceDifficulty,
+          num_questions: 3,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.message ?? "Failed to generate practice quiz");
+      }
+      const rawQuestions = Array.isArray(data.questions) ? data.questions : [];
+      const mappedQuestions: Question[] = rawQuestions.map(
+        (q: { text: string; marks?: number; options?: Array<{ option_text: string; is_correct?: boolean }> }, qIdx: number) => ({
+          id: qIdx + 1,
+          text: q.text,
+          marks: q.marks ?? 1,
+          options: (q.options || []).map((opt, oIdx) => ({
+            id: (qIdx + 1) * 100 + oIdx + 1,
+            option_text: opt.option_text,
+            is_correct: Boolean(opt.is_correct),
+          })),
+        }),
+      );
+      setQuizDone(null);
+      setActiveAssignment({
+        id: -1,
+        title: `AI Practice: ${data.topic || "Chemistry"}`,
+        level: Number(data.difficulty || practiceDifficulty),
+        deadline: null,
+        questions: mappedQuestions,
+        isPractice: true,
+      });
+    } catch (err) {
+      setPracticeError(
+        err instanceof Error ? err.message : "Failed to generate practice quiz",
+      );
+    } finally {
+      setPracticeLoading(false);
+    }
+  };
 
   // Fetch performance summary
   const fetchPerformance = useCallback(async () => {
@@ -423,6 +593,51 @@ export default function AssignmentsPage() {
             </div>
           )}
         </div>
+
+        {/* AI Adaptive Practice */}
+        <form
+          onSubmit={startAdaptivePractice}
+          className="bg-white border border-violet-200 rounded-2xl p-5 shadow-sm space-y-3">
+          <div className="flex items-center gap-2 text-violet-700 font-bold text-sm">
+            <Sparkles className="w-4 h-4" /> AI Adaptive Practice Quiz
+          </div>
+          <p className="text-xs text-slate-500">
+            Generate an instant self-study quiz on any chemistry topic, or leave it blank to focus on your weakest area.
+          </p>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              type="text"
+              value={practiceTopic}
+              onChange={(e) => setPracticeTopic(e.target.value)}
+              placeholder="Leave blank to auto-pick your weakest topic (or type e.g. Electrochemistry)..."
+              className="flex-1 px-3 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-violet-500 focus:outline-none"
+            />
+            <select
+              value={practiceDifficulty}
+              onChange={(e) => setPracticeDifficulty(Number(e.target.value))}
+              className="px-3 py-2 border border-slate-200 rounded-xl text-sm">
+              {LEVELS.map((l) => (
+                <option key={l} value={l}>
+                  Level {l} — {LEVEL_LABELS[l]}
+                </option>
+              ))}
+            </select>
+            <button
+              type="submit"
+              disabled={practiceLoading}
+              className="px-4 py-2 bg-violet-600 text-white rounded-xl text-sm font-bold hover:bg-violet-700 disabled:opacity-60 flex items-center justify-center gap-1.5 shrink-0">
+              {practiceLoading ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Sparkles className="w-4 h-4" />
+              )}
+              {practiceLoading ? "Generating..." : "Generate Practice Quiz"}
+            </button>
+          </div>
+          {practiceError && (
+            <p className="text-xs text-red-600">{practiceError}</p>
+          )}
+        </form>
 
         {/* Level picker */}
         <div className="flex gap-2 flex-wrap">
