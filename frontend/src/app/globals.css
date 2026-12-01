@@ -143,7 +143,7 @@ body {
   }
 }
 
-/* Respect user motion preferences */
+/* Respect user motion preferences
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -154,6 +154,7 @@ body {
     scroll-behavior: auto !important;
   }
 }
+*/
 
 /* ========================================
    COMPONENT STYLES

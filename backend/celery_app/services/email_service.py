@@ -29,12 +29,12 @@ def send_email(
     attachment_filename: str | None = None,
 ):
     # Read SMTP config at call time so .env changes are picked up by workers
-    smtp_server = os.getenv("EMAIL_SMTP_SERVER", "localhost")
-    smtp_port = int(os.getenv("EMAIL_SMTP_PORT", 1025))
-    sender_email = os.getenv("EMAIL_SENDER", "admin@yourapp.com")
-    use_tls = os.getenv("EMAIL_USE_TLS", "False").lower() in ("1", "true", "yes")
-    username = os.getenv("EMAIL_USERNAME")
-    password = os.getenv("EMAIL_PASSWORD")
+    smtp_server = os.getenv("MAIL_SERVER", "localhost")
+    smtp_port = int(os.getenv("MAIL_PORT", 1025))
+    sender_email = os.getenv("MAIL_DEFAULT_SENDER", "admin@yourapp.com")
+    use_tls = os.getenv("MAIL_USE_TLS", "False").lower() in ("1", "true", "yes")
+    username = os.getenv("MAIL_USERNAME")
+    password = os.getenv("MAIL_PASSWORD")
 
     msg = MIMEMultipart()
     msg["To"] = to
