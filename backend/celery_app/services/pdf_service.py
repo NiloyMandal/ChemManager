@@ -55,7 +55,7 @@ def _render_report_pdf(context: dict) -> bytes:
 
     try:
         from weasyprint import HTML
-    except ImportError as exc:
+    except (ImportError, OSError) as exc:
         raise PDFRenderError(
             "WeasyPrint is not installed. Install backend dependencies and required system packages."
         ) from exc

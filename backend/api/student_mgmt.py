@@ -120,11 +120,15 @@ class StudentDetailAPI(Resource):
         if claims.get("role") != "teacher":
             student_mgmt_ns.abort(403, "Teacher access required")
 
-        student = db.session.query(User).options(
-            selectinload(User.coaching_class),
-            selectinload(User.role),
-            selectinload(User.parent),
-        ).get(student_id)
+        student = db.session.get(
+            User,
+            student_id,
+            options=[
+                selectinload(User.coaching_class),
+                selectinload(User.role),
+                selectinload(User.parent),
+            ],
+        )
         if not student:
             student_mgmt_ns.abort(404, "Student not found")
         if student.role.name != "student":

@@ -28,7 +28,7 @@ class TestConfig(Config):
         "poolclass": StaticPool,
         "connect_args": {"check_same_thread": False},
     }
-    JWT_SECRET_KEY = "test-jwt-secret"
+    JWT_SECRET_KEY = "test-jwt-secret-key-at-least-32-bytes-long"
     SECRET_KEY = "test-secret"
     WTF_CSRF_ENABLED = False
     SERVER_NAME = "localhost"

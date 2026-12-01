@@ -39,7 +39,7 @@ A full-stack chemistry learning platform built with **Next.js** (frontend) and *
 | Validation   | Marshmallow (backend), Zod (frontend)              |
 | Testing      | Pytest (backend), Vitest (frontend)                |
 | Queue        | **Celery + Redis** (required for background tasks) |
-| Email        | Flask-Mail + Celery (templated email system)       |
+| Email        | Python `smtplib` + Celery (templated email system) |
 | Cache/Broker | **Redis** (required for Celery, caching)           |
 
 ---
@@ -112,7 +112,8 @@ SE-Project-Jan-2026/
 │   ├── extensions.py           # Flask extensions (db, jwt)
 │   ├── create_initial_data.py  # DB seed script (roles + demo users)
 │   ├── seed_sample_data.py     # Extended sample data (optional)
-│   ├── req.txt                 # Python dependencies
+│   ├── req.txt                 # Wrapper referencing requirements.txt
+│   ├── requirements.txt        # Python dependencies
 │   └── requirements-dev.txt    # Dev/test dependencies
 ├── frontend/                   # Next.js application
 │   ├── src/
@@ -127,8 +128,7 @@ SE-Project-Jan-2026/
 │   └── vitest.config.ts
 ├── API_DOCUMENTATION.md
 ├── ENVIRONMENT_SETUP.md
-├── FILE_STRUCTURE_GUIDE.md
-└── frontend/FRONTEND_DOCUMENTATION.md
+└── FILE_STRUCTURE_GUIDE.md
 ```
 
 ---
@@ -155,7 +155,7 @@ source venv/bin/activate        # Linux / macOS
 # venv\Scripts\activate          # Windows
 
 # Install dependencies
-pip install -r req.txt
+pip install -r requirements.txt
 
 # Create .env file with required environment variables
 cat > .env << 'EOF'
@@ -239,8 +239,6 @@ Each role redirects to its own dashboard (`/student`, `/admin`, `/parent`).
 
 **Background tasks are core to the platform.** Celery handles email notifications, fee reminders, performance reports, and meeting alerts. Redis serves as the Celery message broker and result backend.
 
-**Recent Update:** Celery has been configured to use Redis (not AMQP) as the default broker. Configuration details in [CELERY_FIX_SUMMARY.md](./CELERY_FIX_SUMMARY.md).
-
 #### Install & Start Redis
 
 ```bash
@@ -315,7 +313,7 @@ celery -A celery_app beat --loglevel=info
 
 ## Email & Notifications System
 
-The platform includes a **templated email system** for automated notifications using Flask-Mail and Celery. All emails are tracked in the `email_log` database model.
+The platform includes a **templated email system** for automated notifications using Python `smtplib` and Celery. All emails are tracked in the `email_log` database model.
 
 ### Supported Notifications
 
@@ -497,12 +495,23 @@ For complete endpoint reference, error codes, and request/response schemas, see 
 
 ---
 
+## Deployment (Vercel + Render)
+
+The repository includes a Render Blueprint (`render.yaml`) and Vercel-ready Next.js configuration:
+
+1. **Backend on Render:**
+   - Connect this repository as a Blueprint using `render.yaml` (creates `chemmanager-db` PostgreSQL, `chemmanager-api` web service with `/health` check and `preDeployCommand`, and `chemmanager-worker` Celery worker+beat).
+   - Provide `CELERY_BROKER_URL` and `CELERY_RESULT_BACKEND` (e.g. Upstash Redis `rediss://...` or Render Key Value), `AIPIPE_TOKEN`, SMTP credentials (`MAIL_*`), `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and set `CORS_ORIGINS` to your Vercel URL (e.g. `https://your-app.vercel.app`).
+2. **Frontend on Vercel:**
+   - Import the repository with **Root Directory** set to `frontend`.
+   - Set environment variables: `BACKEND_URL` (your Render `chemmanager-api` URL, without trailing slash), `AUTH_SECRET`, `NEXTAUTH_SECRET` (same 32+ byte secret), `NEXTAUTH_URL` (`https://your-app.vercel.app`), and `AUTH_TRUST_HOST=true`.
+
+---
+
 ## Further Reading
 
 - [API_DOCUMENTATION.md](./API_DOCUMENTATION.md) — Complete reference for all 47+ endpoints, error handling, and role-based access control
-- [FRONTEND_DOCUMENTATION.md](./frontend/FRONTEND_DOCUMENTATION.md) — Detailed feature descriptions, component architecture, and UI workflows
 - [FILE_STRUCTURE_GUIDE.md](./FILE_STRUCTURE_GUIDE.md) — In-depth directory organization and module responsibilities
-- [CELERY_FIX_SUMMARY.md](./CELERY_FIX_SUMMARY.md) — Details on recent Celery Redis broker configuration fixes
 - [ENVIRONMENT_SETUP.md](./ENVIRONMENT_SETUP.md) — Extended setup troubleshooting and advanced configuration
 
 ---

@@ -29,10 +29,21 @@ def register_namespaces(app):
         }
     }
 
+    enable_docs = bool(
+        app.config.get("ENABLE_SWAGGER_DOCS")
+        or app.config.get("DEBUG")
+        or app.config.get("TESTING")
+    )
+    enable_debug = bool(
+        app.config.get("ENABLE_DEBUG_ENDPOINTS")
+        or app.config.get("DEBUG")
+        or app.config.get("TESTING")
+    )
+
     api = Api(
         app,
         prefix="/api",
-        doc="/api/docs",
+        doc="/api/docs" if enable_docs else False,
         title="ChemManager API",
         version="1.0",
         description="Backend APIs for SE Project",
@@ -45,7 +56,8 @@ def register_namespaces(app):
     api.add_namespace(attendance_ns)
     api.add_namespace(auth_ns)
     api.add_namespace(coaching_ns)
-    api.add_namespace(debug_ns)
+    if enable_debug:
+        api.add_namespace(debug_ns)
     api.add_namespace(doubt_ns)
     api.add_namespace(simulation_ns)
     api.add_namespace(fees_ns)

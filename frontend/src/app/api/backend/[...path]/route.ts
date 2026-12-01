@@ -1,7 +1,9 @@
 import { getToken } from "next-auth/jwt";
 import { NextRequest, NextResponse } from "next/server";
 
-const BACKEND_URL = process.env.BACKEND_URL || "http://127.0.0.1:5000";
+function getBackendUrl(): string {
+  return (process.env.BACKEND_URL || "http://127.0.0.1:5000").replace(/\/+$/, "");
+}
 
 /**
  * Proxy API route for ChemManager backend calls.
@@ -53,9 +55,16 @@ async function proxyRequest(
 ) {
   try {
     // Get JWT token from session server-side
+    const secret = process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET;
+    const isSecure =
+      req.cookies.has("__Secure-authjs.session-token") ||
+      req.headers.get("x-forwarded-proto") === "https" ||
+      req.nextUrl.protocol === "https:";
+
     const token = await getToken({
       req,
-      secret: process.env.NEXTAUTH_SECRET,
+      secret,
+      secureCookie: isSecure,
     });
 
     if (!token || !token.backendToken) {
@@ -67,7 +76,7 @@ async function proxyRequest(
 
     // Construct the backend URL path
     const urlPath = `/api/${pathSegments.join("/")}`;
-    const backendUrl = new URL(urlPath, BACKEND_URL);
+    const backendUrl = new URL(urlPath, getBackendUrl());
 
     // Forward query parameters
     backendUrl.search = req.nextUrl.search;

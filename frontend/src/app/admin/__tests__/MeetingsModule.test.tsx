@@ -16,7 +16,7 @@ describe("MeetingsModule", () => {
   });
 
   it("blocks availability submit when from is not earlier than to", async () => {
-    const fetchMock = vi.fn((url: string | URL | Request) => {
+    const fetchMock = vi.fn<typeof fetch>((url) => {
       const urlStr = typeof url === "string" ? url : url instanceof URL ? url.href : url.url;
 
       if (urlStr.includes("/meetings/my")) {

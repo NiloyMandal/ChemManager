@@ -1,3 +1,5 @@
+import os
+
 from werkzeug.security import generate_password_hash
 from app import create_app
 from extensions import db
@@ -5,17 +7,18 @@ from models.user import User, Role
 from models.model3d import Model3D
 from models.experiment import Chemical, Reaction
 
+
 def create_initial_data():
     app = create_app()
     with app.app_context():
-        # Create tables
+        # Create tables if running outside migrations
         db.create_all()
 
-        # creating Roles 
+        # Creating roles
         roles_to_create = [
             ("teacher", "Chemistry tutor / Owner"),
             ("student", "Student user"),
-            ("parent", "Parent of student")
+            ("parent", "Parent of student"),
         ]
 
         for role_name, desc in roles_to_create:
@@ -24,68 +27,98 @@ def create_initial_data():
 
         db.session.commit()
 
-        # creating Admin user 
-        teacher_email = "syphonop@gmail.com"
-        teacher_user = User.query.filter_by(email=teacher_email).first()
+        is_prod = bool(app.config.get("IS_PRODUCTION"))
 
-        if not teacher_user:
-            teacher_role = Role.query.filter_by(name="teacher").first()
-            teacher_user = User(
-                name="teacher",
-                email=teacher_email,
-                password_hash=generate_password_hash("TeacherPassword"),
-                role_id=teacher_role.id
-            )
-            db.session.add(teacher_user)
-            db.session.commit()
+        # Creating Admin / Teacher user
+        teacher_role = Role.query.filter_by(name="teacher").first()
+        admin_email = os.getenv("ADMIN_EMAIL", "").strip()
+        admin_password = os.getenv("ADMIN_PASSWORD", "")
+        admin_name = os.getenv("ADMIN_NAME", "Admin").strip() or "Admin"
 
-        # Create or migrate student account
-        student_role = Role.query.filter_by(name="student").first()
-        old_student_email = "sonu@study.com"
-        new_student_email = "niloymandal0@gmail.com"
-        student_password = "11032003"
-        student_user = User.query.filter_by(email=new_student_email).first()
-        old_student_user = User.query.filter_by(email=old_student_email).first()
-        if student_role:
-            if student_user:
-                student_user.name = "Sonu"
-                student_user.role_id = student_role.id
-                student_user.password_hash = generate_password_hash(student_password)
-                db.session.commit()
-            elif old_student_user:
-                old_student_user.email = new_student_email
-                old_student_user.name = "Sonu"
-                old_student_user.role_id = student_role.id
-                old_student_user.password_hash = generate_password_hash(student_password)
-                student_user = old_student_user
-                db.session.commit()
+        teacher_user = None
+        if is_prod:
+            if admin_email and admin_password:
+                teacher_user = User.query.filter_by(email=admin_email).first()
+                if not teacher_user and teacher_role:
+                    teacher_user = User(
+                        name=admin_name,
+                        email=admin_email,
+                        password_hash=generate_password_hash(admin_password),
+                        role_id=teacher_role.id,
+                    )
+                    db.session.add(teacher_user)
+                    db.session.commit()
             else:
-                student_user = User(
-                    name="Sonu",
-                    email=new_student_email,
-                    password_hash=generate_password_hash(student_password),
-                    role_id=student_role.id
+                print(
+                    "Skipping default teacher creation in production; "
+                    "set ADMIN_EMAIL and ADMIN_PASSWORD to seed an admin account."
                 )
-                db.session.add(student_user)
+        else:
+            teacher_email = admin_email or "syphonop@gmail.com"
+            teacher_password = admin_password or "TeacherPassword"
+            teacher_name = admin_name if admin_email else "teacher"
+            teacher_user = User.query.filter_by(email=teacher_email).first()
+            if not teacher_user and teacher_role:
+                teacher_user = User(
+                    name=teacher_name,
+                    email=teacher_email,
+                    password_hash=generate_password_hash(teacher_password),
+                    role_id=teacher_role.id,
+                )
+                db.session.add(teacher_user)
                 db.session.commit()
 
-        # Create parent account
-        parent_role = Role.query.filter_by(name="parent").first()
-        parent_user = User.query.filter_by(email="parent@study.com").first()
-        if parent_role and not parent_user:
-            parent_user = User(
-                name="Parent",
-                email="parent@study.com",
-                password_hash=generate_password_hash("password"),
-                role_id=parent_role.id
-            )
-            db.session.add(parent_user)
-            db.session.commit()
+        # Seed demo student and parent only in non-production (or when explicitly enabled)
+        seed_demo_env = os.getenv("SEED_DEMO_USERS", "").strip().lower()
+        seed_demo = seed_demo_env in ("1", "true", "yes") or (
+            not is_prod and seed_demo_env != "false"
+        )
 
-        # Link parent to student
-        if student_user and parent_user and not student_user.parent_id:
-            student_user.parent_id = parent_user.id
-            db.session.commit()
+        if seed_demo:
+            student_role = Role.query.filter_by(name="student").first()
+            old_student_email = "sonu@study.com"
+            new_student_email = "niloymandal0@gmail.com"
+            student_password = "11032003"
+            student_user = User.query.filter_by(email=new_student_email).first()
+            old_student_user = User.query.filter_by(email=old_student_email).first()
+            if student_role:
+                if student_user:
+                    student_user.name = "Sonu"
+                    student_user.role_id = student_role.id
+                    student_user.password_hash = generate_password_hash(student_password)
+                    db.session.commit()
+                elif old_student_user:
+                    old_student_user.email = new_student_email
+                    old_student_user.name = "Sonu"
+                    old_student_user.role_id = student_role.id
+                    old_student_user.password_hash = generate_password_hash(student_password)
+                    student_user = old_student_user
+                    db.session.commit()
+                else:
+                    student_user = User(
+                        name="Sonu",
+                        email=new_student_email,
+                        password_hash=generate_password_hash(student_password),
+                        role_id=student_role.id,
+                    )
+                    db.session.add(student_user)
+                    db.session.commit()
+
+            parent_role = Role.query.filter_by(name="parent").first()
+            parent_user = User.query.filter_by(email="parent@study.com").first()
+            if parent_role and not parent_user:
+                parent_user = User(
+                    name="Parent",
+                    email="parent@study.com",
+                    password_hash=generate_password_hash("password"),
+                    role_id=parent_role.id,
+                )
+                db.session.add(parent_user)
+                db.session.commit()
+
+            if student_user and parent_user and not student_user.parent_id:
+                student_user.parent_id = parent_user.id
+                db.session.commit()
 
         # Seed default 3D molecules
         _seed_default_molecules(teacher_user)
@@ -212,7 +245,7 @@ def _seed_default_molecules(teacher_user):
     ]
 
     for mol in molecules:
-        db.session.add(Model3D(**mol, uploaded_by=teacher_user.id))
+        db.session.add(Model3D(**mol, uploaded_by=teacher_user.id if teacher_user else None))
     db.session.commit()
 
 

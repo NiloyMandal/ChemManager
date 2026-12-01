@@ -56,7 +56,7 @@ class TimezoneDebugAPI(Resource):
             celery_tz = "Not configured"
             celery_enable_utc = None
             try:
-                from celery_app.celery_factory import celery_app as celery_instance
+                from celery_app import celery as celery_instance
                 celery_tz = celery_instance.conf.get("timezone", "Not set")
                 celery_enable_utc = celery_instance.conf.get("enable_utc", False)
             except Exception as e:

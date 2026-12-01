@@ -5,7 +5,7 @@ import { AuthError } from "next-auth";
 import { isRedirectError } from "next/dist/client/components/redirect";
 import { LoginSchema, RegisterSchema } from "@/lib/validation";
 
-const BACKEND_URL = process.env.BACKEND_URL || "http://127.0.0.1:5000";
+const BACKEND_URL = (process.env.BACKEND_URL || "http://127.0.0.1:5000").replace(/\/+$/, "");
 
 export async function login(
   _prevState: string | undefined,
@@ -105,7 +105,7 @@ export async function register(
     
     // Check for connection errors
     if (errorMessage.includes("ECONNREFUSED") || errorMessage.includes("fetch failed")) {
-      return "Backend server is not running. Please start the backend with: cd backend && python -m flask run";
+      return "Unable to reach the server right now. Please try again in a moment.";
     }
     
     return "Something went wrong during registration.";

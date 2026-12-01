@@ -1,15 +1,5 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  // Proxy API calls to avoid hardcoded backend URLs in the future
-  async rewrites() {
-    return [
-      {
-        source: "/backend/:path*",
-        destination: `${process.env.BACKEND_URL || "http://127.0.0.1:5000"}/:path*`,
-      },
-    ];
-  },
-
   // Security headers
   async headers() {
     return [
@@ -39,7 +29,7 @@ const nextConfig = {
           {
             key: "Content-Security-Policy",
             value:
-              "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self'",
+              "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; worker-src 'self' blob:; connect-src 'self'",
           },
         ],
       },
@@ -63,8 +53,8 @@ const nextConfig = {
   // Strict mode for catching bugs early
   reactStrictMode: true,
 
-  // Opt into better bundle output
-  output: "standalone",
+  // Enable standalone output only when explicitly requested (e.g. Docker)
+  ...(process.env.NEXT_STANDALONE === "true" ? { output: "standalone" } : {}),
 };
 
 export default nextConfig;
