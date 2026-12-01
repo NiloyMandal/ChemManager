@@ -2,6 +2,9 @@
 
 A full-stack chemistry learning platform built with **Next.js** (frontend) and **Flask** (backend), featuring an **AI-powered study planner** using AI Pipe's OpenAI-compatible API.
 
+**Live Demo:** [https://chem-manager.vercel.app/](https://chem-manager.vercel.app/)  
+*(Note: The free-tier Render backend spins down after inactivity, so the first request may take ~30–50 seconds to wake up.)*
+
 ---
 
 ## Features
@@ -497,14 +500,16 @@ For complete endpoint reference, error codes, and request/response schemas, see 
 
 ## Deployment (Vercel + Render)
 
+**Live Demo:** [https://chem-manager.vercel.app/](https://chem-manager.vercel.app/)
+
 The repository includes a Render Blueprint (`render.yaml`) and Vercel-ready Next.js configuration:
 
 1. **Backend on Render:**
    - Connect this repository as a Blueprint using `render.yaml` (creates free-tier `chemmanager-db` PostgreSQL and `chemmanager-api` web service with `/health` check and startup migrations/seeding; `chemmanager-worker` is commented out for paid Starter plans and can be enabled later for Celery background emails).
-   - Provide `AIPIPE_TOKEN`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and set `CORS_ORIGINS` to your Vercel URL (e.g. `https://your-app.vercel.app`). Add `CELERY_BROKER_URL` / `CELERY_RESULT_BACKEND` (e.g. Upstash Redis `rediss://...`) and `MAIL_*` SMTP credentials if enabling background emails.
+   - Provide `AIPIPE_TOKEN`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and set `CORS_ORIGINS` to your Vercel URL (e.g. `https://chem-manager.vercel.app`). Add `CELERY_BROKER_URL` / `CELERY_RESULT_BACKEND` (e.g. Upstash Redis `rediss://...`) and `MAIL_*` SMTP credentials if enabling background emails.
 2. **Frontend on Vercel:**
    - Import the repository with **Root Directory** set to `frontend`.
-   - Set environment variables: `BACKEND_URL` (your Render `chemmanager-api` URL, without trailing slash), `AUTH_SECRET`, `NEXTAUTH_SECRET` (same 32+ byte secret), `NEXTAUTH_URL` (`https://your-app.vercel.app`), and `AUTH_TRUST_HOST=true`.
+   - Set environment variables: `BACKEND_URL` (your Render `chemmanager-api` URL, without trailing slash), `AUTH_SECRET`, `NEXTAUTH_SECRET` (same 32+ byte secret), `NEXTAUTH_URL` (`https://chem-manager.vercel.app`), and `AUTH_TRUST_HOST=true`.
 
 ---
 
