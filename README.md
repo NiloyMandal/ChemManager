@@ -500,8 +500,8 @@ For complete endpoint reference, error codes, and request/response schemas, see 
 The repository includes a Render Blueprint (`render.yaml`) and Vercel-ready Next.js configuration:
 
 1. **Backend on Render:**
-   - Connect this repository as a Blueprint using `render.yaml` (creates `chemmanager-db` PostgreSQL, `chemmanager-api` web service with `/health` check and `preDeployCommand`, and `chemmanager-worker` Celery worker+beat).
-   - Provide `CELERY_BROKER_URL` and `CELERY_RESULT_BACKEND` (e.g. Upstash Redis `rediss://...` or Render Key Value), `AIPIPE_TOKEN`, SMTP credentials (`MAIL_*`), `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and set `CORS_ORIGINS` to your Vercel URL (e.g. `https://your-app.vercel.app`).
+   - Connect this repository as a Blueprint using `render.yaml` (creates free-tier `chemmanager-db` PostgreSQL and `chemmanager-api` web service with `/health` check and startup migrations/seeding; `chemmanager-worker` is commented out for paid Starter plans and can be enabled later for Celery background emails).
+   - Provide `AIPIPE_TOKEN`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and set `CORS_ORIGINS` to your Vercel URL (e.g. `https://your-app.vercel.app`). Add `CELERY_BROKER_URL` / `CELERY_RESULT_BACKEND` (e.g. Upstash Redis `rediss://...`) and `MAIL_*` SMTP credentials if enabling background emails.
 2. **Frontend on Vercel:**
    - Import the repository with **Root Directory** set to `frontend`.
    - Set environment variables: `BACKEND_URL` (your Render `chemmanager-api` URL, without trailing slash), `AUTH_SECRET`, `NEXTAUTH_SECRET` (same 32+ byte secret), `NEXTAUTH_URL` (`https://your-app.vercel.app`), and `AUTH_TRUST_HOST=true`.
